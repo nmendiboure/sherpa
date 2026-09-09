@@ -289,7 +289,7 @@ def cmap_mappable(levels, *, log=True, cmap=CMAP):
 
 def trend(ax, x, y, n=12, band=True, colour="0.15"):
     """Median of y in log bins of x, with the p10-p90 envelope; returns the median band width."""
-    d = pd.DataFrame({"x": x, "y": y}).dropna()
+    d = pd.DataFrame({"x": x, "y": y}).replace([np.inf, -np.inf], np.nan).dropna()
     d = d[d["x"] > 0]
     if not len(d):
         return np.nan
@@ -308,12 +308,27 @@ def trend(ax, x, y, n=12, band=True, colour="0.15"):
 def spread(df, by, metric, n=12):
     """Median p90-p10 of `metric` within log bins of `by`: what that one variable leaves
     unexplained. Small means the cloud collapses onto a curve."""
-    d = df[[by, metric]].dropna()
+    d = df[[by, metric]].replace([np.inf, -np.inf], np.nan).dropna()
     d = d[d[by] > 0]
-    if not len(d):
+    if d[by].nunique() < 2:
         return np.nan
     g = d.groupby(pd.qcut(np.log10(d[by]), n, duplicates="drop"), observed=True)[metric]
     return float((g.quantile(0.9) - g.quantile(0.1)).median())
+
+
+def ratio(num, den):
+    """num/den with the den == 0 rows as nan rather than inf, so log bins stay finite."""
+    return (num / den).replace([np.inf, -np.inf], np.nan)
+
+
+def positive(df, *cols):
+    """Split off the rows a log axis cannot hold: returns (rows where every col > 0, the rest).
+    Everything here bins and plots in log space, so a 0 level (e.g. an r_off2 = 0 'no reversal'
+    baseline) belongs beside the maps, not on them."""
+    keep = np.ones(len(df), bool)
+    for c in cols:
+        keep &= pd.to_numeric(df[c], errors="coerce").to_numpy(float) > 0
+    return df[keep], df[~keep]
 
 
 def crossing(x, y, thr):

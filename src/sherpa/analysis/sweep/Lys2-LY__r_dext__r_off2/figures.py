@@ -35,7 +35,7 @@ def _ladder_curves(ax, df, x, hue, metric, *, n_hue=7, smooth=3):
 
 
 def _binned(ax, d, metric, colour, label, how="mean", n=16):
-    s = d.dropna(subset=[metric]).sort_values("ratio")
+    s = d.dropna(subset=[metric, "ratio"]).sort_values("ratio")
     g = s.groupby(pd.qcut(np.log10(s["ratio"]), n, duplicates="drop"), observed=True)
     m = g.agg(x=("ratio", "median"), y=(metric, how))
     ax.plot(m["x"], m["y"], "-", lw=1.6, color=colour, label=label)
@@ -79,7 +79,7 @@ def fig_overview(df, x, y, outdir, fmt, *, best=None):
 # control -- yield and turnover collapse onto the ratio kdext/koff2 (Fig. S5B)
 # =======================================================================================
 def fig_control(df, x, y, outdir, fmt, *, trend=False):
-    d = df.assign(ratio=df[x] / df[y])
+    d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d[y].min(), d[y].max())
     for ax, key, ylab, ttl, logy in ((axes[0], "p_rec", Y_RECOMB, "Recombination yield", False),
@@ -105,7 +105,7 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
 # turnover -- D-loops formed and reversed before one commits
 # =======================================================================================
 def fig_turnover(df, x, y, outdir, fmt, *, best=None):
-    d = df.assign(ratio=df[x] / df[y])
+    d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(3, cbars=3)
     pc = C.heat(axes[0], df, x, y, "turnover_mean", log_c=True, title="D-loops formed")
     C.cbar(fig, pc, axes[0], "mean before commit", log_ticks=True)
@@ -157,7 +157,7 @@ def fig_speed(df, x, y, outdir, fmt, *, best=None):
 # homhet -- decoys form, churn, and never commit
 # =======================================================================================
 def fig_homhet(df, x, y, outdir, fmt, *, best=None):
-    d = df.assign(ratio=df[x] / df[y])
+    d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(3, cbars=2)
     pc = C.heat(axes[0], df, x, y, "hom_before_mean", log_c=True, title="Allelic D-loops")
     C.cbar(fig, pc, axes[0], "mean before commit", log_ticks=True)
