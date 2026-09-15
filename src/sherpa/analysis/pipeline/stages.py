@@ -852,9 +852,15 @@ class FiguresStage(Stage):
             D["effects"] = self._main_effects(ctx, beh, D["targets"])
 
         D["fourc"] = self._fourc(ctx, cal)
+        if ctx.fourc_channels:      # the WT profile each 4C grid is drawn against
+            D["fourc_exp"] = {ch["tag"]: {"hour": f"{int(ch['hour'])} h", "perc": ch["exp"].perchrom,
+                                          "intra": float(ch["exp"].intra), "chroms": ctx.grid4c.chroms}
+                              for ch in ctx.fourc_channels}
+        fits = self._best_fits(ctx, cal, donor)
+        if fits:
+            D["fits"] = fits
         if ctx.exp_dlc is not None and ctx.exp_dle is not None and (cal / f"dlc_scores_{donor}.tsv").exists():
             D["exp_dlc"], D["exp_dle"] = ctx.exp_dlc, ctx.exp_dle
-            D["dlc_fits"], D["dle_fits"] = self._best_fits(ctx, cal, donor)
             nf_p = ctx.out / "noisefloor/noise_floor.tsv"
             if nf_p.exists():
                 D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
@@ -886,31 +892,85 @@ class FiguresStage(Stage):
         return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
 
     def _best_fits(self, ctx, cal, donor):
-        """The top-n fits the calibrate figures draw, exactly as calibrate scored them: the DLC
-        curve is smoothed and taken at the crosslinker its own argmin picked, the DLE curve is raw
-        (its score is knob-free).
+        """The top-n fits the calibrate grids draw, for EVERY pair of scored channels, exactly as
+        calibrate scored them: the DLC curve is smoothed and taken at the crosslinker its own
+        argmin picked, the DLE curve is raw (its score is knob-free), a 4C profile is the
+        per-chromosome share after the donor is neutralised, at that channel's timepoint.
 
-        Each fit carries its IDENTITY (rank, uid, score, crosslinker) and, for DLC, the unsmoothed
-        curve: that is what makes the per-sim grid actionable -- a panel names the sim it shows, so
-        it can be looked up in dlc_scores_<donor>.tsv and kept or dropped by hand."""
+        Returns {(drawn, picker): [fit, ...]}: the `drawn` channel's curve or profile of each of
+        the top-n sims of the `picker` channel, in picker order. drawn == picker is the channel's
+        own top-n; every other pair is a CROSS view, what one experiment makes of the candidates
+        another one likes. The rankings rarely agree, and this is the direct look at why.
+
+        Each fit carries its IDENTITY (rank and score in the channel drawn, uid, crosslinker for
+        DLC, intra share for 4C), which is what makes a grid actionable: the uid is the first
+        column of the channel's *_scores*.tsv, so a fit that looks wrong can be tracked down and
+        dropped by hand. A cross fit also carries `picked_rank`, its rank in the picker channel,
+        which fixes its panel order so panel i lines up with panel i of the picker's own grid."""
         n, k = int(ctx.cfg.top_n), int(ctx.cfg.k_smoothing)
-        dlc_t = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
-        dle_t = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
-        dlc, dle = [], []
-        for rank, (_, r) in enumerate(dlc_t.nsmallest(n, "d_dlc").iterrows(), start=1):
-            m = (_load(ctx, r["uid"], ["dlc"], donor).dlc or {}).get(donor) or {}
-            xc = int(r["crosslinker"])
-            if xc in m:
+        tables = {}                                   # channel -> (score table, distance column)
+        if ctx.exp_dlc is not None and ctx.exp_dle is not None:
+            tables["dlc"] = (cal / f"dlc_scores_{donor}.tsv", "d_dlc")
+            tables["dle"] = (cal / f"dle_scores_{donor}.tsv", "d_dle")
+        for ch in ctx.fourc_channels:
+            tables[ch["tag"]] = (cal / f"{ch['tag']}_scores.tsv", f"d_{ch['tag']}")
+        tables = {t: (p, c) for t, (p, c) in tables.items() if p.exists()}
+        if not tables:
+            return {}
+        rank, rows, top = {}, {}, {}
+        for tag, (p, col) in tables.items():
+            t = (pd.read_csv(p, sep="\t", dtype={"uid": str})
+                 .sort_values(col, kind="mergesort").reset_index(drop=True))
+            rank[tag] = {str(u): i + 1 for i, u in enumerate(t["uid"])}   # rank = sorted position
+            top[tag] = [str(u) for u in t["uid"].head(n)]
+            rows[tag] = t.set_index("uid")
+        # one read per sim, for every channel at once: a uid in several top-n lists loads once
+        what = (["dlc"] if "dlc" in tables else []) + (["ecdf"] if "dle" in tables else []) \
+            + (["4c"] if any(t not in ("dlc", "dle") for t in tables) else [])
+        sims = {u: _load(ctx, u, what, donor) for u in dict.fromkeys(u for t in top for u in top[t])}
+        fourc_row = {ch["tag"]: int(ch["row"]) for ch in ctx.fourc_channels}
+
+        def fit(tag, uid):
+            """uid's curve/profile in channel `tag`, as calibrate scored it; None when absent."""
+            if uid not in rank[tag]:
+                return None
+            r, sim = rows[tag].loc[uid], sims[uid]
+            f = {"rank": rank[tag][uid], "uid": uid, "score": float(r[tables[tag][1]])}
+            if tag == "dlc":
+                m = (sim.dlc or {}).get(donor) or {}
+                xc = int(r["crosslinker"])
+                if xc not in m:
+                    return None
                 raw = np.asarray(m[xc], float)
-                dlc.append({"rank": rank, "uid": str(r["uid"]), "score": float(r["d_dlc"]),
-                            "xc": xc, "curve": SC._smooth(raw, k),
-                            "raw": raw if k > 0 else None})
-        for rank, (_, r) in enumerate(dle_t.nsmallest(n, "d_dle").iterrows(), start=1):
-            c = (_load(ctx, r["uid"], ["ecdf"], donor).ecdf or {}).get(f"{donor}_t_recombination")
-            if c is not None:
-                dle.append({"rank": rank, "uid": str(r["uid"]), "score": float(r["d_dle"]),
-                            "curve": np.asarray(c, float), "raw": None})
-        return dlc, dle
+                f.update(xc=xc, curve=SC._smooth(raw, k), raw=raw if k > 0 else None)
+            elif tag == "dle":
+                c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+                if c is None:
+                    return None
+                f.update(curve=np.asarray(c, float), raw=None)
+            else:
+                i = fourc_row[tag]
+                if sim.fourc is None or i >= sim.fourc.shape[0]:
+                    return None
+                pc = FC.perchrom_intra(sim.fourc[i], ctx.grid4c, k=ctx.cfg.fourc_donor_neighbours)
+                if pc is None:
+                    return None
+                f.update(perc=np.asarray(pc[0], float), intra=float(pc[1]))
+            return f
+
+        fits = {}
+        for picker in tables:
+            for drawn in tables:
+                fl = []
+                for u in top[picker]:
+                    f = fit(drawn, u)
+                    if f is None:
+                        continue
+                    if drawn != picker:
+                        f["picked_rank"] = rank[picker][u]
+                    fl.append(f)
+                fits[(drawn, picker)] = fl
+        return fits
 
     def _fourc(self, ctx, cal):
         out = []

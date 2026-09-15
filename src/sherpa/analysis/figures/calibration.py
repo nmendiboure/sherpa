@@ -60,33 +60,85 @@ def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
 
 
 def dlc_best_fits(D, out) -> list[Path]:
-    return _curves(D.get("dlc_fits"), D.get("exp_dlc"), channel="DLC",
+    return _curves((D.get("fits") or {}).get(("dlc", "dlc")), D.get("exp_dlc"), channel="dlc",
                    ylabel="DLC contact frequency", out=out, name="dlc_best_fits")
 
 
 def dle_best_fits(D, out) -> list[Path]:
-    return _curves(D.get("dle_fits"), D.get("exp_dle"), channel="DLE",
+    return _curves((D.get("fits") or {}).get(("dle", "dle")), D.get("exp_dle"), channel="dle",
                    ylabel="recombined fraction", out=out, name="dle_best_fits")
 
 
-def _curves_grid(fits, exp, *, channel: str, ylabel: str, out: Path, name: str,
-                 ncols: int = 4) -> list[Path]:
-    """Small multiples: one panel per top-k fit, so each candidate is judged on its own instead of
-    inside the overlay's ribbon. A SCREENING sheet, not a manuscript figure.
+# --------------------------------------------------------------------------- #
+# the best-fit grids: one sheet per (channel drawn, channel that picked the sims)
+# --------------------------------------------------------------------------- #
+
+_CURVE_YLABEL = {"dlc": "DLC contact frequency", "dle": "recombined fraction"}
+
+
+def _grid_name(drawn: str, picker: str) -> str:
+    """<drawn>_best_fits_grid for a channel's own top-n, <drawn>_of_<picker>_best_fits_grid for
+    a cross sheet. Both halves are the channel tags the score tables use (dlc, dle, 4c2h, 4c4h),
+    so a sheet's file name says what is drawn and who chose the sims, in that order."""
+    return f"{drawn}_best_fits_grid" if drawn == picker else f"{drawn}_of_{picker}_best_fits_grid"
+
+
+def _sheet_title(drawn: str, picker: str, n: int) -> str:
+    noun = "profiles" if drawn.startswith("4c") else "curves"
+    if drawn == picker:
+        return f"the {n} best {set_label(drawn)} fits"
+    return f"{set_label(drawn)} {noun} of the {n} best {set_label(picker)} fits"
+
+
+def _panel_title(f, drawn: str, picked_by: str | None, detail: str) -> str:
+    """Two lines. Own grid: '#rank uid' over the detail. Cross grid: '<picker> #i uid' over
+    '<drawn> #j detail' -- the rank that chose the sim, then the rank it holds here."""
+    if picked_by is None:
+        return f"#{f['rank']}  {f['uid'][:8]}\n{detail}"
+    return (f"{set_label(picked_by)} #{f['picked_rank']}  {f['uid'][:8]}\n"
+            f"{set_label(drawn)} #{f['rank']}  {detail}")
+
+
+def _sheet_axes(n: int, ncols: int):
+    ncols = max(1, min(int(ncols), n))
+    fig, axes = new_sheet(ncols, -(-n // ncols))
+    return fig, axes, ncols
+
+
+def _label_sheet(axes, n: int, ncols: int, *, xlab: str, ylab: str) -> None:
+    """Axis labels go on the panels actually DRAWN: with a partly-filled last row the bottom of a
+    column is one row up, and sharex would otherwise leave it without ticks or a label."""
+    for a in axes[n:]:
+        a.axis("off")
+    for j in range(ncols):
+        drawn = [i for i in range(n) if i % ncols == j]
+        if drawn:
+            axes[drawn[-1]].set_xlabel(xlab, fontsize=8)
+            axes[drawn[-1]].tick_params(labelbottom=True)
+    for i in range(0, n, ncols):
+        axes[i].set_ylabel(ylab, fontsize=8)
+
+
+def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int = 4) -> list[Path]:
+    """Small multiples of a DLC or DLE channel: one panel per fit, so each candidate is judged on
+    its own instead of inside the overlay's ribbon. A SCREENING sheet, not a manuscript figure.
 
     Every panel names its fit (rank, uid prefix, chi^2, crosslinker), which is what makes it
-    actionable: the same uid is the first column of <channel>_scores_<donor>.tsv, so a fit that
+    actionable: the same uid is the first column of the channel's score table, so a fit that
     looks wrong here can be tracked down and dropped by hand. Where the score smooths the curve,
-    the raw one is underlaid faintly, so the bold curve is exactly what the chi^2 saw."""
+    the raw one is underlaid faintly, so the bold curve is exactly what the chi^2 saw.
+
+    When `picker` is another channel the sheet is the CROSS view: the sims were selected by that
+    channel (each fit carries `picked_rank`) and are drawn in its order, so panel i sits where
+    panel i of the picker's own grid does."""
     if not fits or exp is None:
         return []
+    picked_by = None if picker == channel else picker
     col = channel_colour(channel, C["dlc"])
     xe, xlab, xmax = _exp_x(exp)
     m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
     n = len(fits)
-    ncols = max(1, min(int(ncols), n))
-    nrows = -(-n // ncols)
-    fig, axes = new_sheet(ncols, nrows)
+    fig, axes, ncols = _sheet_axes(n, ncols)
     for a, f in zip(axes, fits):
         if f.get("raw") is not None:
             raw = np.asarray(f["raw"], float)
@@ -95,33 +147,57 @@ def _curves_grid(fits, exp, *, channel: str, ylabel: str, out: Path, name: str,
         a.plot(np.linspace(0, xmax, c.size), c, color=col, lw=1.2, zorder=3)
         a.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.0, marker="o", ms=2.4, capsize=1.8,
                    elinewidth=0.8, zorder=4)
-        head = f"#{f['rank']}  {f['uid'][:8]}"
-        tail = f"$\\chi^2$={f['score']:.2f}" + (f"  xc={f['xc']}" if "xc" in f else "")
-        a.set_title(f"{head}\n{tail}", fontsize=7)
+        detail = f"$\\chi^2$={f['score']:.2f}" + (f"  xc={f['xc']}" if "xc" in f else "")
+        a.set_title(_panel_title(f, channel, picked_by, detail), fontsize=7)
         a.tick_params(labelsize=7)
         tidy(a, grid_axis="y")
-    for a in axes[n:]:
-        a.axis("off")
-    # Axis labels go on the panels actually DRAWN: with a partly-filled last row the bottom of a
-    # column is one row up, and sharex would otherwise leave it without ticks or a label.
-    for j in range(ncols):
-        drawn = [i for i in range(n) if i % ncols == j]
-        if drawn:
-            axes[drawn[-1]].set_xlabel(xlab, fontsize=8)
-            axes[drawn[-1]].tick_params(labelbottom=True)
-    for i in range(0, n, ncols):
-        axes[i].set_ylabel(ylabel, fontsize=8)
-    return [save(fig, out / f"{name}.pdf")]
+    _label_sheet(axes, n, ncols, xlab=xlab, ylab=_CURVE_YLABEL[channel])
+    fig.suptitle(_sheet_title(channel, picker, n), fontsize=9)
+    return [save(fig, out / f"{_grid_name(channel, picker)}.pdf")]
 
 
-def dlc_best_fits_grid(D, out) -> list[Path]:
-    return _curves_grid(D.get("dlc_fits"), D.get("exp_dlc"), channel="DLC",
-                        ylabel="DLC contact frequency", out=out, name="dlc_best_fits_grid")
+def _fourc_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int = 4) -> list[Path]:
+    """The same small multiples for a 4C timepoint, each panel a fourc_profile: WT (black) and the
+    sim (colour) share of contacts per chromosome, the DSB chromosome shaded. What the chi^2
+    scores is exactly these shares, so a panel shows WHICH chromosomes a candidate misses and
+    whether its intra share (named in the title, WT's in the sheet title) is the miss."""
+    if not fits or exp is None:
+        return []
+    picked_by = None if picker == channel else picker
+    col = channel_colour(channel, C["4c2h"])
+    e = np.asarray(exp["perc"], float)
+    x = np.arange(len(e))
+    dsb = int(np.argmax(e))
+    n = len(fits)
+    fig, axes, ncols = _sheet_axes(n, ncols)
+    for a, f in zip(axes, fits):
+        a.bar(x - 0.20, e, width=0.40, color=C["exp"], zorder=2)
+        a.bar(x + 0.20, f["perc"], width=0.40, color=col, zorder=2)
+        a.axvspan(dsb - 0.5, dsb + 0.5, color="#F0C070", alpha=0.20, zorder=0)
+        detail = f"$\\chi^2$={f['score']:.2f}  intra={f['intra']:.2f}"
+        a.set_title(_panel_title(f, channel, picked_by, detail), fontsize=7)
+        a.set_xticks(x)
+        a.set_xticklabels([str(c) for c in exp["chroms"]], fontsize=5.5)
+        a.tick_params(axis="y", labelsize=7)
+        tidy(a, grid_axis="y")
+    _label_sheet(axes, n, ncols, xlab="chromosome", ylab="share of contacts")
+    fig.suptitle(f"{_sheet_title(channel, picker, n)}   (WT intra {exp['intra']:.2f})",
+                 fontsize=9)
+    return [save(fig, out / f"{_grid_name(channel, picker)}.pdf")]
 
 
-def dle_best_fits_grid(D, out) -> list[Path]:
-    return _curves_grid(D.get("dle_fits"), D.get("exp_dle"), channel="DLE",
-                        ylabel="recombined fraction", out=out, name="dle_best_fits_grid")
+def best_fits_grids(D, out) -> list[Path]:
+    """Every sheet the bundle's fits allow, one per (drawn, picker) pair of scored channels: the
+    four own grids on the diagonal and the twelve cross grids off it, when all four channels
+    (DLC, DLE, 4C 2 h, 4C 4 h) are scored. See _grid_name for the file names."""
+    made = []
+    for (drawn, picker), fits in sorted((D.get("fits") or {}).items()):
+        if drawn in _CURVE_YLABEL:
+            made += _curves_grid(fits, D.get(f"exp_{drawn}"), channel=drawn, picker=picker, out=out)
+        else:
+            made += _fourc_grid(fits, (D.get("fourc_exp") or {}).get(drawn), channel=drawn,
+                                picker=picker, out=out)
+    return made
 
 
 def fourc_agreement(D, out) -> list[Path]:
@@ -442,7 +518,7 @@ def acceptance_cascade(D, out) -> list[Path]:
     return [save(fig, out / "acceptance_cascade.pdf")]
 
 
-CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, dlc_best_fits_grid, dle_best_fits_grid,
+CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
                      fourc_agreement, fourc_profile, fourc_intra_distribution, fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
 JOINTFIT_FIGURES = [acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade]
