@@ -212,8 +212,26 @@ def fourc_agreement(D, out) -> list[Path]:
     filament that explores spends it on the dots. Colour is the timepoint (green 2 h, pink 4 h),
     shape is intra (diamond) versus inter (dot); the two timepoints share one identity line and one
     pair of limits, so a shift with time shows up as a shift against the SAME reference.
+
+    Each timepoint shows its OWN best sim (named top left); fourc_agreement_joint shows the one
+    sim that fits both at once.
     """
-    chans = D.get("fourc") or []
+    return _fourc_agreement(D.get("fourc") or [], out / "fourc_agreement.pdf",
+                            title="4C contact share")
+
+
+def fourc_agreement_joint(D, out) -> list[Path]:
+    """fourc_agreement for ONE sim at every timepoint: the one minimising d_4c2h + d_4c4h. A
+    sim that fits 2 h only by missing 4 h (or the reverse) loses here to one that fits both."""
+    chans = D.get("fourc_joint") or []
+    if not chans:
+        return []
+    return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
+                            title=f"4C contact share, joint best {chans[0]['uid'][:8]}\n"
+                                  f"$\\chi^2_{{2h}}+\\chi^2_{{4h}}$ = {chans[0]['d_sum']:.2f}")
+
+
+def _fourc_agreement(chans, path: Path, *, title: str) -> list[Path]:
     if not chans:
         return []
     es = [np.asarray(ch["exp_perc"], float) for ch in chans]
@@ -235,6 +253,13 @@ def fourc_agreement(D, out) -> list[Path]:
     ax.annotate(f"intra (chr{chans[0]['chroms'][dsb0]})", (es[0][dsb0], ss[0][dsb0]),
                 textcoords="offset points", xytext=(2, -9), ha="right", va="top", fontsize=8,
                 color=C["exp"])
+    # name the sim each timepoint shows (uid prefix, as in the score tables and the best-fit
+    # grids), its chi^2 there and its intra share against WT's
+    for k, ch in enumerate(chans):
+        ax.annotate(f"{ch['hour']}  {str(ch.get('uid', '?'))[:8]}  $\\chi^2$={ch['score']:.2f}"
+                    f"  intra: sim {ch['intra_sim']:.2f}, WT {ch['intra_exp']:.2f}",
+                    xy=(0.03, 0.97 - 0.065 * k), xycoords="axes fraction", ha="left", va="top",
+                    fontsize=7, color=channel_colour(ch["tag"], C["4c2h"]))
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xlim(*lim); ax.set_ylim(*lim)
     for axis in (ax.xaxis, ax.yaxis):        # one decade of data: powers of ten give one tick
@@ -244,12 +269,12 @@ def fourc_agreement(D, out) -> list[Path]:
     ax.tick_params(labelsize=8)
     ax.set_xlabel("measured (WT)", fontsize=9)
     ax.set_ylabel("simulated", fontsize=9)
-    ax.set_title("4C contact share", fontsize=9.5)
+    ax.set_title(title, fontsize=9.5)
     ax.legend(loc="lower right", fontsize=8, handletextpad=0.4, borderaxespad=0.4,
               labelspacing=0.35, title="inter", title_fontsize=8)
     for s_ in ("top", "right"):
         ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
-    return [save(fig, out / "fourc_agreement.pdf")]
+    return [save(fig, path)]
 
 
 def fourc_profile(D, out) -> list[Path]:
@@ -519,6 +544,7 @@ def acceptance_cascade(D, out) -> list[Path]:
 
 
 CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
-                     fourc_agreement, fourc_profile, fourc_intra_distribution, fit_sensitivity]
+                     fourc_agreement, fourc_agreement_joint, fourc_profile, fourc_intra_distribution,
+                     fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
 JOINTFIT_FIGURES = [acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade]
