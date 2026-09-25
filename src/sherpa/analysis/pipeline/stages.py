@@ -851,7 +851,7 @@ class FiguresStage(Stage):
             D["targets"] = order_targets(imp)
             D["effects"] = self._main_effects(ctx, beh, D["targets"])
 
-        D["fourc"] = self._fourc(ctx, cal)
+        D["fourc"], D["fourc_joint"] = self._fourc(ctx, cal)
         if ctx.fourc_channels:      # the WT profile each 4C grid is drawn against
             D["fourc_exp"] = {ch["tag"]: {"hour": f"{int(ch['hour'])} h", "perc": ch["exp"].perchrom,
                                           "intra": float(ch["exp"].intra), "chroms": ctx.grid4c.chroms}
@@ -973,30 +973,60 @@ class FiguresStage(Stage):
         return fits
 
     def _fourc(self, ctx, cal):
-        out = []
+        """Per 4C timepoint, the entry of its OWN best sim; plus, when every timepoint is scored,
+        the entries of the one sim minimising the SUM of the 4C chi^2 (-> fourc_joint). Each
+        timepoint's chi^2 is over the same 16 shares at the same scale, so the sum is the joint
+        4C distance, exactly as d_dlc + d_dle is for the curves."""
+        tables = {}
         for ch in ctx.fourc_channels:
-            tag = ch["tag"]
-            p = cal / f"{tag}_scores.tsv"
-            if not p.exists():
+            p = cal / f"{ch['tag']}_scores.tsv"
+            if p.exists():
+                tables[ch["tag"]] = pd.read_csv(p, sep="\t", dtype={"uid": str})
+        own = []
+        for ch in ctx.fourc_channels:
+            t = tables.get(ch["tag"])
+            if t is None:
                 continue
-            t = pd.read_csv(p, sep="\t", dtype={"uid": str})
-            best = str(t.sort_values(f"d_{tag}").iloc[0]["uid"])
-            sim = L.load_simulation(uid=best, batch_dir=os.path.dirname(ctx.sim_dirs[best]),
-                                    filament=ctx.filament, donors=ctx.donors, what=["4c"],
-                                    strict=False)
-            if sim.fourc is None or int(ch["row"]) >= sim.fourc.shape[0]:
-                continue
-            pc = FC.perchrom_intra(sim.fourc[int(ch["row"])], ctx.grid4c,
-                                   k=ctx.cfg.fourc_donor_neighbours)
-            if pc is None:
-                continue
-            sim_perc, intra_sim = pc
-            out.append({"tag": tag, "hour": f"{int(ch['hour'])} h",
-                        "exp_perc": ch["exp"].perchrom, "sim_perc": sim_perc,
-                        "chroms": ctx.grid4c.chroms, "intra_exp": float(ch["exp"].intra),
-                        "intra_sim": float(intra_sim),
-                        "intra_batch": t[f"intra_{tag}"].to_numpy(float)})
-        return out
+            best = t.sort_values(f"d_{ch['tag']}").iloc[0]
+            e = self._fourc_entry(ctx, ch, t, str(best["uid"]), float(best[f"d_{ch['tag']}"]))
+            if e is not None:
+                own.append(e)
+        joint = []
+        if len(tables) > 1 and len(tables) == len(ctx.fourc_channels):
+            m = None
+            for tag, t in tables.items():
+                s = t[["uid", f"d_{tag}"]]
+                m = s if m is None else m.merge(s, on="uid", how="inner")
+            d = m[[f"d_{tag}" for tag in tables]]
+            m = m.assign(d_sum=d.sum(axis=1))[np.isfinite(d).all(axis=1)]
+            if len(m):
+                best = m.sort_values("d_sum").iloc[0]
+                for ch in ctx.fourc_channels:
+                    e = self._fourc_entry(ctx, ch, tables[ch["tag"]], str(best["uid"]),
+                                          float(best[f"d_{ch['tag']}"]))
+                    if e is None:
+                        joint = []
+                        break
+                    joint.append({**e, "d_sum": float(best["d_sum"])})
+        return own, joint
+
+    def _fourc_entry(self, ctx, ch, t, uid, score):
+        tag = ch["tag"]
+        sim = L.load_simulation(uid=uid, batch_dir=os.path.dirname(ctx.sim_dirs[uid]),
+                                filament=ctx.filament, donors=ctx.donors, what=["4c"],
+                                strict=False)
+        if sim.fourc is None or int(ch["row"]) >= sim.fourc.shape[0]:
+            return None
+        pc = FC.perchrom_intra(sim.fourc[int(ch["row"])], ctx.grid4c,
+                               k=ctx.cfg.fourc_donor_neighbours)
+        if pc is None:
+            return None
+        sim_perc, intra_sim = pc
+        return {"tag": tag, "hour": f"{int(ch['hour'])} h", "uid": uid, "score": score,
+                "exp_perc": ch["exp"].perchrom, "sim_perc": sim_perc,
+                "chroms": ctx.grid4c.chroms, "intra_exp": float(ch["exp"].intra),
+                "intra_sim": float(intra_sim),
+                "intra_batch": t[f"intra_{tag}"].to_numpy(float)}
 
     def _joint(self, ctx, donor):
         p = ctx.out / f"jointfit/pareto_{donor}.tsv"
