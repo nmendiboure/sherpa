@@ -41,7 +41,7 @@ parameters:
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200
-  n_cells: 6000
+  n_cells: 5000
   reset_sc_level: 1
   seed_zero: 1999
 
