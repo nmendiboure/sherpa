@@ -13,10 +13,11 @@ from sherpa.analysis.sweep import common as C
 
 import loader as LD
 
-# One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site. The
-# table keys still say "probes"; the reader sees "sample", as in the manuscript.
-SAMPLES_H = "samples per hour"
-SAMPLES_CELL = "samples per cell"
+# One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site, i.e. one
+# synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as Fig. 4
+# does, and a per-sample ratio keeps the word "sample".
+SAMPLES_H = "8-mer contacted per hour"
+SAMPLES_CELL = "8-mer contacted per cell"
 
 
 # =======================================================================================
@@ -42,12 +43,12 @@ def fig_sampling(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# outcome_maps -- the three steps of the pathway on one [0, 1] scale (Fig. S4C)
+# outcome_maps -- the three steps of the search on one [0, 1] scale (Fig. S4C)
 # =======================================================================================
 def fig_outcomes(df, x, y, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
     panels = [("P__t_1st_association", C.REACH), ("P__t_1st_dloop", C.DLOOP),
-              ("P__t_recombination", C.RECOMB)]
+              ("P__t_recombination", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, x, y, m, vmin=0.0, vmax=1.0, title=ttl)
     for ax in axes[1:]:
@@ -61,10 +62,10 @@ def fig_outcomes(df, x, y, outdir, fmt):
 # =======================================================================================
 def fig_efficiency(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2)
-    pc = C.heat(ax0, df, x, y, "conv", vmin=0.0, vmax=1.0, cmap="magma",
-                title="Fraction of D-loop\namong cells reaching LYS2")
+    pc = C.heat(ax0, df, x, y, "conv", vmin=0.0, vmax=1.0, cmap="magma", title=C.CONV_TITLE)
     C.cbar(fig, pc, ax0, C.CONV)
-    pc = C.heat(ax1, df, x, y, "fidelity", vmin=0.5, vmax=0.9, cmap="magma", title=C.FIDELITY)
+    pc = C.heat(ax1, df, x, y, "fidelity", vmin=0.5, vmax=0.9, cmap="magma",
+                title=f"{C.FIDELITY}\n(formed with LYS2)")
     C.cbar(fig, pc, ax1, C.HOM_FRAC)
     ax1.set_ylabel("")
     return C.save(fig, Path(outdir) / f"efficiency.{fmt}")
@@ -78,7 +79,7 @@ def fig_load(df, x, y, outdir, fmt):
     lo = float(np.nanmin(df[["hom_per_cell", "het_per_cell"]].to_numpy()))
     hi = float(np.nanmax(df[["hom_per_cell", "het_per_cell"]].to_numpy()))
     for ax, m, ttl in ((axes[0], "hom_per_cell", "D-loops on LYS2"),
-                       (axes[1], "het_per_cell", "D-loops elsewhere\nin the genome")):
+                       (axes[1], "het_per_cell", "D-loops at\noff-target sites")):
         pc = C.heat(ax, df, x, y, m, vmin=lo, vmax=hi, log_c=True, title=ttl)
     axes[1].set_ylabel("")
     C.shared_cbar(fig, pc, axes, "D-loops per cell")
@@ -91,7 +92,7 @@ def fig_load(df, x, y, outdir, fmt):
 def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
     """`rows` = [(swept param, held param, held value, {level: {event: curve}})], one per row."""
     fig, axes = C.grid(2, len(rows), cbars=1, sharey=True, sharex=True, side=1.55)
-    events = (("t_1st_association", C.REACH), ("t_recombination", C.RECOMB))
+    events = (("t_1st_association", C.REACH), ("t_recombination", C.EXTEND))
     for r, (swept, held, held_val, curves) in enumerate(rows):
         levels = sorted(curves)
         for ax, (ev, ttl) in zip(axes[r], events):
@@ -125,7 +126,7 @@ def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
 
     all_levels = np.sort(d[y].dropna().unique())
     sm = C.cmap_mappable(all_levels)
-    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.RECOMB)):
+    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.EXTEND)):
         for lv in C.levels(all_levels, 7):
             s = d[np.isclose(d[y], lv)].groupby(x)[m].median().sort_index()
             s = s.rolling(3, center=True, min_periods=1).median()     # one sim per grid point
@@ -174,7 +175,7 @@ def fig_tradeoff(df, x, y, outdir, fmt):
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d["probes_per_h"].min(), d["probes_per_h"].max())
     for ax, key, ylab, ttl in ((axes[0], "fidelity", C.FIDELITY, "Fidelity"),
-                               (axes[1], "t_h", C.T_RECOMB, "Speed")):
+                               (axes[1], "t_h", C.T_EXT, "Speed")):
         sc = ax.scatter(d["P__t_recombination"], d[key], c=d["probes_per_h"], norm=norm,
                         cmap=C.CMAP, s=9, linewidths=0, alpha=0.85)
         ax.set_xlabel(C.YIELD)
@@ -217,7 +218,7 @@ def _accepted_span(ax, best, y, label=None):
 
 
 def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"):
-    """LEFT, samples per cell split by what ended them, in absolute numbers: released by koff1 or
+    """LEFT, 8-mers contacted per cell split by what ended them, in absolute numbers: released by koff1 or
     cleared when the filament relocates. MIDDLE, what one sample is worth. RIGHT, the product,
     D-loops on LYS2 per cell, which peaks at a koff1 that moves with kon."""
     d = df.dropna(subset=["probes_per_cell", "released"])
@@ -248,11 +249,11 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
 
     ax1.set_yscale("log")
     _sci_axis(ax1)
-    ax1.set_ylabel("D-loops per sample")
-    ax1.set_title("Yield per sample")
+    ax1.set_ylabel("Nascent D-loops per sample")
+    ax1.set_title("D-loop yield per sample")
     ax2.set_ylim(0, None)
-    ax2.set_ylabel("D-loops on LYS2 per cell")
-    ax2.set_title("D-loop output")
+    ax2.set_ylabel("Nascent D-loops on LYS2 per cell")
+    ax2.set_title("D-loop formation per cell")
 
     for ax in (ax0, ax1, ax2):
         _accepted_span(ax, best, y, label=fit_label)

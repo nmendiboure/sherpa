@@ -31,8 +31,8 @@ KEY_METRICS_FAMILIES = {
     "HOMOLOGY SPECIFICITY": [
         "global__dloop__cellpos_frac_hom__cond_dloop__rate",
     ],
-    # recombination outcome, homologous vs heterologous donor (the homology contrast)
-    "RECOMB OUTCOME": [
+    # D-loop extension outcome, intended donor vs off-target sites (the homology contrast)
+    "EXTENSION OUTCOME": [
         "hom__recomb__cellpos_rate__cond_dloop__rate",
         "het__recomb__cellpos_rate__cond_dloop__rate",
     ],
