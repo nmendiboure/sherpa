@@ -215,11 +215,11 @@ def fourc_agreement(D, out) -> list[Path]:
     shape is intra (diamond) versus inter (dot); the two timepoints share one identity line and one
     pair of limits, so a shift with time shows up as a shift against the SAME reference.
 
-    Each timepoint shows its OWN best sim (named top left); fourc_agreement_joint shows the one
-    sim that fits both at once.
+    Each timepoint shows its OWN best sim (uid and chi^2 named top left); fourc_agreement_joint
+    shows the one sim that fits both at once.
     """
     return _fourc_agreement(D.get("fourc") or [], out / "fourc_agreement.pdf",
-                            title="4C contact share")
+                            title="4C contact share", name_sims=True)
 
 
 def fourc_agreement_joint(D, out) -> list[Path]:
@@ -228,12 +228,12 @@ def fourc_agreement_joint(D, out) -> list[Path]:
     chans = D.get("fourc_joint") or []
     if not chans:
         return []
+    # Fig. 2C names the batch ("of B4"); the bundle only knows its directory, so that stays manual
     return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
-                            title=f"4C contact share, joint best {chans[0]['uid'][:8]}\n"
-                                  f"$\\chi^2_{{2h}}+\\chi^2_{{4h}}$ = {chans[0]['d_sum']:.2f}")
+                            title="4C contact share, joint best fit")
 
 
-def _fourc_agreement(chans, path: Path, *, title: str) -> list[Path]:
+def _fourc_agreement(chans, path: Path, *, title: str, name_sims: bool = False) -> list[Path]:
     if not chans:
         return []
     es = [np.asarray(ch["exp_perc"], float) for ch in chans]
@@ -243,25 +243,23 @@ def _fourc_agreement(chans, path: Path, *, title: str) -> list[Path]:
     lim = (0.6 * lo, 1.6 * allv.max())       # one pair of limits shared by both timepoints
     fig, ax, _ = new_figure(3.40, 3.20)
     ax.plot(lim, lim, "-", color="0.55", lw=1.0, zorder=1)
+    intra_h, inter_h = [], []
     for ch, e, s in zip(chans, es, ss):
         col = channel_colour(ch["tag"], C["4c2h"])
         dsb = int(np.argmax(e))              # the break's own chromosome dominates the profile
         other = [i for i in range(len(e)) if i != dsb]
-        ax.scatter(e[other], s[other], s=24, color=col, alpha=0.85, edgecolor="white", lw=0.5,
-                   zorder=3, label=ch["hour"])
-        ax.scatter([e[dsb]], [s[dsb]], s=70, marker="D", color=col, edgecolor="white", lw=0.8,
-                   zorder=4)
-    dsb0 = int(np.argmax(es[0]))             # the diamonds coincide; annotate the intra corner once
-    ax.annotate(f"intra (chr{chans[0]['chroms'][dsb0]})", (es[0][dsb0], ss[0][dsb0]),
-                textcoords="offset points", xytext=(2, -9), ha="right", va="top", fontsize=8,
-                color=C["exp"])
-    # name the sim each timepoint shows (uid prefix, as in the score tables and the best-fit
-    # grids), its chi^2 there and its intra share against WT's
+        inter_h.append(ax.scatter(e[other], s[other], s=24, color=col, alpha=0.85,
+                                  edgecolor="white", lw=0.5, zorder=3, label=ch["hour"]))
+        intra_h.append(ax.scatter([e[dsb]], [s[dsb]], s=70, marker="D", color=col,
+                                  edgecolor="white", lw=0.8, zorder=4, label=ch["hour"]))
+    dsb0 = int(np.argmax(es[0]))
+    # each timepoint's intra share against WT's; per-timepoint sims are also named (uid prefix, as
+    # in the score tables and the best-fit grids) with their chi^2 there
     for k, ch in enumerate(chans):
-        ax.annotate(f"{ch['hour']}  {str(ch.get('uid', '?'))[:8]}  $\\chi^2$={ch['score']:.2f}"
-                    f"  intra: sim {ch['intra_sim']:.2f}, WT {ch['intra_exp']:.2f}",
+        sim = (f"  {str(ch.get('uid', '?'))[:8]}  $\\chi^2$={ch['score']:.2f}" if name_sims else "")
+        ax.annotate(f"{ch['hour']}{sim}  intra: sim {ch['intra_sim']:.2f}, WT {ch['intra_exp']:.2f}",
                     xy=(0.03, 0.97 - 0.065 * k), xycoords="axes fraction", ha="left", va="top",
-                    fontsize=7, color=channel_colour(ch["tag"], C["4c2h"]))
+                    fontsize=7, fontweight="bold", color=channel_colour(ch["tag"], C["4c2h"]))
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xlim(*lim); ax.set_ylim(*lim)
     for axis in (ax.xaxis, ax.yaxis):        # one decade of data: powers of ten give one tick
@@ -269,11 +267,16 @@ def _fourc_agreement(chans, path: Path, *, title: str) -> list[Path]:
         axis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
         axis.set_minor_formatter(mticker.NullFormatter())
     ax.tick_params(labelsize=8)
-    ax.set_xlabel("measured (WT)", fontsize=9)
-    ax.set_ylabel("simulated", fontsize=9)
+    ax.set_xlabel("Experimental data", fontsize=9)
+    ax.set_ylabel("Simulated data", fontsize=9)
     ax.set_title(title, fontsize=9.5)
-    ax.legend(loc="lower right", fontsize=8, handletextpad=0.4, borderaxespad=0.4,
-              labelspacing=0.35, title="inter", title_fontsize=8)
+    kw = dict(fontsize=8, handletextpad=0.4, labelspacing=0.2, title_fontsize=8,
+              alignment="left", borderaxespad=0.4)
+    inter = ax.legend(handles=inter_h, loc="lower right",
+                      title=f"inter ({len(es[0]) - 1} other chr)", **kw)
+    ax.add_artist(inter)
+    ax.legend(handles=intra_h, loc="lower right", bbox_to_anchor=(1.0, 0.24),
+              title=f"intra (chr{chans[0]['chroms'][dsb0]})", **kw)
     for s_ in ("top", "right"):
         ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
     return [save(fig, path)]
@@ -498,8 +501,9 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
         fr = m[m["is_pareto"]].sort_values("d_dlc")
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
                 label="Pareto front")
-    ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9, zorder=6,
-            ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
+    if not show_pareto:      # Fig. 2D (the Pareto version) drops the star
+        ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9,
+                zorder=6, ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
     cap = 1.12 * acc_joint
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
     ax.set_xlabel("DLC  $\\chi^2$ to WT", fontsize=9)

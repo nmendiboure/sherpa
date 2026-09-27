@@ -101,7 +101,7 @@ def fig_knobs(batches, outdir, fmt, ref=None):
         ax.set_xlabel(C.label(p))
         ax.set_title(KNOB_STAGE[p])
         ax.grid(alpha=0.15)
-    axes[0].set_ylabel(C.CELLS)
+    axes[0].set_ylabel(C.FRACTION)
     C.legend(axes[-1], loc="lower right")
     return C.save(fig, Path(outdir) / f"knobs.{fmt}")
 
@@ -112,7 +112,7 @@ def _base_val(p, ref=None):
 
 
 # =======================================================================================
-# tradeoff -- the fidelity-yield frontier, and the step each gate acts at (Fig. 6D)
+# tradeoff -- the fidelity-fraction frontier, and the step each gate acts at (Fig. 6D)
 # =======================================================================================
 def fig_tradeoff(batches, base_row, outdir, fmt):
     fig, (axA, axB) = C.sheet(2, side=PANEL)
@@ -125,9 +125,9 @@ def fig_tradeoff(batches, base_row, outdir, fmt):
              color=BASE, mec="white", mew=0.6, ls="", zorder=6, label="baseline")
     axA.set_xlim(0, 1.02)
     axA.set_ylim(0, None)
-    axA.set_xlabel("extension fidelity (fraction of cells)")
-    axA.set_ylabel("extension yield (fraction of cells)")
-    axA.set_title("D-loop extension with LYS2\nfidelity–yield frontier")
+    axA.set_xlabel("Extension fidelity (on LYS2)")
+    axA.set_ylabel("Extension fraction (fraction of cells)")
+    axA.set_title("D-loop extension with LYS2\nfidelity–fraction frontier")
     C.legend(axA, loc="upper left")
     axA.grid(alpha=0.15)
 
@@ -137,9 +137,9 @@ def fig_tradeoff(batches, base_row, outdir, fmt):
         pos = (x - x.min()) / (x.max() - x.min()) if x.max() > x.min() else x * 0
         axB.plot(pos, fd, "-o", ms=2.8, lw=1.3, color=KNOB_COLOUR[p], label=C.symbol(p))
     axB.set_ylim(0, 1.03)
-    axB.set_xlabel("position in tested range")
-    axB.set_ylabel(C.CELLS)
-    axB.set_title("D-loops formation on LYS2")
+    axB.set_xlabel("position in tested range\n(normalized for each parameter)")
+    axB.set_ylabel("fraction of D-loops formed on LYS2")
+    axB.set_title("D-loop formation fidelity (on LYS2)")
     C.legend(axB, loc="upper left")
     axB.grid(alpha=0.15)
     return C.save(fig, Path(outdir) / f"tradeoff.{fmt}")

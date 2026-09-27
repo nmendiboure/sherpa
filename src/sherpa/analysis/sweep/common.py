@@ -30,19 +30,21 @@ FS = dict(title=9, label=8, cbar=8, tick=7, text=7, legend=7)
 # the wording of the axes, said once, as the manuscript says it. The model's terminal event is
 # D-loop EXTENSION (the code keys still say "recombination"/"commit"); a pairing is a synaptic
 # complex, a D-loop is nascent until extended; LYS2 is the intended donor, anything else is
-# off-target. "yield" never stands alone: it is always the yield of a named step.
+# off-target. No "yield": the share of cells extending a D-loop is the extension FRACTION, and a
+# time read among the cells that got there is a median time, not a t1/2.
 TIME = "time (h)"
 CELLS = "fraction of cells"
-YIELD = "D-loop extension yield with LYS2"
+FRACTION = "Fraction"
+YIELD = "D-loop extension fraction with LYS2"
 T_HALF = "$t_{1/2}$ (h, among successes)"
-T_EXT = "$t_{1/2}$ to get D-loop extension with LYS2 (h)"
-T_EXT_SHORT = "$t_{1/2}$ to D-loop extension (h)"
+T_EXT = "Median extension time among successful cells (h)"
+T_EXT_SHORT = "Median extension time on LYS2 (h)"
 REACH, DLOOP, EXTEND = "Encountering LYS2", "D-loop with LYS2", "D-loop extension with LYS2"
 FIDELITY = "D-loop fidelity"
 CONV = "cells with a D-loop / cells reaching LYS2"
-CONV_TITLE = "Fraction of D-loop formed\namong cells reaching LYS2"
+CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
 HOM_FRAC = "Hom D-loops fraction"
-FID_LEG, DLOOP_LEG, EXT_LEG = "fidelity", "D-loop yield on LYS2", "extension on LYS2"
+FID_LEG, DLOOP_LEG, EXT_LEG = "fidelity", "fraction on LYS2", "extension on LYS2"
 DLC_Y, DLE_Y = "Proportion of D-loop", "Extended D-loops"
 OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 

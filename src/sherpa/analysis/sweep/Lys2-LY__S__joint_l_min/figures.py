@@ -24,12 +24,12 @@ def marginal(df, p, m):
 
 
 # =======================================================================================
-# discrimination_map -- fidelity, yield and leak at D-loop extension over the grid (Fig. 5E)
+# discrimination_map -- fidelity, fraction and leak at D-loop extension over the grid (Fig. 5E)
 # =======================================================================================
 def fig_map(df, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1, sharey=True)
-    panels = [("fidelity_recomb", "D-loop extension\nfidelity (% on LYS2)"),
-              ("yield_recomb", "D-loop extension\nyield on LYS2"),
+    panels = [("fidelity_recomb", "D-loop extension\nfidelity (on LYS2)"),
+              ("yield_recomb", "D-loop extension\nfraction on LYS2"),
               ("leak_recomb", "D-loop extension\nat off-target sites")]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, X, Y, m, log_x=False, log_y=True, vmin=0.0, vmax=1.0, title=ttl)
