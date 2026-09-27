@@ -50,8 +50,8 @@ def fig_tradeoff(df, outdir, fmt, ref_gap=4.0):
     C.apply()
     fig, (a, b) = plt.subplots(2, 1, figsize=(C.PANEL + 1.15, C.PANEL + 1.35), sharex=True,
                                gridspec_kw={"height_ratios": [1.55, 1]}, layout="constrained")
-    a.plot(L, fid, "-o", ms=3.5, color=C.C_FID, label="fidelity")
-    a.plot(L, yld, "-s", ms=3.5, color=C.C_YLD, label="yield on LYS2")
+    a.plot(L, fid, "-o", ms=3.5, color=C.C_FID, label=C.FID_LEG)
+    a.plot(L, yld, "-s", ms=3.5, color=C.C_YLD, label=C.DLOOP_LEG)
     a.set_ylim(0, 1.03)
     a.set_ylabel(C.CELLS)
     a.set_title(f"Cost of {C.symbol(Y)} stringency")

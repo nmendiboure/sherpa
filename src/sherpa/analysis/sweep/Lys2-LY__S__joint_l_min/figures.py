@@ -24,13 +24,13 @@ def marginal(df, p, m):
 
 
 # =======================================================================================
-# discrimination_map -- fidelity, yield and leak at commitment over the grid (Fig. 5E)
+# discrimination_map -- fidelity, yield and leak at D-loop extension over the grid (Fig. 5E)
 # =======================================================================================
 def fig_map(df, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1, sharey=True)
-    panels = [("fidelity_recomb", "Recombination\nfidelity (% on LYS2)"),
-              ("yield_recomb", "Recombination\nyield on LYS2"),
-              ("leak_recomb", "Recombination\non ectopic donors")]
+    panels = [("fidelity_recomb", "D-loop extension\nfidelity (% on LYS2)"),
+              ("yield_recomb", "D-loop extension\nyield on LYS2"),
+              ("leak_recomb", "D-loop extension\nat off-target sites")]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, X, Y, m, log_x=False, log_y=True, vmin=0.0, vmax=1.0, title=ttl)
         C.log_ticks(ax.yaxis)
@@ -49,8 +49,8 @@ def fig_two_knobs(df, outdir, fmt):
     for ax, p in zip(axes, (X, Y)):
         x, fid = marginal(df, p, "fidelity_recomb")
         _, yld = marginal(df, p, "yield_recomb")
-        ax.plot(x, fid, "-o", ms=3.2, color=C.C_FID, label="fidelity")
-        ax.plot(x, yld, "-s", ms=3.2, color=C.C_YLD, label="yield on LYS2")
+        ax.plot(x, fid, "-o", ms=3.2, color=C.C_FID, label=C.FID_LEG)
+        ax.plot(x, yld, "-s", ms=3.2, color=C.C_YLD, label=C.EXT_LEG)
         if KNOB_LOG[p]:
             ax.set_xscale("log")
             C.log_ticks(ax.xaxis)
@@ -92,7 +92,7 @@ def fig_nascent_dlc(curves, dt, outdir, fmt, exp=None):
         ax.add_artist(first)
         C.legend(ax, handles=[wt], loc="center right")
     ax.set_xlabel(C.TIME)
-    ax.set_ylabel("Proportion of D-loop (%)")
+    ax.set_ylabel(C.DLC_Y)
     ax.set_title("DLC on LYS2")
     ax.grid(alpha=0.15)
     return C.save(fig, Path(outdir) / f"nascent_dlc.{fmt}")

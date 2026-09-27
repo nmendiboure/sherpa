@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
 
-# Colour is categorical inside a panel: allelic donor green vs ectopic repeats crimson (the
+# Colour is categorical inside a panel: LYS2 green vs the dispersed LTR copies crimson (the
 # substrate colours of Fig. 6A), or fidelity green vs yield blue.
 ALLELIC, ECTOPIC = C.C_ALLELIC, C.C_ECTOPIC
 BASE = "#4d4d4d"
@@ -17,7 +17,7 @@ BASE = "#4d4d4d"
 KNOB_COLOUR = {"dloop_min_size": S.C["abc"], "joint_l_min": "#0072B2", "reject_stringency_S": S.C["4c4h"]}
 KNOB_STAGE = {"dloop_min_size": "D-loop formation size gate",
               "joint_l_min": "D-loop extension size gate",
-              "reject_stringency_S": "divergence rejection"}
+              "reject_stringency_S": "Divergence rejection"}
 KNOB_LOG = {"dloop_min_size": True, "joint_l_min": True, "reject_stringency_S": False}
 PANEL = 1.95
 
@@ -33,7 +33,7 @@ def _legend_above(ax, **kw):
 
 
 # =======================================================================================
-# bias -- at the baseline, the repeats hijack the repair (Fig. 6B)
+# bias -- at the baseline, the repeats take over D-loop formation (Fig. 6B)
 # =======================================================================================
 def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     fig, (axA, axB) = C.sheet(2, side=PANEL)
@@ -42,7 +42,8 @@ def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     # --- size spectrum: the repeats make short D-loops, LYS2 long ones ---------------------
     bins = np.arange(0, size_xmax + 1, 10)
     tr = axA.get_xaxis_transform()
-    for mask, col, lab, yfrac in ((is_hom, ALLELIC, "allelic", 0.66), (~is_hom, ECTOPIC, "ectopic", 0.86)):
+    for mask, col, lab, yfrac in ((is_hom, ALLELIC, "LYS2", 0.66),
+                                  (~is_hom, ECTOPIC, "Dispersed LTRs", 0.86)):
         m = sizes[mask]
         axA.hist(m, bins=bins, density=True, histtype="stepfilled", color=col, alpha=0.35, lw=0)
         axA.hist(m, bins=bins, density=True, histtype="step", color=col, lw=1.4,
@@ -57,16 +58,16 @@ def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     axA.set_title("D-loop size spectrum", pad=16)
     _legend_above(axA)
 
-    # --- outcome funnel: reached / D-loop / recombined, ectopic against allelic -----------
+    # --- outcome funnel: reached / D-loop / extended, off-target against LYS2 -------------
     stages = [("reached", row["P_assoc"], row["P_assoc_any"]),
               ("D-loop", row["yield_dloop"], row["yield_dloop_any"]),
-              ("recombined", row["yield_recomb"], row["leak_recomb"])]
+              ("extended", row["yield_recomb"], row["leak_recomb"])]
     x = np.arange(len(stages))
     w = 0.38
     allelic = [s[1] for s in stages]
     ectopic = [s[2] for s in stages]
-    axB.bar(x - w / 2, ectopic, w, color=ECTOPIC, label="ectopic")
-    axB.bar(x + w / 2, allelic, w, color=ALLELIC, label="allelic")
+    axB.bar(x - w / 2, ectopic, w, color=ECTOPIC, label="Dispersed LTRs")
+    axB.bar(x + w / 2, allelic, w, color=ALLELIC, label="LYS2")
     for xi, v, col in list(zip(x - w / 2, ectopic, [ECTOPIC] * 3)) + list(zip(x + w / 2, allelic, [ALLELIC] * 3)):
         axB.text(xi, v + 0.02, f"{v * 100:.0f}%", ha="center", va="bottom", fontsize=C.FS["text"], color=col)
     axB.set_xticks(x)
@@ -88,8 +89,8 @@ def fig_knobs(batches, outdir, fmt, ref=None):
         df = batches[p][0]
         xf, fid = marginal(df, p, "fidelity_recomb")
         xy, yld = marginal(df, p, "yield_recomb")
-        ax.plot(xf, fid, "-o", ms=3.0, color=C.C_FID, label="fidelity")
-        ax.plot(xy, yld, "-s", ms=3.0, color=C.C_YLD, label="yield on LYS2")
+        ax.plot(xf, fid, "-o", ms=3.0, color=C.C_FID, label=C.FID_LEG)
+        ax.plot(xy, yld, "-s", ms=3.0, color=C.C_YLD, label=C.EXT_LEG)
         if KNOB_LOG.get(p):
             ax.set_xscale("log")
             C.log_ticks(ax.xaxis)
@@ -124,9 +125,9 @@ def fig_tradeoff(batches, base_row, outdir, fmt):
              color=BASE, mec="white", mew=0.6, ls="", zorder=6, label="baseline")
     axA.set_xlim(0, 1.02)
     axA.set_ylim(0, None)
-    axA.set_xlabel("fidelity (fraction of cells)")
-    axA.set_ylabel("yield (fraction of cells)")
-    axA.set_title("Recombination with LYS2\nfidelity–yield frontier")
+    axA.set_xlabel("extension fidelity (fraction of cells)")
+    axA.set_ylabel("extension yield (fraction of cells)")
+    axA.set_title("D-loop extension with LYS2\nfidelity–yield frontier")
     C.legend(axA, loc="upper left")
     axA.grid(alpha=0.15)
 

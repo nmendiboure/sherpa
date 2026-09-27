@@ -378,7 +378,7 @@ def plot_aggregated_dlc(
 
     ax.set_title(title, fontsize=22, pad=20)
     ax.set_xlabel(x_label, fontsize=20, labelpad=25)
-    ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
+    ax.set_ylabel("Proportion of D-loop", fontsize=20, labelpad=25)
 
     ax.set_xlim(x_lim_left, x_lim_right)
 
@@ -634,7 +634,7 @@ def plot_ecdf_events(
     Curves:
         - blue  : first association
         - red   : first D-loop
-        - green : recombination
+        - green : D-loop extension
     """
 
     if donor is None:
@@ -699,7 +699,7 @@ def plot_ecdf_events(
     label_map = {
         "association": "First association",
         "dloop": "First D-loop",
-        "recombination": "Recombination",
+        "recombination": "D-loop extension",
     }
 
     for k, arr in curves:
@@ -1500,18 +1500,18 @@ def plot_occupancy(
 
     colors_mat_all = {
         0: (1.0, 1.0, 1.0),                     # Free site
-        1: (10 / 255, 130 / 255, 200 / 255),    # Genome-wide
-        2: (50 / 255, 200 / 255, 100 / 255),    # Homologous
-        3: (0.0, 0.0, 1.0),                     # Genome-wide D-loop
-        4: (60 / 255, 120 / 255, 60 / 255),     # Homo D-loop
+        1: (10 / 255, 130 / 255, 200 / 255),    # Off-target synaptic complex
+        2: (50 / 255, 200 / 255, 100 / 255),    # Intended donor synaptic complex
+        3: (0.0, 0.0, 1.0),                     # Off-target D-loop
+        4: (60 / 255, 120 / 255, 60 / 255),     # Intended donor D-loop
     }
 
     labels_dict = {
         0: "Free site",
-        1: "Genome-wide MH",
-        2: "Homo Donor MH",
-        3: "Off target D-loop",
-        4: "Homo Donor D-loop",
+        1: "Off-target synaptic complex",
+        2: "Intended donor synaptic complex",
+        3: "Off-target D-loop",
+        4: "Intended donor D-loop",
     }
 
     # ---- Colormap only for states present in the matrix ----

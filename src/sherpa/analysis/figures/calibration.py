@@ -53,6 +53,7 @@ def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
         ax.yaxis.get_offset_text().set_fontsize(8)
     ax.xaxis.set_major_locator(mticker.MaxNLocator(5))
     ax.yaxis.set_major_locator(mticker.MaxNLocator(5))
+    ax.set_title(set_label(channel), fontsize=9.5, color=col)
     ax.legend(loc="upper left", fontsize=8, handlelength=1.2, handletextpad=0.4,
               borderaxespad=0.15)
     tidy(ax, grid_axis="y")
@@ -61,19 +62,20 @@ def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
 
 def dlc_best_fits(D, out) -> list[Path]:
     return _curves((D.get("fits") or {}).get(("dlc", "dlc")), D.get("exp_dlc"), channel="dlc",
-                   ylabel="DLC contact frequency", out=out, name="dlc_best_fits")
+                   ylabel=_CURVE_YLABEL["dlc"], out=out, name="dlc_best_fits")
 
 
 def dle_best_fits(D, out) -> list[Path]:
     return _curves((D.get("fits") or {}).get(("dle", "dle")), D.get("exp_dle"), channel="dle",
-                   ylabel="recombined fraction", out=out, name="dle_best_fits")
+                   ylabel=_CURVE_YLABEL["dle"], out=out, name="dle_best_fits")
 
 
 # --------------------------------------------------------------------------- #
 # the best-fit grids: one sheet per (channel drawn, channel that picked the sims)
 # --------------------------------------------------------------------------- #
 
-_CURVE_YLABEL = {"dlc": "DLC contact frequency", "dle": "recombined fraction"}
+# as the manuscript's panels say them: DLC is the nascent D-loop signal, DLE the extended one
+_CURVE_YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
 
 
 def _grid_name(drawn: str, picker: str) -> str:
@@ -417,7 +419,7 @@ def ranking_resolution(D, out) -> list[Path]:
     delta_handle = tuple(mpatches.Patch(color=channel_colour(c, C["dlc"])) for c in chans)
     ax.legend(handles=[mpatches.Patch(color=C["muted"]), delta_handle],
               labels=[f"the best fit against the {top_k}th best",
-                     f"typical noise on one fit ($\\Delta$, median of {top_k})"],
+                      "noise on a single fit ($\\Delta$)"],
               handler_map={tuple: HandlerTuple(ndivide=None, pad=0.0)},
               loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=2, fontsize=8,
               columnspacing=1.2)
@@ -448,8 +450,9 @@ def reroll_detail(D, out) -> list[Path]:
         ax.set_yticks([])
         ax.set_ylim(len(g) - 0.4, -0.6)
         ax.set_xlim(0, None)
-        ax.set_ylabel(f"the {len(g)} best {set_label(str(channel).lower())} fits", fontsize=9)
+        ax.set_ylabel(f"The {len(g)} best fits noise", fontsize=9)
         ax.set_xlabel("$\\chi^2$ to WT", fontsize=9)
+        ax.set_title(set_label(str(channel).lower()), fontsize=9.5, color=col)
         ax.spines["left"].set_visible(False)
         made.append(save(fig, out / f"reroll_{str(channel).lower()}.pdf"))
     return made
@@ -483,26 +486,32 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     ax.add_patch(mpatches.Polygon([(0, 0), (acc_joint, 0), (0, acc_joint)], closed=True,
                                   facecolor=C["accept"], alpha=0.10, lw=0, zorder=0))
     ax.plot([acc_joint, 0], [0, acc_joint], "-", color=C["accept"], lw=1.5, zorder=3,
-            label="both at once:  $\\chi^2_{dlc}\\!+\\!\\chi^2_{dle}\\leq\\chi^2_{95\\%}$")
+            label="$\\chi^2_{dlc}+\\chi^2_{dle}\\leq\\chi^2_{n_{dle}+n_{dlc},95\\%}$")
     ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, fill=False, edgecolor=C["dlc"],
                                ls=(0, (4, 2)), lw=1.2, zorder=3,
-                               label="each alone:  each $\\leq$ its own $\\chi^2_{95\\%}$"))
+                               label="$\\chi^2_{dlc}\\leq\\chi^2_{n_{dlc},95\\%}\\ \\wedge\\ "
+                                     "\\chi^2_{dle}\\leq\\chi^2_{n_{dle},95\\%}$"))
     # thousands of rejected points, rasterised: keeps the PDF small, every label stays vector
-    ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True,
-               label="not accepted")
+    ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True)
     ax.scatter(x[ok], y[ok], s=20, color=C["accept"], edgecolor="white", lw=0.35, zorder=4)
     if show_pareto and "is_pareto" in m.columns and bool(m["is_pareto"].any()):
         fr = m[m["is_pareto"]].sort_values("d_dlc")
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
                 label="Pareto front")
     ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9, zorder=6,
-            ls="none", label=f"correct model expectation  ({n_dlc}, {n_dle})")
+            ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
     cap = 1.12 * acc_joint
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
     ax.set_xlabel("DLC  $\\chi^2$ to WT", fontsize=9)
     ax.set_ylabel("DLE  $\\chi^2$ to WT", fontsize=9)
-    ax.legend(loc="upper right", fontsize=7.3, handletextpad=0.5, labelspacing=0.35, framealpha=0.9,
-              frameon=True, edgecolor="none", facecolor="white")
+    # the manuscript's order: each alone (the box), both at once, the star, then the front
+    h, lab = ax.get_legend_handles_labels()
+    rank = [0 if isinstance(k, mpatches.Rectangle) else 2 if t == "Pareto front" else 1
+            for k, t in zip(h, lab)]
+    order = sorted(range(len(h)), key=lambda i: (rank[i], i))
+    ax.legend([h[i] for i in order], [lab[i] for i in order], loc="upper right", fontsize=7.3,
+              handletextpad=0.5, labelspacing=0.35, framealpha=0.9, frameon=True,
+              edgecolor="none", facecolor="white")
     tidy(ax, grid_axis="both")
     return [save(fig, out / f"{name}.pdf")]
 

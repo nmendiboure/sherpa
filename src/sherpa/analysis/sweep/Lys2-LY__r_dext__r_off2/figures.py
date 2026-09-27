@@ -13,10 +13,10 @@ from sherpa.analysis.sweep import common as C
 
 import loader as LD
 
-# kdext extends a nascent D-loop (recombination, terminal), koff2 reverses it.
+# kdext extends a nascent D-loop (D-loop extension, terminal), koff2 reverses it.
 RATIO = "$k_\\mathrm{dext}/k_\\mathrm{off2}$"
-Y_RECOMB = "recombined (with LYS2)"
-TURNOVER = "D-loops formed before commit"
+Y_EXT = "D-loop extension (with LYS2)"
+TURNOVER = "D-loops formed before extension"
 
 
 def _ladder_curves(ax, df, x, hue, metric, *, n_hue=7, smooth=3):
@@ -62,12 +62,12 @@ def fig_overview(df, x, y, outdir, fmt, *, best=None):
     d.loc[d["p_rec"] < 0.05, "speed_h"] = np.nan          # a t1/2 over a handful of cells is noise
 
     fig, axes = C.sheet(3, cbars=3)
-    pc = C.heat(axes[0], df, x, y, "p_rec", vmin=0.0, vmax=1.0, title="Recombination yield")
-    C.cbar(fig, pc, axes[0], Y_RECOMB)
-    pc = C.heat(axes[1], d, x, y, "speed_h", cmap="magma", title="Recombination speed")
-    C.cbar(fig, pc, axes[1], "$t_{1/2}$ to recombine (h)")
+    pc = C.heat(axes[0], df, x, y, "p_rec", vmin=0.0, vmax=1.0, title="D-loop extension yield")
+    C.cbar(fig, pc, axes[0], Y_EXT)
+    pc = C.heat(axes[1], d, x, y, "speed_h", cmap="magma", title="D-loop extension speed")
+    C.cbar(fig, pc, axes[1], C.T_EXT_SHORT)
     pc = C.heat(axes[2], df, x, y, "turnover_mean", log_c=True, title="Nascent D-loop turnover")
-    C.cbar(fig, pc, axes[2], "mean D-loops before commit", log_ticks=True)
+    C.cbar(fig, pc, axes[2], "mean D-loops before extension", log_ticks=True)
     for i, ax in enumerate(axes):
         _mark_best(ax, best, x, y, legend=(i == 0))
     for ax in axes[1:]:
@@ -82,7 +82,7 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
     d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d[y].min(), d[y].max())
-    for ax, key, ylab, ttl, logy in ((axes[0], "p_rec", Y_RECOMB, "Recombination yield", False),
+    for ax, key, ylab, ttl, logy in ((axes[0], "p_rec", Y_EXT, "D-loop extension yield", False),
                                      (axes[1], "turnover_mean", TURNOVER, "Nascent D-loop turnover", True)):
         sc = ax.scatter(d["ratio"], d[key], c=d[y], norm=norm, cmap=C.CMAP, s=8,
                         linewidths=0, alpha=0.8, rasterized=True)
@@ -102,15 +102,15 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
 
 
 # =======================================================================================
-# turnover -- D-loops formed and reversed before one commits
+# turnover -- D-loops formed and reversed before one is extended
 # =======================================================================================
 def fig_turnover(df, x, y, outdir, fmt, *, best=None):
     d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(3, cbars=3)
     pc = C.heat(axes[0], df, x, y, "turnover_mean", log_c=True, title="D-loops formed")
-    C.cbar(fig, pc, axes[0], "mean before commit", log_ticks=True)
+    C.cbar(fig, pc, axes[0], "mean before extension", log_ticks=True)
     pc = C.heat(axes[1], df, x, y, "dissoc_mean", log_c=True, title="D-loops reversed")
-    C.cbar(fig, pc, axes[1], f"mean {C.symbol(y)} before commit", log_ticks=True)
+    C.cbar(fig, pc, axes[1], f"mean {C.symbol(y)} before extension", log_ticks=True)
     _mark_best(axes[0], best, x, y, legend=True)
     _mark_best(axes[1], best, x, y)
     axes[1].set_ylabel("")
@@ -121,7 +121,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None):
     ax2.set_xscale("log")
     ax2.set_yscale("log")
     ax2.set_xlabel(RATIO)
-    ax2.set_ylabel("mean count before commit")
+    ax2.set_ylabel("mean count before extension")
     ax2.set_title("Turnover vs ratio")
     ax2.grid(alpha=0.15)
     C.legend(ax2, loc="upper right")
@@ -129,7 +129,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None):
 
 
 # =======================================================================================
-# speed -- how long the commitment step takes
+# speed -- how long the D-loop extension step takes
 # =======================================================================================
 def fig_speed(df, x, y, outdir, fmt, *, best=None):
     d = df.copy()
@@ -138,43 +138,44 @@ def fig_speed(df, x, y, outdir, fmt, *, best=None):
     d.loc[d["P__t_recombination"] < 0.05, ["th__t_recombination", "lag_commit"]] = np.nan
 
     fig, axes = C.sheet(3, cbars=3)
-    pc = C.heat(axes[0], d, x, y, "th__t_recombination", cmap="magma", title="Time to recombine")
+    pc = C.heat(axes[0], d, x, y, "th__t_recombination", cmap="magma",
+                title="Time to D-loop extension")
     C.cbar(fig, pc, axes[0], "$t_{1/2}$ (h)")
-    pc = C.heat(axes[1], d, x, y, "lag_commit", cmap="magma", title="Extra wait to commit")
-    C.cbar(fig, pc, axes[1], "$t_{1/2}$ recomb $-$ first D-loop (h)")
+    pc = C.heat(axes[1], d, x, y, "lag_commit", cmap="magma", title="Extra wait to extension")
+    C.cbar(fig, pc, axes[1], "$t_{1/2}$ extension $-$ first D-loop (h)")
     _mark_best(axes[0], best, x, y, legend=True)
     _mark_best(axes[1], best, x, y)
     axes[1].set_ylabel("")
 
     sm = _ladder_curves(axes[2], d, x, y, "th__t_recombination")
-    axes[2].set_ylabel("$t_{1/2}$ to recombine (h)")
+    axes[2].set_ylabel(C.T_EXT_SHORT)
     axes[2].set_title(f"Speed vs {C.symbol(x)}")
     C.cbar(fig, sm, axes[2], C.label(y))
     return C.save(fig, Path(outdir) / f"speed.{fmt}")
 
 
 # =======================================================================================
-# homhet -- decoys form, churn, and never commit
+# homhet -- off-target D-loops form, churn, and are never extended
 # =======================================================================================
 def fig_homhet(df, x, y, outdir, fmt, *, best=None):
     d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(3, cbars=2)
-    pc = C.heat(axes[0], df, x, y, "hom_before_mean", log_c=True, title="Allelic D-loops")
-    C.cbar(fig, pc, axes[0], "mean before commit", log_ticks=True)
+    pc = C.heat(axes[0], df, x, y, "hom_before_mean", log_c=True, title="D-loops on LYS2")
+    C.cbar(fig, pc, axes[0], "mean before extension", log_ticks=True)
     # the decoy load barely moves over the grid: a linear scale says "flat", which is the point
-    pc = C.heat(axes[1], df, x, y, "het_churn_mean", cmap="magma", title="Ectopic D-loops churned")
+    pc = C.heat(axes[1], df, x, y, "het_churn_mean", cmap="magma", title="Off-target D-loops churned")
     C.cbar(fig, pc, axes[1], "mean, reversed only")
     _mark_best(axes[0], best, x, y, legend=True)
     _mark_best(axes[1], best, x, y)
     axes[1].set_ylabel("")
 
     ax2 = axes[2]
-    _binned(ax2, d, "hom_before_med", C.C_ALLELIC, "allelic", how="median")
-    _binned(ax2, d, "het_churn_med", C.C_ECTOPIC, "ectopic", how="median")
+    _binned(ax2, d, "hom_before_med", C.C_ALLELIC, "LYS2", how="median")
+    _binned(ax2, d, "het_churn_med", C.C_ECTOPIC, "off-target", how="median")
     ax2.set_xscale("log")
     ax2.set_xlabel(RATIO)
-    ax2.set_ylabel("median D-loops before commit")
-    ax2.set_title("Allelic vs ectopic load")
+    ax2.set_ylabel("median D-loops before extension")
+    ax2.set_title("LYS2 vs off-target load")
     ax2.grid(alpha=0.15)
     C.legend(ax2, loc="upper right")
     return C.save(fig, Path(outdir) / f"homhet.{fmt}")

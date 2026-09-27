@@ -12,7 +12,6 @@ from sherpa.analysis.sweep import common as C
 # colour = homology length, set by the loader (LY green, L crimson, L500 orange)
 GRID = 0.15
 PANEL = 1.9
-DLC_Y = "Proportion of D-loop (%)"
 
 
 def _lab(label, d):
@@ -51,7 +50,7 @@ def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
         C.hour_ticks(ax, n_hours)
         ax.grid(alpha=GRID)
         ax.set_xlabel(C.TIME)
-    axes[0].set_ylabel(DLC_Y)
+    axes[0].set_ylabel(C.DLC_Y)
     return C.save(fig, Path(outdir) / f"dlc.{fmt}")
 
 
@@ -64,11 +63,11 @@ def fig_summary(data, outdir, fmt, *, n_hours):
     colours = [c for _, c, _ in data]
     x = np.arange(len(data))
     panels = [
-        ("D-loops on LYS2\n(per cell)", [d["n_per_cell"] for _, _, d in data], None),
-        ("Recombination\nefficiency (%)", [d["recomb_pct"] for _, _, d in data], None),
-        ("Median time to 1st\nD-loop on LYS2 (h)", [d["median_first_h"] for _, _, d in data],
+        ("D-loops formation\non LYS2 (per cell)", [d["n_per_cell"] for _, _, d in data], None),
+        ("D-loop extension\non LYS2 (%)", [d["recomb_pct"] for _, _, d in data], None),
+        ("Median time to form 1st\nD-loop on LYS2", [d["median_first_h"] for _, _, d in data],
          [d["median_censored"] for _, _, d in data]),
-        ("Average D-loop size\non LYS2 (bp)", [d["size_bp"] for _, _, d in data], None),
+        ("Average D-loop size\non LYS2", [d["size_bp"] for _, _, d in data], None),
     ]
     w = min(C.PAGE_W, len(panels) * 1.55 + 0.4)
     fig, axes = plt.subplots(1, len(panels), figsize=(w, 2.35), layout="constrained")
@@ -118,7 +117,7 @@ def fig_size_spectrum(data, outdir, fmt, *, size_xmax=600):
 # =======================================================================================
 def fig_kinetics(data, outdir, fmt, *, n_hours):
     fig, axes = C.sheet(2, cbars=0, side=PANEL, sharey=True)
-    events = (("dloop_curve", "First D-loop on LYS2"), ("recomb_curve", "Recombination on LYS2"))
+    events = (("dloop_curve", "First D-loop on LYS2"), ("recomb_curve", "D-loop extension on LYS2"))
     for ax, (key, ttl) in zip(axes, events):
         for label, col, d in reversed(data):
             c = d[key]

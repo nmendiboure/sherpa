@@ -11,14 +11,15 @@ from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
 
 # Every ratio names its denominator. "time away" is a share of the cell's lifetime up to
-# recombination, not of the 8 h window (loader). The dwell time in trans is 1/kjump2 by
-# construction; the measured `dwell_min` is truncated by the stop at recombination and is never
+# D-loop extension, not of the 8 h window (loader). The dwell time in trans is 1/kjump2 by
+# construction; the measured `dwell_min` is truncated by the stop at D-loop extension and is never
 # drawn.
 LABELS = {
     "f_away": "Fraction time\naway from DSB",
     "trans_contact_frac": "fraction of trans contacts",
     "moves_per_h": "moves per hour",
     "dwell_nominal": "dwell time in trans  $1/k_\\mathrm{jump2}$ (min)",
+    "dwell_short": "$1/k_\\mathrm{jump2}$ (min)",
     "jumps_h": "trans jumps per hour",
 }
 
@@ -74,7 +75,7 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     levels = sorted(curves)
     for ax, ev, ttl in ((axes[0], "t_1st_association", C.REACH),
-                        (axes[1], "t_recombination", C.RECOMB)):
+                        (axes[1], "t_recombination", C.EXTEND)):
         for lv, c in zip(levels, C.ladder(levels)):
             y = curves[lv].get(ev)
             if y is not None:
@@ -90,12 +91,12 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
 
 
 # =======================================================================================
-# outcome_maps -- reach / D-loop / recombine on LYS2, one [0, 1] scale (Fig. 3C)
+# outcome_maps -- encounter / D-loop / D-loop extension on LYS2, one [0, 1] scale (Fig. 3C)
 # =======================================================================================
 def fig_outcomes(df, spec, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
     panels = [("P__t_1st_association", C.REACH), ("P__t_1st_dloop", C.DLOOP),
-              ("P__t_recombination", C.RECOMB)]
+              ("P__t_recombination", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, vmin=0.0, vmax=1.0, title=ttl)
         C.stamp(ax, held_text(spec.get("fixed")), on_dark=True)
@@ -118,7 +119,7 @@ def with_conv(df):
 
 def fig_cost(frames, outdir, fmt):
     """`frames` = [(spec, df), ...], one per grid."""
-    rows = (("conv", "Fraction of D-loop\namong cells reaching LYS2", C.CONV),
+    rows = (("conv", "D-loop among cells reaching LYS2", C.CONV),
             ("fidelity", C.FIDELITY, C.HOM_FRAC))
     fig, axes = C.grid(len(frames), 2, cbars=1)
     for j, (spec, df) in enumerate(frames):
@@ -153,7 +154,7 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
 
     all_levels = np.sort(d[y].dropna().unique())
     sm = C.cmap_mappable(all_levels, log=spec["log_y"])
-    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.RECOMB)):
+    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.EXTEND)):
         for lv in C.levels(all_levels, 9):
             s = d[d[y] == lv].groupby(x)[m].median().sort_index()
             ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(lv))
@@ -172,8 +173,8 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
 # exposure_collapse / isoexposure_dwell -- is exposure the whole story? (Fig. 3E, S3C)
 # =======================================================================================
 def fig_collapse(frames, outdir, fmt):
-    """Yield against realised exposure, every sim of every grid, coloured by the grain of that
-    exposure. `frames` = [(spec, df, colour_key, log_colour), ...]."""
+    """D-loop extension yield against realised exposure, every sim of every grid, coloured by the
+    grain of that exposure. `frames` = [(spec, df, colour_key, log_colour), ...]."""
     fig, axes = C.sheet(len(frames), sharey=True)
     for ax, (spec, d, ckey, log_c) in zip(axes, frames):
         c = pd.to_numeric(d[ckey], errors="coerce").to_numpy(float)
@@ -185,7 +186,7 @@ def fig_collapse(frames, outdir, fmt):
         ax.set_title(grid_title(spec["y"]))
         ax.title.set_fontweight("normal")
         ax.grid(alpha=0.15)
-        C.cbar(fig, sc, ax, _lab(ckey))
+        C.cbar(fig, sc, ax, _lab("dwell_short" if ckey == "dwell_nominal" else ckey))
         C.stamp(ax, held_text(spec.get("fixed")), "lower right")
     axes[0].set_ylabel(C.CELLS)
     C.suptitle(fig, C.YIELD)
@@ -223,7 +224,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
     ax.set_xscale("log")
     ax.set_xlabel(_lab("dwell_nominal"))
     ax.set_ylabel(C.CELLS)
-    ax.set_title(f"{C.YIELD}\nat fixed exposure")
+    ax.set_title(f"{C.YIELD}\nat fixed excursion ratio")
     C.stamp(ax, held_text(spec.get("fixed"))
             + f"\n$r_s = k_\\mathrm{{jump1,max}} / k_\\mathrm{{jump2}}$", "upper right")
     C.legend(ax, loc="lower left")
@@ -232,7 +233,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# yield_speed -- the fastest end of a kjump2 sweep is not its highest-yield end (Fig. 3G)
+# yield_speed -- the fastest end of a kjump2 sweep is not its highest extension yield (Fig. 3G)
 # =======================================================================================
 def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
     """[(x level, table sorted by y with t_h and yield)], four kjump1_max references by default."""
@@ -265,16 +266,17 @@ def fig_yield_speed(df, spec, outdir, fmt):
         i = int(np.argmax(p))
         ax.scatter([t_h[i]], [p[i]], marker=mk, s=80, facecolors="none",
                    edgecolors=S.C["dle"], linewidths=1.2, zorder=4)
-    ax.set_xlabel(C.T_RECOMB)
+    ax.set_xlabel(C.T_EXT)
     ax.set_ylabel(C.YIELD)
     ax.set_ylim(0, 1.02)
-    ax.set_title("Yield vs speed")
+    ax.set_title("Extension yield vs speed")
     C.subtitle(ax, held_text(spec.get("fixed")))
     ax.grid(alpha=0.15)
     handles = [plt.Line2D([], [], ls="", marker=mk, color="0.35", ms=5, label=C.value(x, lv))
                for (lv, _), mk in zip(series, marks)]
     handles.append(plt.Line2D([], [], ls="", marker="o", ms=7, markerfacecolor="none",
-                              markeredgecolor=S.C["dle"], markeredgewidth=1.2, label="best yield"))
+                              markeredgecolor=S.C["dle"], markeredgewidth=1.2,
+                              label="best extension yield"))
     C.legend(ax, handles=handles, loc="lower left", fontsize=6.5)
     C.cbar(fig, sm, ax, C.label(y))
     return C.save(fig, _out(outdir, "yield_speed", spec, fmt))
@@ -294,7 +296,7 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=())
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(C.TIME)
     ax.set_ylabel(_lab("trans_contact_frac"))
-    ax.set_title("Genome wide exposure")
+    ax.set_title("Inter-chromosomal excursion time")
     C.legend(ax, ncol=2, title=held_text(spec.get("fixed")) + "\n\n" + C.label(spec["y"]),
              loc="lower right", frameon=True, framealpha=0.85, edgecolor="none")
     ax.grid(alpha=0.15)
@@ -373,5 +375,5 @@ def fig_search_steps(frames, outdir, fmt):
                for name, mk, _ in prepared]
     C.legend(axes[0], handles=handles, loc="upper left", fontsize=6.5)
     axes[1].set_xlabel(_lab("f_away"))
-    axes[1].set_title("Fraction of D-loop\namong cells reaching LYS2")
+    axes[1].set_title(C.CONV_TITLE)
     return C.save(fig, Path(outdir) / f"search_steps.{fmt}")
