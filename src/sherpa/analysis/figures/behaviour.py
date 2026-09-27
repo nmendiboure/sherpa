@@ -72,7 +72,7 @@ def _matrix(D: Mapping, out: Path, *, kind: str, name: str, gamma: float = 0.5) 
         cap = float(np.nanmax(M)) or 1.0
         im = ax.imshow(M, cmap=CMAP_IMP, aspect="auto",
                        norm=mcolors.PowerNorm(gamma=gamma, vmin=0.0, vmax=cap))
-        label = "Importance"
+        label = "Normalised permutation importance"
     ax.set_xticks(range(len(params)))
     ax.set_xticklabels([param_label(p) for p in params], rotation=90, fontsize=8)
     ax.set_yticks(range(len(targets)))

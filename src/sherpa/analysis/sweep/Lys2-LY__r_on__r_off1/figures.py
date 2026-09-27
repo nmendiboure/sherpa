@@ -47,7 +47,8 @@ def fig_sampling(df, x, y, outdir, fmt):
 # =======================================================================================
 def fig_outcomes(df, x, y, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
-    panels = [("P__t_1st_association", C.REACH), ("P__t_1st_dloop", C.DLOOP),
+    panels = [("P__t_1st_association", C.REACH),
+              ("P__t_1st_dloop", "Cell forming at least 1 D-loop\nwith LYS2"),
               ("P__t_recombination", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, x, y, m, vmin=0.0, vmax=1.0, title=ttl)
@@ -63,10 +64,10 @@ def fig_outcomes(df, x, y, outdir, fmt):
 def fig_efficiency(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2)
     pc = C.heat(ax0, df, x, y, "conv", vmin=0.0, vmax=1.0, cmap="magma", title=C.CONV_TITLE)
-    C.cbar(fig, pc, ax0, C.CONV)
+    C.cbar(fig, pc, ax0, "")
     pc = C.heat(ax1, df, x, y, "fidelity", vmin=0.5, vmax=0.9, cmap="magma",
                 title=f"{C.FIDELITY}\n(formed with LYS2)")
-    C.cbar(fig, pc, ax1, C.HOM_FRAC)
+    C.cbar(fig, pc, ax1, "fraction")
     ax1.set_ylabel("")
     return C.save(fig, Path(outdir) / f"efficiency.{fmt}")
 
@@ -87,7 +88,7 @@ def fig_load(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# first_passage -- the ECDFs: plateau = yield, slope = speed (Fig. S4A)
+# first_passage -- the ECDFs: plateau = fraction of cells, slope = speed (Fig. S4A)
 # =======================================================================================
 def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
     """`rows` = [(swept param, held param, held value, {level: {event: curve}})], one per row."""
@@ -126,7 +127,7 @@ def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
 
     all_levels = np.sort(d[y].dropna().unique())
     sm = C.cmap_mappable(all_levels)
-    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.EXTEND)):
+    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], "Extension time on LYS2")):
         for lv in C.levels(all_levels, 7):
             s = d[np.isclose(d[y], lv)].groupby(x)[m].median().sort_index()
             s = s.rolling(3, center=True, min_periods=1).median()     # one sim per grid point
@@ -175,10 +176,10 @@ def fig_tradeoff(df, x, y, outdir, fmt):
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d["probes_per_h"].min(), d["probes_per_h"].max())
     for ax, key, ylab, ttl in ((axes[0], "fidelity", C.FIDELITY, "Fidelity"),
-                               (axes[1], "t_h", C.T_EXT, "Speed")):
+                               (axes[1], "t_h", C.T_EXT.replace(" among", "\namong"), "Speed")):
         sc = ax.scatter(d["P__t_recombination"], d[key], c=d["probes_per_h"], norm=norm,
                         cmap=C.CMAP, s=9, linewidths=0, alpha=0.85)
-        ax.set_xlabel(C.YIELD)
+        ax.set_xlabel(C.EXTEND)
         ax.set_ylabel(ylab)
         ax.set_title(ttl)
         ax.grid(alpha=0.15)
@@ -231,7 +232,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
     ax0.fill_between(lv, 0, by_koff1, color=S.C["dlc"], alpha=0.85, lw=0)
     ax0.fill_between(lv, by_koff1, tot, color=S.C["abc"], alpha=0.85, lw=0)
     ax0.plot(lv, tot, "-", lw=1.1, color="0.15", zorder=4)
-    ax0.text(0.05, 0.94, f"cleared on\nrelocation {C.symbol('r_jump1_max')}", transform=ax0.transAxes,
+    ax0.text(0.05, 0.94, "cleared on\nrelocation $k_\\mathrm{jump1,2}$", transform=ax0.transAxes,
              fontsize=C.FS["text"], va="top", color=S.C["abc"], fontweight="bold")
     ax0.text(0.05, 0.74, f"cleared by {C.symbol(y)}", transform=ax0.transAxes,
              fontsize=C.FS["text"], va="top", color=S.C["dlc"], fontweight="bold")
@@ -250,7 +251,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
     ax1.set_yscale("log")
     _sci_axis(ax1)
     ax1.set_ylabel("Nascent D-loops per sample")
-    ax1.set_title("D-loop yield per sample")
+    ax1.set_title("Nascent D-loop per sample")
     ax2.set_ylim(0, None)
     ax2.set_ylabel("Nascent D-loops on LYS2 per cell")
     ax2.set_title("D-loop formation per cell")

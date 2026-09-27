@@ -63,11 +63,11 @@ def fig_summary(data, outdir, fmt, *, n_hours):
     colours = [c for _, c, _ in data]
     x = np.arange(len(data))
     panels = [
-        ("D-loops formation\non LYS2 (per cell)", [d["n_per_cell"] for _, _, d in data], None),
+        ("Nascent D-loops\non LYS2 (per cell)", [d["n_per_cell"] for _, _, d in data], None),
         ("D-loop extension\non LYS2 (%)", [d["recomb_pct"] for _, _, d in data], None),
-        ("Median time to form 1st\nD-loop on LYS2", [d["median_first_h"] for _, _, d in data],
+        ("Median time to first\nD-loop on LYS2", [d["median_first_h"] for _, _, d in data],
          [d["median_censored"] for _, _, d in data]),
-        ("Average D-loop size\non LYS2", [d["size_bp"] for _, _, d in data], None),
+        ("Mean D-loop size\non LYS2 (bp)", [d["size_bp"] for _, _, d in data], None),
     ]
     w = min(C.PAGE_W, len(panels) * 1.55 + 0.4)
     fig, axes = plt.subplots(1, len(panels), figsize=(w, 2.35), layout="constrained")

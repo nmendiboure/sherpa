@@ -16,12 +16,12 @@ def _heat(ax, df, metric, title):
 
 
 # =======================================================================================
-# discrimination_map -- fidelity and yield at D-loop formation over the grid (Fig. 5B)
+# discrimination_map -- fidelity and fraction of cells at D-loop formation over the grid (Fig. 5B)
 # =======================================================================================
 def fig_map(df, outdir, fmt, ref=None):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
-    pc = _heat(axes[0], df, "fidelity_dloop", "D-loop fidelity (% on LYS2)")
-    _heat(axes[1], df, "yield_dloop", "D-loop formation yield on LYS2")
+    pc = _heat(axes[0], df, "fidelity_dloop", "D-loop formation fidelity (on LYS2)")
+    _heat(axes[1], df, "yield_dloop", "Cell doing at least\none D-loop on LYS2")
     for ax in axes:
         C.log_ticks(ax.yaxis)
         if ref:
@@ -53,7 +53,7 @@ def fig_tradeoff(df, outdir, fmt, ref_gap=4.0):
     a.plot(L, fid, "-o", ms=3.5, color=C.C_FID, label=C.FID_LEG)
     a.plot(L, yld, "-s", ms=3.5, color=C.C_YLD, label=C.DLOOP_LEG)
     a.set_ylim(0, 1.03)
-    a.set_ylabel(C.CELLS)
+    a.set_ylabel(C.FRACTION)
     a.set_title(f"Cost of {C.symbol(Y)} stringency")
     C.legend(a, loc="center left")
 

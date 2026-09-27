@@ -370,7 +370,7 @@ def prior_narrowing(views, chain: pd.DataFrame, params: Sequence[str], out: Path
     ax.set_yticklabels([param_label(p) for p in params], fontsize=8.5)
     ax.set_ylim(len(params) - 0.5, -0.5)
     ax.set_xlim(-0.03, 1.03)
-    ax.set_xlabel("position in the common range", fontsize=8.5)
+    ax.set_xlabel("position in the common range\n(normalized for each parameter)", fontsize=8.5)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
     _batch_legend(ax, views, shades, base=C["dlc"], loc="lower left", bbox_to_anchor=(0.0, 1.01),
@@ -615,7 +615,7 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     ax.set_xticklabels([v.label for v in views], fontsize=8.5)
     ax.set_xlim(-0.7, len(views) - 0.3)
     ax.set_ylim(0, d * 1.22)
-    ax.set_ylabel("share of directions still free" if frac
+    ax.set_ylabel("mean fraction of reference\nvariance remaining" if frac
                   else f"free directions (of {int(d)})", fontsize=8.5)
     ax.tick_params(axis="x", length=0)
     if len(pri):

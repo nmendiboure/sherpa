@@ -15,7 +15,7 @@ import loader as LD
 
 # kdext extends a nascent D-loop (D-loop extension, terminal), koff2 reverses it.
 RATIO = "$k_\\mathrm{dext}/k_\\mathrm{off2}$"
-Y_EXT = "D-loop extension (with LYS2)"
+Y_EXT = "Extension fraction on LYS2"
 TURNOVER = "D-loops formed before extension"
 
 
@@ -54,7 +54,7 @@ def _mark_best(ax, best, x, y, *, legend=False):
 
 
 # =======================================================================================
-# overview -- yield, speed and turnover over the plane, best fits on each (Fig. S5A)
+# overview -- extension fraction, speed and turnover over the plane, best fits on each (Fig. S5A)
 # =======================================================================================
 def fig_overview(df, x, y, outdir, fmt, *, best=None):
     d = df.copy()
@@ -62,7 +62,7 @@ def fig_overview(df, x, y, outdir, fmt, *, best=None):
     d.loc[d["p_rec"] < 0.05, "speed_h"] = np.nan          # a t1/2 over a handful of cells is noise
 
     fig, axes = C.sheet(3, cbars=3)
-    pc = C.heat(axes[0], df, x, y, "p_rec", vmin=0.0, vmax=1.0, title="D-loop extension yield")
+    pc = C.heat(axes[0], df, x, y, "p_rec", vmin=0.0, vmax=1.0, title="D-loop extension fraction")
     C.cbar(fig, pc, axes[0], Y_EXT)
     pc = C.heat(axes[1], d, x, y, "speed_h", cmap="magma", title="D-loop extension speed")
     C.cbar(fig, pc, axes[1], C.T_EXT_SHORT)
@@ -76,13 +76,14 @@ def fig_overview(df, x, y, outdir, fmt, *, best=None):
 
 
 # =======================================================================================
-# control -- yield and turnover collapse onto the ratio kdext/koff2 (Fig. S5B)
+# control -- extension fraction and turnover collapse onto the ratio kdext/koff2 (Fig. S5B)
 # =======================================================================================
 def fig_control(df, x, y, outdir, fmt, *, trend=False):
     d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d[y].min(), d[y].max())
-    for ax, key, ylab, ttl, logy in ((axes[0], "p_rec", Y_EXT, "D-loop extension yield", False),
+    for ax, key, ylab, ttl, logy in ((axes[0], "p_rec", "D-loop extension fraction",
+                                      "D-loop extension fraction", False),
                                      (axes[1], "turnover_mean", TURNOVER, "Nascent D-loop turnover", True)):
         sc = ax.scatter(d["ratio"], d[key], c=d[y], norm=norm, cmap=C.CMAP, s=8,
                         linewidths=0, alpha=0.8, rasterized=True)

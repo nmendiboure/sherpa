@@ -18,7 +18,7 @@ LABELS = {
     "f_away": "Fraction time\naway from DSB",
     "trans_contact_frac": "fraction of trans contacts",
     "moves_per_h": "moves per hour",
-    "dwell_nominal": "dwell time in trans  $1/k_\\mathrm{jump2}$ (min)",
+    "dwell_nominal": "Mean excursion duration  $1/k_\\mathrm{jump2}$ (min)",
     "dwell_short": "$1/k_\\mathrm{jump2}$ (min)",
     "jumps_h": "trans jumps per hour",
 }
@@ -95,7 +95,8 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
 # =======================================================================================
 def fig_outcomes(df, spec, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
-    panels = [("P__t_1st_association", C.REACH), ("P__t_1st_dloop", C.DLOOP),
+    # Fig. 3C says "Reaching" where the ECDFs beside it say "Encountering"
+    panels = [("P__t_1st_association", "Reaching LYS2"), ("P__t_1st_dloop", C.DLOOP),
               ("P__t_recombination", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, vmin=0.0, vmax=1.0, title=ttl)
@@ -173,7 +174,7 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
 # exposure_collapse / isoexposure_dwell -- is exposure the whole story? (Fig. 3E, S3C)
 # =======================================================================================
 def fig_collapse(frames, outdir, fmt):
-    """D-loop extension yield against realised exposure, every sim of every grid, coloured by the
+    """D-loop extension fraction against realised exposure, every sim of every grid, coloured by the
     grain of that exposure. `frames` = [(spec, df, colour_key, log_colour), ...]."""
     fig, axes = C.sheet(len(frames), sharey=True)
     for ax, (spec, d, ckey, log_c) in zip(axes, frames):
@@ -233,7 +234,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# yield_speed -- the fastest end of a kjump2 sweep is not its highest extension yield (Fig. 3G)
+# yield_speed -- the fastest end of a kjump2 sweep is not its highest extension fraction (Fig. 3G)
 # =======================================================================================
 def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
     """[(x level, table sorted by y with t_h and yield)], four kjump1_max references by default."""
@@ -269,14 +270,14 @@ def fig_yield_speed(df, spec, outdir, fmt):
     ax.set_xlabel(C.T_EXT)
     ax.set_ylabel(C.YIELD)
     ax.set_ylim(0, 1.02)
-    ax.set_title("Extension yield vs speed")
+    ax.set_title("D-loop extension fraction vs speed")
     C.subtitle(ax, held_text(spec.get("fixed")))
     ax.grid(alpha=0.15)
     handles = [plt.Line2D([], [], ls="", marker=mk, color="0.35", ms=5, label=C.value(x, lv))
                for (lv, _), mk in zip(series, marks)]
     handles.append(plt.Line2D([], [], ls="", marker="o", ms=7, markerfacecolor="none",
                               markeredgecolor=S.C["dle"], markeredgewidth=1.2,
-                              label="best extension yield"))
+                              label="best extension fraction"))
     C.legend(ax, handles=handles, loc="lower left", fontsize=6.5)
     C.cbar(fig, sm, ax, C.label(y))
     return C.save(fig, _out(outdir, "yield_speed", spec, fmt))
@@ -296,7 +297,7 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=())
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(C.TIME)
     ax.set_ylabel(_lab("trans_contact_frac"))
-    ax.set_title("Inter-chromosomal excursion time")
+    ax.set_title("Inter-chromosomal contact\nfraction over time")
     C.legend(ax, ncol=2, title=held_text(spec.get("fixed")) + "\n\n" + C.label(spec["y"]),
              loc="lower right", frameon=True, framealpha=0.85, edgecolor="none")
     ax.grid(alpha=0.15)
