@@ -32,7 +32,7 @@ fi
 SHARD_ID=$SLURM_ARRAY_TASK_ID
 BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
 
-YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X3.yaml
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2_LY_X0100.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
@@ -51,7 +51,7 @@ conda activate sherpa_env
 
 echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
-echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-au>
+echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
 mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
         -f "$FASTA" \
