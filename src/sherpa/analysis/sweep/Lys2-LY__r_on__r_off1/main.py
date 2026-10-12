@@ -17,7 +17,7 @@ import loader as L                                                      # noqa: 
 import figures as FG                                                    # noqa: E402
 import summary as SM                                                    # noqa: E402
 
-# The rates the model is run at elsewhere (yaml/Lys2-LY.yaml). The ECDF ladders are slices
+# The rates the model is run at elsewhere (yaml/Lys2_LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.
 REF = {"r_on": 1.2, "r_off1": 0.7}
 
