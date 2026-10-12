@@ -16,7 +16,7 @@ import loader as L                                                      # noqa: 
 import figures as FG                                                    # noqa: E402
 import summary as SM                                                    # noqa: E402
 
-# the baseline used for the analysis (yaml/Lys2-LY.yaml), marked on the maps
+# the baseline used for the analysis (yaml/Lys2_LY.yaml), marked on the maps
 REF = {"mm_gap_rad51": 2.0, "dloop_min_size": 15.0}
 # the gmm slice the Lmin dose-response is read at
 REF_GAP = 4.0
