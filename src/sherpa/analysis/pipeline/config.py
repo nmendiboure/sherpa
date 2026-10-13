@@ -22,6 +22,7 @@ class AnalysisConfig:
     batch_dir: Path
     exp_dlc: Optional[Path] = None          # WT DLC curve (cols: time_hour/time_frac/mean/sd)
     exp_dle: Optional[Path] = None          # WT DLE curve (same cols)
+    use_sem: bool = False                   # score/plot WT curves with sd/sqrt(n) where the file has n > 1
     exp_4c_2h: Optional[Path] = None        # donorless 4C profile at 2 h (cols: chr/chr_bins/genome_bins/<freq>)
     exp_4c_4h: Optional[Path] = None        # donorless 4C profile at 4 h (same cols)
     output_root: Optional[Path] = None      # default: <batch_dir>/analysis

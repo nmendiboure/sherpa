@@ -3,7 +3,7 @@
 # permissive (Fig. 5E, F, G).
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__S__joint_l_min/main.py -b <batch> [-o OUT]
-#       [--exp-dlc "test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv"]
+#       [--exp-dlc "test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv"] [--sem]
 
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
 import figures as FG                                                    # noqa: E402
 import summary as SM                                                    # noqa: E402
+from sherpa.analysis.io.experiment import read_exp_curve                # noqa: E402
 
 
 def main(argv=None):
@@ -26,6 +26,7 @@ def main(argv=None):
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("--exp-dlc", default=None, help="WT DLC tsv (time_hour/mean/sd) overlaid on the DLC curves")
+    ap.add_argument("--sem", action="store_true", help="error bar = sd/sqrt(n) where the tsv has n > 1")
     ap.add_argument("--n-dlc", type=int, default=5, help="how many L1/2 levels the DLC panel draws")
     args = ap.parse_args(argv)
 
@@ -36,7 +37,7 @@ def main(argv=None):
     df.to_csv(out / "discrimination_table.tsv", sep="\t", index=False)
 
     curves, dt = L.dlc_by_level(args.batch, FG.Y, L.levels(df[FG.Y], args.n_dlc))
-    exp = pd.read_csv(args.exp_dlc, sep="\t") if args.exp_dlc else None
+    exp = read_exp_curve(args.exp_dlc, sem=args.sem) if args.exp_dlc else None
     p, t = SM.write(df, out, dlc=(curves, dt), exp=exp)
 
     Sx, Sy = FG.marginal(df, FG.X, "yield_recomb")

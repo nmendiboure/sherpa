@@ -3,7 +3,7 @@
 # donor LYS2, nothing else varying (Fig. 7).
 #
 #   python src/sherpa/analysis/sweep/Lys2-L500-L-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
-#       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>]
+#       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>] [--sem]
 
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
 import figures as FG                                                    # noqa: E402
 from sherpa.analysis.sweep import common as C                           # noqa: E402
+from sherpa.analysis.io.experiment import read_exp_curve                # noqa: E402
 
 
 def summary(data, n_hours):
@@ -49,6 +49,7 @@ def main(argv=None):
     ap.add_argument("--n-hours", type=float, default=8.0, help="simulated duration in h (default: 8)")
     ap.add_argument("--exp-dlc", action="append", default=[], metavar="LABEL=TSV",
                     help="in vivo DLC (time_hour/mean/sd) of one substrate, repeatable")
+    ap.add_argument("--sem", action="store_true", help="error bar = sd/sqrt(n) where the tsv has n > 1")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     args = ap.parse_args(argv)
 
@@ -60,7 +61,7 @@ def main(argv=None):
     exp = {}
     for item in args.exp_dlc:
         label, _, path = item.partition("=")
-        exp[label] = pd.read_csv(path, sep="\t")
+        exp[label] = read_exp_curve(path, sem=args.sem)
 
     for label, _, d in data:
         med = f">{args.n_hours:.0f}h" if d["median_censored"] else f"{d['median_first_h']:.2f} h"
