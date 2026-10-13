@@ -46,7 +46,11 @@ def sigma(exp: pd.DataFrame, *, max_weight_ratio: float = 4.0, n_cells: int = 0)
     acceptance stays chi2_{n} (`accept`). max_weight_ratio = 1 makes every timepoint weigh the
     same (a plain Euclidean distance, one scale for the curve); a large value restores the raw
     1/sd^2 weighting. The lower clip subsumes the old sd floor: a reported zero cannot blow up
-    chi^2 because it lands on median/c.
+    chi^2 because it lands on median/c. A missing sd (a single-replicate timepoint) has no spread
+    of its own and gets the median, i.e. an average weight.
+
+    `sd` is whatever error the experiment table carries: the SD, or the SEM when it was read with
+    `sem=True` (io.experiment.read_exp_curve).
     """
     _t, mean, sd = _exp_arrays(exp)
     s = np.asarray(sd, dtype=float)
@@ -57,6 +61,7 @@ def sigma(exp: pd.DataFrame, *, max_weight_ratio: float = 4.0, n_cells: int = 0)
     if not pos.size:
         return s                                     # degenerate curve: caller's guard applies
     med = float(np.median(pos))
+    s = np.where(np.isfinite(s), s, med)
     r = float(max_weight_ratio)
     if r <= 1.0:
         return np.full_like(s, med)

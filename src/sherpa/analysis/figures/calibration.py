@@ -38,7 +38,7 @@ def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
     for c in sims:
         ax.plot(np.linspace(0, xmax, c.size), c, color=col, alpha=0.22, lw=0.8, zorder=2)
     ax.plot([], [], color=col, lw=1.6, alpha=0.6, label=f"{len(sims)} best fits")
-    m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
+    m, sd = exp["mean"].to_numpy(float), np.nan_to_num(exp["sd"].to_numpy(float))   # no sd: no bar
     ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.8, marker="o", ms=4.2, capsize=2.5,
                 elinewidth=1.2, zorder=5, label="WT")
     ax.set_xlabel(xlab, fontsize=9)
@@ -138,7 +138,7 @@ def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int 
     picked_by = None if picker == channel else picker
     col = channel_colour(channel, C["dlc"])
     xe, xlab, xmax = _exp_x(exp)
-    m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
+    m, sd = exp["mean"].to_numpy(float), np.nan_to_num(exp["sd"].to_numpy(float))   # no sd: no bar
     n = len(fits)
     fig, axes, ncols = _sheet_axes(n, ncols)
     for a, f in zip(axes, fits):

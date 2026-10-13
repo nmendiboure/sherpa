@@ -13,6 +13,7 @@ import pandas as pd
 import yaml
 
 import sherpa.analysis.io.batch as io_batch
+from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import fourc as FC
 from sherpa.analysis.pipeline.config import AnalysisConfig
 
@@ -30,6 +31,11 @@ def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
         raise ValueError(f"{kind} curve {path}: missing column(s) {sorted(missing)}")
     tf = df["time_frac"].to_numpy(dtype=float)
     mean = df["mean"].to_numpy(dtype=float)
+    sd = df["sd"].to_numpy(dtype=float)
+    if not np.any(np.isfinite(sd)):
+        raise ValueError(f"{kind} curve {path}: no finite sd at all, nothing to weight the fit by")
+    if np.any(sd[np.isfinite(sd)] < 0):
+        raise ValueError(f"{kind} curve {path}: sd must be >= 0")
     if not (np.all(tf >= 0) and np.all(tf <= 1)):
         raise ValueError(f"{kind} curve {path}: time_frac must lie in [0, 1]")
     if np.any(np.diff(tf) <= 0):
@@ -137,10 +143,10 @@ class AnalysisOrchestrator:
             changing=io_batch.changing_params(dfp), filament=fil,
             donors=donor_list,
             n_cells=int(nc), n_timepoints=int(ntp), out=cfg.output(),
-            exp_dlc=_validate_exp_curve(pd.read_csv(cfg.exp_dlc, sep="\t"), cfg.exp_dlc, kind="DLC")
-            if cfg.exp_dlc else None,
-            exp_dle=_validate_exp_curve(pd.read_csv(cfg.exp_dle, sep="\t"), cfg.exp_dle, kind="DLE")
-            if cfg.exp_dle else None,
+            exp_dlc=_validate_exp_curve(read_exp_curve(cfg.exp_dlc, sem=cfg.use_sem), cfg.exp_dlc,
+                                        kind="DLC") if cfg.exp_dlc else None,
+            exp_dle=_validate_exp_curve(read_exp_curve(cfg.exp_dle, sem=cfg.use_sem), cfg.exp_dle,
+                                        kind="DLE") if cfg.exp_dle else None,
             grid4c=grid4c, fourc_channels=fourc_channels,
             recompute=self.recompute,
         )
@@ -154,13 +160,33 @@ class AnalysisOrchestrator:
             log("WARN", "ORC", f"{len(orphans)} sim(s) in params but missing on disk -> dropped")
         log("INFO", "ORC", f"{len(ctx.sim_dirs)} sims · donors={ctx.donors} · "
                            f"{len(self.stages)} stages · threads={self.cfg.n_threads} · out={ctx.out}")
+        error_bar = {}
+        for kind, exp in (("DLC", ctx.exp_dlc), ("DLE", ctx.exp_dle)):
+            if exp is None:
+                continue
+            error_bar[kind.lower()] = exp.attrs["error_bar"]
+            if self.cfg.use_sem and exp.attrs["error_bar"] != "sem":
+                log("WARN", "ORC", f"{kind}: SEM on {exp.attrs['n_sem_rows']}/{len(exp)} rows only; "
+                                   f"rows without n > 1 keep their SD")
+            log("INFO", "ORC", f"{kind} error bar: {exp.attrs['error_bar']}")
+        prev = ctx.out / "run_manifest.json"
+        if error_bar and prev.exists() and not self.recompute:
+            try:
+                before = json.loads(prev.read_text()).get("error_bar") or {}
+            except (OSError, ValueError):
+                before = {}
+            changed = {k: (before[k], v) for k, v in error_bar.items() if k in before and before[k] != v}
+            if changed:
+                raise ValueError(f"error bar changed since the last run in {ctx.out} "
+                                 f"({changed}): the cached stages hold scores made with "
+                                 f"the old one. Pass --recompute, or write to another -o OUTDIR")
         if ctx.fourc_channels:
             for ch in ctx.fourc_channels:
                 log("INFO", "ORC", f"4C {ch['tag']}: exp intra={ch['exp'].intra:.3f} · "
                                    f"dropped {ch['exp'].dropped_mass * 100:.1f}% (non-model seqs) · row {ch['row']}")
         manifest = {"seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
                     "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
-                    "donors": ctx.donors, "stages": []}
+                    "donors": ctx.donors, "error_bar": error_bar, "stages": []}
 
         for i, stage in enumerate(self.stages):
             stage.index = i
