@@ -1,0 +1,35 @@
+# Lee et al. PNAS 2016. pos_kb: SI Table S2 (rounded to the kb). viability (%): Fig. 1B / 3B. low_hic: grey labels.
+dsb   locus  chr  pos_kb  viability  low_hic  insert      strain     strain_comp
+can1  1      1    29      37         no       LEU2        YCSL064    YCSL191
+can1  2      2    625     13         no       URA3-leu2K  YCSL175    -
+can1  3      3    41      51         no       LEU2        YSJ119     YCSL213
+can1  4      4    471     22         no       LEU2        YCSL169    YCSL202
+can1  5      4    1274    10         yes      LEU2        YCSL065    YCSL193
+can1  6      4    1407    12         yes      LEU2        YCSL011    YCSL178
+can1  a      5    116     82         no       URA3-leu2K  YCSL015    -
+can1  b      5    269     36         no       LEU2        YCSL006    YWW002
+can1  c      5    386     40         no       LEU2        YCSL007    -
+can1  d      5    505     57         no       LEU2        YCSL008    -
+can1  7      6    36      46         no       LEU2        YCSL483    YCSL487
+can1  8      8    35      33         no       LEU2        YCSL010    YCSL162
+can1  9      9    195     28         no       LEU2        YCSL248    YWW024
+can1  10     10   120     5          no       LEU2        YCSL250    YWW026
+can1  11     10   667     25         no       LEU2        YCSL252    YWW023
+can1  12     11   443     9          no       LEU2        YCSL254    YWW019
+can1  13     11   635     28         no       LEU2        YCSL152    YWW013
+can1  14     12   37      34         no       LEU2        YCSL256    YCSL474
+can1  15     12   498     1          yes      LEU2        YCSL155    YCSL181
+can1  16     13   209     26         no       LEU2        YCSL258    YWW021
+can1  17     14   41      28         yes      LEU2        YCSL158    YWW016
+can1  18     14   65      28         yes      LEU2        YCSL012    YCSL188
+can1  19     15   619     5          no       LEU2        YCSL066-4  YCSL197
+can1  20     16   122     24         yes      LEU2        YCSL160    YCSL200
+
+chr2  1'     4    1407    51         no       LEU2        YCSL338    -
+chr2  2'     9    195     24         no       LEU2        YCSL316    -
+chr2  3'     9    388     9          no       LEU2        YCSL342    -
+chr2  4'     10   667     40         no       LEU2        YCSL320    -
+chr2  5'     12   37      30         no       LEU2        YCSL324    -
+chr2  6'     12   498     22         no       LEU2        YCSL328    -
+chr2  7'     14   584     9          yes      LEU2        YCSL358    -
+chr2  8'     15   619     27         no       LEU2        YCSL332    -
