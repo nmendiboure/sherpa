@@ -146,7 +146,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         step_4c_smoothing   = data_aggr.get("step_4c_smoothing", 3)
         convolution_4c      = data_aggr.get("convolution_4c", 5)
         bin_size_4c         = data_aggr.get("bin_size_4c", 1_000)
-        plots_list          = data_aggr.get("list", [])
+        plots_list          = data_aggr.get("list") or []     # a fully commented list is YAML null
         donor_ratios        = _parse_donor_ratios(
             data_aggr.get("donor_ratios", None), donor_names
         )
@@ -633,6 +633,7 @@ def _save_and_plot(
     # Generate plots if requested
     if not plots_list:
         return
+    os.makedirs(plots_dir, exist_ok=True)
 
     # DLC aggregated plots
     if "dlc_aggregated" in plots_list:
@@ -677,37 +678,39 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
-    # Donor position against Hi-C contact (Lee 2016 figures and tables)
-    if "position" in plots_list:
+    # Donor position against Hi-C contact (Lee 2016 figures and tables):
+    # one key per figure (position_contact, position_reference, ...).
+    position_plots = [k for k in plots_list if k in position.PLOTS]
+    if position_plots:
         position.run(
             meta=meta,
             ecdf_dict=ecdf_dict,
             kmerus_path=meta.get("kmerus_path"),
             aggr_dir=aggr_dir,
             plot_format=plot_format,
+            plots=position_plots,
             verbose=verbose,
         )
 
-    # Inter-donor ratio curves (DLC and DLE), produced whenever more than one
-    # donor is present. When the YAML supplies `plots.aggr.donor_ratios`, those
-    # NUM/DENOM pairs are honoured verbatim (fixed orientation, one figure per
-    # entry -- several allowed), so the numerator is chosen by the user rather
-    # than auto-picked. Otherwise we fall back to the legacy behaviour: every
-    # donor pair (C(N, 2)), with the higher-mean donor auto-placed on top. DLC
-    # uses the raw per-cell occupancy (crosslinker == 1); DLE uses the
+    # Inter-donor ratio curves, keys inter_donors_dlc / inter_donors_dle. When the YAML supplies
+    # `plots.aggr.donor_ratios`, those NUM/DENOM pairs are honoured verbatim
+    # (fixed orientation, one figure per entry -- several allowed). Without it,
+    # the legacy fallback (higher-mean donor auto-placed on top) only runs for
+    # two donors: over all pairs it grew as C(N, 2), 552 figures for 24 donors.
+    # DLC uses the raw per-cell occupancy (crosslinker == 1); DLE uses the
     # recombination ECDF (extension = recombination).
-    if len(donor_names) > 1:
-        if donor_ratios:
-            ratio_pairs = donor_ratios
-            auto_orient = False
-        else:
-            ratio_pairs = [
-                (donor_names[i], donor_names[j])
-                for i in range(len(donor_names))
-                for j in range(i + 1, len(donor_names))
-            ]
-            auto_orient = True
+    if donor_ratios:
+        ratio_pairs, auto_orient = donor_ratios, False
+    elif len(donor_names) == 2:
+        ratio_pairs, auto_orient = [(donor_names[0], donor_names[1])], True
+    else:
+        ratio_pairs, auto_orient = [], True
+        if len(donor_names) > 2 and verbose:
+            print("[AGG] :: [INFO ] : No donor_ratios given for "
+                  f"{len(donor_names)} donors, ratio plots skipped", flush=True)
 
+    ratio_types = [t for t, key in (("DLC", "inter_donors_dlc"), ("DLE", "inter_donors_dle")) if key in plots_list]
+    if ratio_pairs and ratio_types:
         if verbose:
             mode = "auto-oriented" if auto_orient else "config-oriented"
             print(f"[AGG] :: [INFO ] : Plotting inter-donor DLC/DLE ratios "
@@ -722,7 +725,7 @@ def _save_and_plot(
                         ecdf_dict.get(f"{d2}_t_recombination")),
             }
             for agg_type, (arr1, arr2) in ratio_sources.items():
-                if arr1 is None or arr2 is None:
+                if agg_type not in ratio_types or arr1 is None or arr2 is None:
                     continue
                 plot.plot_inter_donors_ratio(
                     arr1=arr1,
@@ -741,26 +744,30 @@ def _save_and_plot(
     # Fraction of bp plots aggregated
     for d in donor_names:
         # Homologous only
+        if "fraction_bp_donors" in plots_list:
+            plot.plot_aggregated_frac_bp(
+                mat=aggr_n_bp_homologous_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
+                filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+            )
+
+        # Homologous on donor + heterologous on log scale
+        if "log10_hom_het_frac_bp" in plots_list:
+            plot.plot_aggr_log10_hom_het_frag_bp(
+                hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_genome_wide, filament_name=filament_name,
+                filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+            )
+
+    if "fraction_bp_total" in plots_list:
         plot.plot_aggregated_frac_bp(
-            mat=aggr_n_bp_homologous_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
+            mat=aggr_n_bp_total, attr="frac_bp_total", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 
-        # Homologous on donor + heterologous on log scale
-        plot.plot_aggr_log10_hom_het_frag_bp(
-            hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_genome_wide, filament_name=filament_name,
-            filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+    if "fraction_bp_genome_wide" in plots_list:
+        plot.plot_aggregated_frac_bp(
+            mat=aggr_n_bp_genome_wide, attr="frac_bp_genome_wide", filament_name=filament_name,
+            filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
-
-    plot.plot_aggregated_frac_bp(
-        mat=aggr_n_bp_total, attr="frac_bp_total", filament_name=filament_name,
-        filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
-    )
-
-    plot.plot_aggregated_frac_bp(
-        mat=aggr_n_bp_genome_wide, attr="frac_bp_genome_wide", filament_name=filament_name,
-        filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
-    )
 
 
     # Heatmaps
@@ -802,26 +809,30 @@ def _save_and_plot(
         )
 
     # D-loops histograms
-    plot.plot_period_histogram(
-        mat=dloops_period, unit="minutes", filament_name=filament_name, n_cells=n_cells,
-        plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
-    )
+    if "dloops_period_hist" in plots_list:
+        plot.plot_period_histogram(
+            mat=dloops_period, unit="minutes", filament_name=filament_name, n_cells=n_cells,
+            plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
+        )
 
-    plot.plot_size_histograms(
-        sizes=dloops_sizes, bins=dloops_bins, unit="bp", filament_name=filament_name,
-        donor_bins=donors_bins, donor_names=donor_names,
-        n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
-    )
+    if "dloops_sizes_hist" in plots_list:
+        plot.plot_size_histograms(
+            sizes=dloops_sizes, bins=dloops_bins, unit="bp", filament_name=filament_name,
+            donor_bins=donors_bins, donor_names=donor_names,
+            n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
+        )
 
-    plot.plot_bins_histogram(
-        mat=dloops_bins, unit="bp", filament_name=filament_name,
-        n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
-    )
+    if "dloops_bins_hist" in plots_list:
+        plot.plot_bins_histogram(
+            mat=dloops_bins, unit="bp", filament_name=filament_name,
+            n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
+        )
 
-    plot.plot_bins_grouped_histogram(
-        mat=dloops_bins, unit="bp", filament_name=filament_name, n_cells=n_cells,
-        donors_bins=donors_bins , plots_dir=plots_dir, plot_format=plot_format
-    )
+    if "dloops_bins_grouped_hist" in plots_list:
+        plot.plot_bins_grouped_histogram(
+            mat=dloops_bins, unit="bp", filament_name=filament_name, n_cells=n_cells,
+            donors_bins=donors_bins , plots_dir=plots_dir, plot_format=plot_format
+        )
 
 
 
