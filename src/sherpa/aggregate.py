@@ -438,21 +438,29 @@ def _process_cells(cells_list: list[int], meta: dict):
         tmicro_arr  = np.concatenate(dloops_parts["t_microhomology"])
         ttodl_arr   = np.concatenate(dloops_parts["time_to_dloop"])
 
-        # "chr:bin" display/grouping key, vectorized: some sims carry tens of
-        # millions of D-loop rows, where a per-row f-string loop is measurably
-        # slower than numpy's C-level string concatenation.
-        bin_str_arr = np.char.add(np.char.add(chr_arr.astype("U"), ":"), bin_arr.astype("U"))
-        # -1 sentinel ("never recombined") -> None, matching the legacy per-row behaviour.
-        trecomb_list = np.where(trecomb_arr == -1, None, trecomb_arr).tolist()
+        # "chr:bin" key as a categorical: some sims carry tens of millions of
+        # D-loop rows but only a few thousand distinct bins, so the strings are
+        # built once per bin (not per row) and counting / masking downstream
+        # works on integer codes. The TSV text is unchanged.
+        bin_key = (chr_arr.astype(np.int64) << 32) | bin_arr.astype(np.int64)
+        uniq_keys, bin_codes = np.unique(bin_key, return_inverse=True)
+        bin_cat = pd.Categorical.from_codes(
+            bin_codes.astype(np.int32),
+            categories=[f"{k >> 32}:{k & 0xFFFFFFFF}" for k in uniq_keys.tolist()],
+        )
+        # -1 sentinel ("never recombined") -> missing. The legacy list of ints and
+        # None became float64 (written "123.0"), or int64 when nothing was missing.
+        never = trecomb_arr == -1
+        trecomb_col = np.where(never, np.nan, trecomb_arr) if never.any() else trecomb_arr.astype(np.int64)
 
         df_dloops = pd.DataFrame({
             "cell"              : dloops_cell_arr,
             "size"              : size_arr,
             "period"            : period_arr,
-            "bin"               : bin_str_arr.tolist(),
+            "bin"               : bin_cat,
             "donor"             : donor_arr.tolist(),
             "t_creation"        : tcreat_arr,
-            "t_recombination"   : trecomb_list,
+            "t_recombination"   : trecomb_col,
             "t_microhomology"   : tmicro_arr,
             "time_to_dloop"     : ttodl_arr,
         })[cols]
@@ -500,7 +508,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # arrays for histograms / saving
     dloops_sizes  = df_dloops["size"].to_numpy(dtype=np.uint32, copy=False) if not df_dloops.empty else np.empty(0, dtype=np.uint32)
     dloops_period = df_dloops["period"].to_numpy(dtype=np.uint32, copy=False) if not df_dloops.empty else np.empty(0, dtype=np.uint32)
-    dloops_bins   = df_dloops["bin"].to_numpy(dtype="U", copy=False) if not df_dloops.empty else np.empty(0, dtype="U")
+    dloops_bins   = df_dloops["bin"] if not df_dloops.empty else pd.Series([], dtype=object)
 
     return (
         aggr_dlc_dict,
