@@ -14,6 +14,7 @@ import pandas as pd
 import yaml
 
 import sherpa.plot as plot
+import sherpa.position as position
 import sherpa.utils as utils
 
 
@@ -149,6 +150,9 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         donor_ratios        = _parse_donor_ratios(
             data_aggr.get("donor_ratios", None), donor_names
         )
+        # position (Lee 2016): competition reference and measured viabilities
+        position_reference  = data_aggr.get("position_reference", None)
+        donors_measured     = {d["name"]: float(d["viability"]) for d in data["donors"] if "viability" in d}
 
 
     # ensure the original DLC is included as "crosslinker=1" for reference
@@ -197,6 +201,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "donor_names"              : donor_names,
         "donor_ratios"             : donor_ratios,
         "donors_bins"               : donors_bins,
+        "donors_measured"           : donors_measured,
         "dsb_bin_id"                : dsb_bin_id,
         "filament_name"             : filament_name,
         "filament_size"             : filament_size,
@@ -206,6 +211,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "n_cells"                   : n_cells,
         "n_hours"                   : n_hours,
         "n_donors"                  : n_donors,
+        "position_reference"        : position_reference,
         "records_dir"               : records_dir,
         "stats_dir"                 : stats_dir,
         "step_4c_smoothing"         : step_4c_smoothing,
@@ -663,6 +669,17 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
+    # Donor position against Hi-C contact (Lee 2016 figures and tables)
+    if "position" in plots_list:
+        position.run(
+            meta=meta,
+            ecdf_dict=ecdf_dict,
+            kmerus_path=meta.get("kmerus_path"),
+            aggr_dir=aggr_dir,
+            plot_format=plot_format,
+            verbose=verbose,
+        )
+
     # Inter-donor ratio curves (DLC and DLE), produced whenever more than one
     # donor is present. When the YAML supplies `plots.aggr.donor_ratios`, those
     # NUM/DENOM pairs are honoured verbatim (fixed orientation, one figure per
@@ -805,7 +822,8 @@ def main(
     simu_dir    : str,
     plot_format : str = "png",
     log_scale   : bool = True,
-    verbose     : bool = True
+    verbose     : bool = True,
+    kmerus_path : str | None = None,
 ) -> None:
     """
     Aggregate individual trajectories and statistics from a simulation run.
@@ -816,6 +834,7 @@ def main(
         log_scale: Use log scale for contact heatmaps
         plots_list: List of plots to generate
         verbose: Print progress information
+        kmerus_path: kmerus the simulation ran on; only the 'position' plot reads it (its Hi-C)
     """
     uid: str = str(os.path.basename(simu_dir))
     start_time = time.time()
@@ -823,6 +842,7 @@ def main(
     print(f"[AGG] :: [START] : {uid} Running aggregation", flush=True)
 
     meta = _load_metadata(simu_dir, verbose=verbose)
+    meta["kmerus_path"] = kmerus_path
 
     cells_list = meta["cells_list"]
 

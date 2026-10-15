@@ -68,6 +68,7 @@ class SimulationsOrchestrator:
         self._aggregate: bool                   = args.get("--aggregate", False)
         self._compress: bool                    = args.get("--compress", False)
         self._keep_traj: bool                   = args.get("--keep-traj", True)
+        self._kmerus: str | None                = args.get("--kmerus")
 
 
         # Verbosity (tuned per-mode)
@@ -151,6 +152,7 @@ class SimulationsOrchestrator:
             simu_dir=simulation_dir,
             plot_format=dataset["plots"]["format"],
             verbose=self._verbose,
+            kmerus_path=self._kmerus,
         )
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:

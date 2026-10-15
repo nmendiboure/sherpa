@@ -637,13 +637,16 @@ class AbstractCommand:
 class Aggregate(AbstractCommand):
     """
     Usage:
-        aggregate -s SIMU_DIR  [-f FORMAT] [--savez]
+        aggregate -s SIMU_DIR  [-f FORMAT] [-k KMERUS] [--savez]
 
     Arguments:
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
         -f FORMAT, --format FORMAT                          Format of the plots [default: pdf]
+
+        -k KMERUS, --kmerus KMERUS                          kmerus the simulation ran on, read for its Hi-C
+                                                            by the 'position' plot only [default: None]
 
         --savez                                             Save aggregated data in .npz files [default: False]
     """
@@ -655,15 +658,19 @@ class Aggregate(AbstractCommand):
             simu = self.args["--simu"]
 
             format_ = self.args["--format"]
+            kmerus = self.args["--kmerus"]
+            kmerus = None if kmerus in (None, "None") else kmerus
         else:
-            simu, format_, force = [None] * 5
+            simu, format_, kmerus = [None] * 3
 
         simu = COMM.bcast(simu, root=0)
         format_ = COMM.bcast(format_, root=0)
+        kmerus = COMM.bcast(kmerus, root=0)
 
         ag.main(
             simu_dir=simu,
-            plot_format=format_
+            plot_format=format_,
+            kmerus_path=kmerus,
         )
 
         if RANK == 0:
