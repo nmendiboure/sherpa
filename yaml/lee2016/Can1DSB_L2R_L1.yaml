@@ -73,8 +73,16 @@ plots:
       - dloops_sizes_hist
       - dloops_period_hist
       - dloops_bins_hist
+      - dloops_bins_grouped_hist
       - ecdf
       - fraction_bp_total
+      - fraction_bp_genome_wide
+      - fraction_bp_donors
+      - log10_hom_het_frac_bp
+      - position_contact
+      - position_windows
+      - position_measured
+      - position_kinetics
 
 
 filament:
@@ -88,3 +96,4 @@ donors:
     strand: 1
     start : 198996
     end   : 200317
+    viability: 37
