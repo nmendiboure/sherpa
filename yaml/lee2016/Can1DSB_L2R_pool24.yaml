@@ -41,7 +41,7 @@ parameters:
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200
-  n_cells: 10000
+  n_cells: 30000
   reset_sc_level: 1
   seed_zero: 1999
 
@@ -88,7 +88,6 @@ plots:
       - position_reference
       - position_windows
       - position_measured
-      - position_kinetics
 #      - inter_donors_dlc
 #      - inter_donors_dle
 
