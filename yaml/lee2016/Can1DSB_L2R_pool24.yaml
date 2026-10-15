@@ -65,11 +65,10 @@ plots:
     convolution_4c          : 4
     bin_size_4c             : 1_000
 
-    position_reference      : LEU2_2
-
     donor_ratios:
       - LEU2_1/LEU2_2
       - LEU2_19/LEU2_2
+    position_reference      : LEU2_2
 
     list:
 #      - 4c_profiles
@@ -79,9 +78,19 @@ plots:
 #      - dloops_sizes_hist
 #      - dloops_period_hist
 #      - dloops_bins_hist
+#      - dloops_bins_grouped_hist
 #      - ecdf
 #      - fraction_bp_total
-      - position  
+#      - fraction_bp_genome_wide
+#      - fraction_bp_donors
+#      - log10_hom_het_frac_bp
+      - position_contact
+      - position_reference
+      - position_windows
+      - position_measured
+      - position_kinetics
+#      - inter_donors_dlc
+#      - inter_donors_dle
 
 
 filament:
@@ -95,141 +104,165 @@ donors:
     strand: 1
     start : 198996
     end   : 200317
+    viability: 37
 
   - name  : LEU2_2
     chr   : 2
     strand: 1
     start : 185962
     end   : 187283
+    viability: 13
 
   - name  : LEU2_3
     chr   : 3
     strand: 1
     start : 273398
     end   : 274719
+    viability: 51
 
   - name  : LEU2_4
     chr   : 4
     strand: 1
     start : 1058711
     end   : 1060032
+    viability: 22
 
   - name  : LEU2_5
     chr   : 4
     strand: 1
     start : 255711
     end   : 257032
+    viability: 10
 
   - name  : LEU2_6
     chr   : 4
     strand: 1
     start : 122711
     end   : 124032
+    viability: 12
 
   - name  : LEU2_a
     chr   : 5
     strand: 1
     start : 458652
     end   : 459973
+    viability: 82
 
   - name  : LEU2_b
     chr   : 5
     strand: 1
     start : 305652
     end   : 306973
+    viability: 36
 
   - name  : LEU2_c
     chr   : 5
     strand: 1
     start : 188652
     end   : 189973
+    viability: 40
 
   - name  : LEU2_d
     chr   : 5
     strand: 1
     start : 69652
     end   : 70973
+    viability: 57
 
   - name  : LEU2_7
     chr   : 6
     strand: 1
     start : 231939
     end   : 233260
+    viability: 46
 
   - name  : LEU2_8
     chr   : 8
     strand: 1
     start : 525421
     end   : 526742
+    viability: 33
 
   - name  : LEU2_9
     chr   : 9
     strand: 1
     start : 242666
     end   : 243987
+    viability: 28
 
   - name  : LEU2_10
     chr   : 10
     strand: 1
     start : 623529
     end   : 624850
+    viability: 5
 
   - name  : LEU2_11
     chr   : 10
     strand: 1
     start : 76529
     end   : 77850
+    viability: 25
 
   - name  : LEU2_12
     chr   : 11
     strand: 1
     start : 221594
     end   : 222915
+    viability: 9
 
   - name  : LEU2_13
     chr   : 11
     strand: 1
     start : 29594
     end   : 30915
+    viability: 28
 
   - name  : LEU2_14
     chr   : 12
     strand: 1
     start : 1038955
     end   : 1040276
+    viability: 34
 
   - name  : LEU2_15
     chr   : 12
     strand: 1
     start : 577955
     end   : 579276
+    viability: 1
 
   - name  : LEU2_16
     chr   : 13
     strand: 1
     start : 713209
     end   : 714530
+    viability: 26
 
   - name  : LEU2_17
     chr   : 14
     strand: 1
     start : 741111
     end   : 742432
+    viability: 28
 
   - name  : LEU2_18
     chr   : 14
     strand: 1
     start : 717111
     end   : 718432
+    viability: 28
 
   - name  : LEU2_19
     chr   : 15
     strand: 1
     start : 470069
     end   : 471390
+    viability: 5
 
   - name  : LEU2_20
     chr   : 16
     strand: 1
     start : 823844
     end   : 825165
+    viability: 24
