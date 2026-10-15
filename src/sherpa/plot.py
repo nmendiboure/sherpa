@@ -1,6 +1,5 @@
 import math
 import os
-from collections import Counter
 from os.path import join
 from typing import List, Tuple, Dict
 
@@ -8,6 +7,7 @@ import matplotlib as mpl
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.colors import to_rgb
 from matplotlib.gridspec import GridSpec
@@ -823,6 +823,13 @@ def plot_period_histogram(
 
 
 
+def _bin_counts(mat) -> Dict[str, int]:
+    """{bin: count} of the bins present, like Counter(mat) but without a Python
+    loop over the rows (tens of millions on D-loop heavy sims)."""
+    vc = pd.Series(mat).value_counts(sort=False)
+    return {str(k): int(v) for k, v in vc.items() if v > 0}
+
+
 def plot_bins_histogram(
     mat: np.ndarray,
     unit: str,
@@ -837,7 +844,7 @@ def plot_bins_histogram(
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     # Categorical bins logic
-    counts = Counter(mat)
+    counts = _bin_counts(mat)
     labels = sorted(counts.keys(), key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1])))
     values = [counts[label] for label in labels]
 
@@ -881,7 +888,7 @@ def plot_bins_grouped_histogram(
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     # --- Count occurrences of each bin ---
-    counts = Counter(mat)
+    counts = _bin_counts(mat)
     donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
 
     # --- Group counts by donor, everything else falls under genome-wide ---
@@ -1007,13 +1014,14 @@ def plot_size_histograms(
     # All data
     groups.append(("All", "all", np.ones(len(sizes), dtype=bool)))
 
-    # Per donor
+    # Per donor (pandas isin: on a categorical it tests the few categories, not every row)
+    bins = pd.Series(bins)
     for donor in donor_names:
-        mask = np.isin(bins, list(donor_bin_sets[donor]))
+        mask = bins.isin(list(donor_bin_sets[donor])).to_numpy()
         groups.append((donor, f"donor_{donor}", mask))
 
     # Genome-wide (not assigned to any donor)
-    gw_mask = ~np.isin(bins, list(all_donor_bins))
+    gw_mask = ~bins.isin(list(all_donor_bins)).to_numpy()
     groups.append(("Genome-wide", "genome_wide", gw_mask))
 
     # --- Compute global x-limits if requested ---
