@@ -10,10 +10,9 @@ the kmerus the simulation ran on (no hic_epsilon floor).
 Figures (one file each):
     position_contact     Fig. 1C  yield vs total contact
     position_reference   Fig. 2C/D  relative extension vs total / relative contact
-    position_windows     Fig. S2/S3  Pearson r over window sizes (sum and max), simulated and measured;
-                         solid box = the bin alone (what the model reads), dashed = Lee's +/-30 / +/-20 kb
+    position_windows     Fig. S2/S3  Pearson r over window sizes (sum and max), +/-0 = the bin alone;
+                         simulated D-loop extension, and measured viability when donors carry `viability`
     position_measured    yield vs the value measured in the paper (donor key `viability`)
-    position_kinetics    Fig. 5B  extension normalised to its final value
 
 Pearson r is computed on the interchromosomal donors, as in the paper. Donors on
 the broken chromosome stay in the tables and on the measured-viability plot (grey,
@@ -36,7 +35,7 @@ from sherpa.utils import MPL_CARLITO_FONT
 mpl.rcParams.update(MPL_CARLITO_FONT)
 
 # plots.aggr.list keys, one per figure; the two TSVs are written whenever one is asked
-PLOTS = ("position_contact", "position_reference", "position_windows", "position_measured", "position_kinetics")
+PLOTS = ("position_contact", "position_reference", "position_windows", "position_measured")
 
 DSB_WINDOW = 30_000
 DONOR_WINDOW = 20_000
@@ -192,7 +191,9 @@ def plot_reference(df, reference, fil, plots_dir, plot_format) -> None:
 
 
 def windows_table(df: pd.DataFrame, meta: dict, contacts: Contacts) -> pd.DataFrame:
-    """Pearson r of contact vs D-loop extension (and vs measured viability) for every window pair."""
+    """Pearson r of contact vs D-loop extension, and vs measured viability when the
+    donors carry one, for every DSB window x donor window pair. Only the contact
+    changes from one pair to the next: each donor's yield or viability is fixed."""
     inter = df[~df["intra"]]
     targets = {"dle": inter["dle_pct"]}
     if np.isfinite(inter["measured"]).sum() >= 3:
@@ -213,7 +214,6 @@ def plot_windows(win: pd.DataFrame, fil, plots_dir, plot_format) -> None:
     kb = [w // 1000 for w in WINDOWS]
     targets = [t for t in ("dle", "measured") if t in set(win["target"])]
     titles = {"dle": "D-loop extension", "measured": "Viability, Lee 2016"}
-    marks = {(0, 0): "model", (DSB_WINDOW // 1000, DONOR_WINDOW // 1000): "Lee 2016"}
     fig, axes = plt.subplots(2, len(targets), figsize=(4.4 * len(targets), 6.8), squeeze=False)
     fig.subplots_adjust(wspace=0.4, hspace=0.35)
     for i, (how, label) in enumerate((("sum", "total contact"), ("max", "maximum contact"))):
@@ -224,9 +224,6 @@ def plot_windows(win: pd.DataFrame, fil, plots_dir, plot_format) -> None:
             im = ax.imshow(m, origin="lower", cmap="RdBu_r", vmin=-1, vmax=1)
             for (a, b), v in np.ndenumerate(m):
                 ax.text(b, a, "n/a" if not np.isfinite(v) else f"{v:.2f}", ha="center", va="center", fontsize=6)
-            for (dk, ok), name in marks.items():
-                ax.add_patch(mpl.patches.Rectangle((kb.index(dk) - 0.5, kb.index(ok) - 0.5), 1, 1, fill=False,
-                                                   lw=1.4, ec="black", ls="-" if name == "model" else "--"))
             ax.set_xticks(range(len(kb)), [f"±{k}" for k in kb])
             ax.set_yticks(range(len(kb)), [f"±{k}" for k in kb])
             ax.set(xlabel="DSB window (kb)", ylabel="donor window (kb)", title=f"{titles[target]}, {label}")
@@ -245,25 +242,6 @@ def plot_measured(df, fil, plots_dir, plot_format) -> None:
     ax.set_xlim(left=0)
     ax.set_ylim(bottom=0)
     _save(fig, plots_dir, f"{fil}_position_measured", plot_format)
-
-
-def plot_kinetics(df, ecdf_dict, meta, fil, plots_dir, plot_format) -> None:
-    timepoints = meta["timepoints"]
-    hours = np.arange(timepoints) * meta["n_hours"] / timepoints
-    c = df["contact_sum"].to_numpy()
-    norm = mpl.colors.Normalize(vmin=np.nanmin(c), vmax=np.nanmax(c))
-    cmap = mpl.colormaps["viridis"]
-    fig, ax = plt.subplots(figsize=(4.6, 3.6))
-    for _, r in df.sort_values("contact_sum").iterrows():
-        e = np.asarray(ecdf_dict.get(f"{r['donor']}_t_recombination", []), dtype=float)
-        if e.size == 0 or e[-1] <= 0:
-            continue
-        ax.plot(hours[:e.size], 100 * e / e[-1], lw=1, color=cmap(norm(r["contact_sum"])),
-                ls=":" if r["intra"] else "-")
-    fig.colorbar(mpl.cm.ScalarMappable(norm=norm, cmap=cmap), ax=ax, label=CONTACT)
-    ax.set(xlabel="time (h)", ylabel=f"% of final D-loop extension", title="D-loop extension kinetics",
-           xlim=(0, meta["n_hours"]), ylim=(0, 102))
-    _save(fig, plots_dir, f"{fil}_position_kinetics", plot_format)
 
 
 def run(meta: dict, ecdf_dict: dict, kmerus_path: str | None, aggr_dir: str, plot_format: str,
@@ -295,5 +273,3 @@ def run(meta: dict, ecdf_dict: dict, kmerus_path: str | None, aggr_dir: str, plo
         plot_windows(win, fil, plots_dir, plot_format)
     if "position_measured" in plots:
         plot_measured(df, fil, plots_dir, plot_format)
-    if "position_kinetics" in plots:
-        plot_kinetics(df, ecdf_dict, meta, fil, plots_dir, plot_format)

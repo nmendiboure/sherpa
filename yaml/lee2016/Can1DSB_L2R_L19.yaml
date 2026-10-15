@@ -82,7 +82,6 @@ plots:
       - position_contact
       - position_windows
       - position_measured
-      - position_kinetics
 
 
 filament:
