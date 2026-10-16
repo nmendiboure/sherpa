@@ -32,7 +32,7 @@ def _exp_x(exp: pd.DataFrame):
 
 
 # --------------------------------------------------------------------------- #
-# calibrate/ -- the model against the data
+# fit/ -- the model against the data
 # --------------------------------------------------------------------------- #
 
 def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> list[Path]:
@@ -566,7 +566,7 @@ def acceptance_cascade(D, out) -> list[Path]:
     return [save(fig, out / "acceptance_cascade.pdf")]
 
 
-CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
+FIT_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
                      fourc_agreement, fourc_agreement_joint, fourc_profile, fourc_intra_distribution,
                      fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]

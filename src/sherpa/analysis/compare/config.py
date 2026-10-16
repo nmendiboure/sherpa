@@ -8,7 +8,7 @@ from typing import Optional, Sequence
 @dataclass(frozen=True)
 class CompareConfig:
     """One frozen config, built once from the CLI, threaded through load / metrics / figures."""
-    batch_dirs: Sequence[Path]              # analysed batches, IN CHAIN ORDER (batch 1, 2, 3, ...)
+    calib_dirs: Sequence[Path]              # calibration folders <batch>/calib-<name>, IN CHAIN ORDER
     output: Path                            # where the tables and figures land
     labels: Optional[Sequence[str]] = None  # display names; default: B1, B2, ... in chain order
     donor: Optional[str] = None             # default: the first donor of each batch's config.yaml

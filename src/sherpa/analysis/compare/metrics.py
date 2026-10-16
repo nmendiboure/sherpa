@@ -607,7 +607,8 @@ def batches_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.Dat
     second-order term in sigma) and the number of varying parameters."""
     rows = []
     for i, v in enumerate(views):
-        rows.append({"order": i, "batch": v.label, "path": str(v.path), "donor": v.donor,
+        rows.append({"order": i, "batch": v.label, "path": str(v.path),
+                     "calibration": v.calib_name, "calib_path": str(v.calib), "donor": v.donor,
                      "n_sims": v.n_sims, "n_cells": v.n_cells, "seed_zero": v.seed_zero,
                      "n_varying_params": len(v.changing),
                      "varying_params": ",".join(v.changing),

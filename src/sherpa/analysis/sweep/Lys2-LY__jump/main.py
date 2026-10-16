@@ -147,7 +147,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="filament mobility sweep figures (Fig. 3, S3)")
     ap.add_argument("-b", "--batch", action="append", required=True,
                     help="study root (or a single grid dir); repeatable")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <root>/analysis)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <root>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("-t", "--threads", type=int, default=8, help="workers for the tar pass")
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
@@ -164,9 +164,9 @@ def main(argv=None):
     if args.out:
         out = Path(args.out)
     elif len(args.batch) == 1:
-        out = Path(args.batch[0]).expanduser().resolve() / "analysis"
+        out = Path(args.batch[0]).expanduser().resolve() / "sweep"
     else:
-        out = Path(os.path.commonpath([str(Path(b).resolve()) for b in args.batch])) / "analysis"
+        out = Path(os.path.commonpath([str(Path(b).resolve()) for b in args.batch])) / "sweep"
     out.mkdir(parents=True, exist_ok=True)
     print(f"[jump] study: {len(grids)} grid(s) {[n for n, _ in grids]} -> {out}")
 

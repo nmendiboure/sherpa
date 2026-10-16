@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import json
 import os
 import time
@@ -16,6 +18,8 @@ import sherpa.analysis.io.batch as io_batch
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import fourc as FC
 from sherpa.analysis.pipeline.config import AnalysisConfig
+
+CALIB_FILE = "calibration.yaml"
 
 
 def log(level: str, tag: str, msg: str) -> None:
@@ -72,7 +76,7 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
                    ) -> tuple[Optional["FC.Grid4C"], List[Dict[str, Any]]]:
     """Resolve the 4C geometry ONCE (batch-invariant) and prepare every provided experimental
     timepoint. Returns (grid, channels); channels is empty when no --4c* file is given, so the
-    calibrate/jointfit/posterior stages simply skip 4C.
+    fit/jointfit/posterior stages simply skip 4C.
 
     The grid and the step->row map are read from a representative sim (bins_meta.yaml + its
     <uid>.yaml plots.aggr.step_4c_hour), so nothing here assumes a particular batch layout."""
@@ -106,6 +110,81 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
     return grid, channels
 
 
+def _sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+_EXP_FIELD = {"dlc": "exp_dlc", "dle": "exp_dle", "4c2h": "exp_4c_2h", "4c4h": "exp_4c_4h"}
+
+
+def _identity_diff(prev: dict, cur: dict) -> List[str]:
+    """What differs between a calibration folder's recorded identity and this run's. Experiments
+    are compared on CONTENT (sha256), not path: a moved file is the same calibration, an edited one
+    is not. A setting absent from one side (added to the code later) is not a difference."""
+    out = []
+    pe, ce = prev.get("experiments") or {}, cur["experiments"]
+    for t in sorted(set(pe) | set(ce), key=list(_EXP_FIELD).index):
+        if t not in pe:
+            out.append(f"{t}: not in the recorded calibration")
+        elif t not in ce:
+            out.append(f"{t}: recorded ({pe[t].get('path')}) but not given")
+        elif pe[t].get("sha256") != ce[t]["sha256"]:
+            out.append(f"{t}: content differs ({pe[t].get('path')} vs {ce[t]['path']})")
+    ps, cs = prev.get("settings") or {}, cur["settings"]
+    out += [f"{k}: {ps[k]!r} -> {cs[k]!r}" for k in cs if k in ps and ps[k] != cs[k]]
+    return out
+
+
+def resolve_calibration(cfg: AnalysisConfig) -> tuple[AnalysisConfig, Optional[dict]]:
+    """A calibration folder IS one set of experiments under one set of scoring settings, written
+    down in its calibration.yaml. This reads that record back and holds the run to it.
+
+      - no experiment on the command line: the recorded ones are used (and the recorded --sem),
+        so `calibrate -n NAME -s figures` redraws a calibration without retyping its files;
+      - experiments given: they must be the recorded ones, byte for byte, under the same settings.
+        Otherwise the folder would end up holding fit/ from one data set and posterior/ from
+        another -- refused, whatever --recompute says, because --recompute redoes the stages
+        asked for and leaves the others standing.
+
+    Returns (cfg with its experiments resolved, the identity to record); identity is None for the
+    importance analysis, which depends on no experiment."""
+    if not cfg.is_calibration():
+        return cfg, None
+    out = cfg.output()
+    p = out / CALIB_FILE
+    prev = yaml.safe_load(p.read_text(encoding="utf-8")) if p.is_file() else None
+    if not cfg.experiments():
+        if prev is None or not prev.get("experiments"):
+            raise ValueError(f"calibration '{cfg.calib_name}': no experiment given and no {p} to "
+                             f"read them from -- pass --dlc / --dle / --4c2h / --4c4h")
+        rec = prev["experiments"]
+        # an explicit --sem is kept (and then checked against the record); otherwise the record's
+        cfg = dataclasses.replace(
+            cfg, use_sem=cfg.use_sem or bool((prev.get("settings") or {}).get("use_sem", False)),
+            **{_EXP_FIELD[t]: e["path"] for t, e in rec.items()})
+        log("INFO", "ORC", f"calibration '{cfg.calib_name}': experiments read from {p} "
+                           f"({', '.join(rec)})")
+    for t, path in cfg.experiments().items():
+        if not Path(path).is_file():
+            raise FileNotFoundError(f"calibration '{cfg.calib_name}': {t} file {path} not found")
+    ident = {"name": cfg.calib_name, "batch_dir": str(Path(cfg.batch_dir).resolve()),
+             "experiments": {t: {"path": str(Path(path).resolve()), "sha256": _sha256(path)}
+                             for t, path in cfg.experiments().items()},
+             "settings": cfg.scoring_settings()}
+    if prev is not None:
+        diff = _identity_diff(prev, ident)
+        if diff:
+            raise ValueError(f"{out} is a calibration on other experiments or settings:\n  - "
+                             + "\n  - ".join(diff)
+                             + f"\nOne folder is one calibration: pick another -n NAME, or delete "
+                               f"{out} to redo this one")
+    return cfg, ident
+
+
 @dataclass
 class AnalysisContext:
     """Resolved-once batch state, threaded read-only through every stage (the analogue of
@@ -137,6 +216,20 @@ class AnalysisContext:
         return d
 
 
+def _merge_stages(prev: List[dict], cur: List[dict]) -> List[dict]:
+    """The stage entries of run_manifest.json after this run. A run with -s writes only the stages
+    it ran, and a cached stage only says "cached": overwriting the file with that alone would lose
+    what the earlier run measured (jointfit's acceptance thresholds, which `compare` reads back).
+    So an entry is replaced only by a stage that actually ran (ok / error / skipped); a stage this
+    run did not touch, or found cached, keeps its last recorded entry."""
+    out = {e.get("name"): e for e in prev}
+    for e in cur:
+        if e.get("status") == "cached" and e.get("name") in out:
+            continue
+        out[e.get("name")] = e
+    return list(out.values())
+
+
 class AnalysisOrchestrator:
     """Runs the stage list sequentially -- the analysis-side analogue of run/'s
     SimulationsOrchestrator. Resolves the batch once into an AnalysisContext, then loops over
@@ -146,7 +239,7 @@ class AnalysisOrchestrator:
     run_manifest.json."""
 
     def __init__(self, cfg: AnalysisConfig, stages, *, recompute: bool = False):
-        self.cfg = cfg
+        self.cfg, self.identity = resolve_calibration(cfg)
         self.stages = list(stages)
         self.recompute = recompute
 
@@ -168,6 +261,16 @@ class AnalysisOrchestrator:
             recompute=self.recompute,
         )
 
+    @staticmethod
+    def _write_manifest(ctx, manifest: dict) -> None:
+        p = ctx.out / "run_manifest.json"
+        try:
+            prev = json.loads(p.read_text()).get("stages") or [] if p.exists() else []
+        except (OSError, ValueError):
+            prev = []
+        p.write_text(json.dumps({**manifest, "stages": _merge_stages(prev, manifest["stages"])},
+                                indent=2))
+
     def run(self) -> AnalysisContext:
         t0 = time.time()
         ctx = self._build_context()
@@ -186,22 +289,15 @@ class AnalysisOrchestrator:
                 log("WARN", "ORC", f"{kind}: SEM on {exp.attrs['n_sem_rows']}/{len(exp)} rows only; "
                                    f"rows without n > 1 keep their SD")
             log("INFO", "ORC", f"{kind} error bar: {exp.attrs['error_bar']}")
-        prev = ctx.out / "run_manifest.json"
-        if error_bar and prev.exists() and not self.recompute:
-            try:
-                before = json.loads(prev.read_text()).get("error_bar") or {}
-            except (OSError, ValueError):
-                before = {}
-            changed = {k: (before[k], v) for k, v in error_bar.items() if k in before and before[k] != v}
-            if changed:
-                raise ValueError(f"error bar changed since the last run in {ctx.out} "
-                                 f"({changed}): the cached stages hold scores made with "
-                                 f"the old one. Pass --recompute, or write to another -o OUTDIR")
+        if self.identity is not None:     # written before any stage, so a crash still leaves it
+            (ctx.out / CALIB_FILE).write_text(yaml.safe_dump(self.identity, sort_keys=False),
+                                              encoding="utf-8")
         if ctx.fourc_channels:
             for ch in ctx.fourc_channels:
                 log("INFO", "ORC", f"4C {ch['tag']}: exp intra={ch['exp'].intra:.3f} · "
                                    f"dropped {ch['exp'].dropped_mass * 100:.1f}% (non-model seqs) · row {ch['row']}")
-        manifest = {"seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
+        manifest = {"analysis": "calibration" if self.cfg.is_calibration() else "importance",
+                    "name": self.cfg.calib_name, "seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
                     "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
                     "donors": ctx.donors, "error_bar": error_bar, "stages": []}
 
@@ -225,13 +321,13 @@ class AnalysisOrchestrator:
                 traceback.print_exc()
                 manifest["stages"].append({"name": stage.name, "status": "error",
                                            "error": f"{type(e).__name__}: {e}"})
-                (ctx.out / "run_manifest.json").write_text(json.dumps(manifest, indent=2))
+                self._write_manifest(ctx, manifest)
                 raise
             dt = time.time() - ts
             log("DONE", stage.name, f"{res.summary}  [{dt:.1f}s]")
             manifest["stages"].append({"name": stage.name, "status": "ok",
                                        "seconds": round(dt, 1), **res.metrics})
 
-        (ctx.out / "run_manifest.json").write_text(json.dumps(manifest, indent=2))
+        self._write_manifest(ctx, manifest)
         log("DONE", "ORC", f"pipeline complete in {time.time() - t0:.1f}s -> run_manifest.json")
         return ctx

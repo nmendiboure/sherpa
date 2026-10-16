@@ -427,8 +427,9 @@ def merge_simulations(
       - ``parameters_space.tsv``   : concatenation of every leaf's full plan.
       - ``manifest.tsv``           : uid -> absolute sim_path + provenance (see above).
       - ``config.yaml``            : lite config (filament / donors / plots).
-      - ``analysis/``              : empty dir reserved for downstream SA outputs.
       - ``merge_report.json``      : counts, provenance breakdown, anomalies.
+    ``sherpa importance`` / ``sherpa calibrate`` later add ``importance/`` and
+    ``calib-<name>/`` next to them.
 
     Parameters
     ----------
@@ -565,7 +566,7 @@ def merge_simulations(
     # ------------------------------------------------------------------
     # 5) Write merged artifacts
     # ------------------------------------------------------------------
-    os.makedirs(os.path.join(output_dir, "analysis"), exist_ok=True)
+    os.makedirs(output_dir, exist_ok=True)
     df_completed.to_csv(os.path.join(output_dir, "completed_datasets.tsv"), sep="\t", index=False)
     df_params.to_csv(os.path.join(output_dir, "parameters_space.tsv"), sep="\t", index=False)
     df_manifest.to_csv(os.path.join(output_dir, "manifest.tsv"), sep="\t", index=False)

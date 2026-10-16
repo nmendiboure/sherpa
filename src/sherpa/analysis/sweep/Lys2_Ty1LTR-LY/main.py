@@ -32,7 +32,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Ty1LTR-LY repeat-discrimination sweep (paper figures)")
     ap.add_argument("-b", "--batch", required=True,
                     help="parent dir grouping the three one-knob batches (HPC/factors/Lys2_Ty1LTR-LY)")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     # The reference operating point -- where the OTHER two knobs sit while one is swept. Sets the
     # dotted baseline line on the knobs figure and the point the D-loop spectrum / baseline star are
@@ -57,7 +57,7 @@ def main(argv=None):
     batches = L.build_all(args.batch)
     dl, base_row, base_trip, base_swept = L.baseline_state(args.batch, ref=ref,
                                                            source=args.baseline_from)
-    out = Path(args.out) if args.out else Path(args.batch) / "analysis"
+    out = Path(args.out) if args.out else Path(args.batch) / "sweep"
     out.mkdir(parents=True, exist_ok=True)
 
     knobs = ", ".join(f"{p} ({len(df)})" for p, (df, _) in batches.items())

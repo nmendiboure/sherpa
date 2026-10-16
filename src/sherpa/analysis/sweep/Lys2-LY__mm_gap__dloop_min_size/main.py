@@ -25,7 +25,7 @@ REF_GAP = 4.0
 def main(argv=None):
     ap = argparse.ArgumentParser(description="synaptic-complex discrimination sweep figures")
     ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/factors/Lys2-LY__mm_gap__dloop_min_size)")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("--ref-gap", type=float, default=REF_GAP, help=f"gmm slice of the tradeoff (default {REF_GAP:g})")
     ap.add_argument("--ref-mm-gap", type=float, default=REF["mm_gap_rad51"], help="baseline gmm marked on the maps")
@@ -33,7 +33,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     df, meta = L.build_table(args.batch)
-    out = Path(args.out) if args.out else Path(args.batch) / "analysis"
+    out = Path(args.out) if args.out else Path(args.batch) / "sweep"
     out.mkdir(parents=True, exist_ok=True)
     ref = {"mm_gap_rad51": args.ref_mm_gap, "dloop_min_size": args.ref_lmin}
     print(f"[mm] {len(df)} sims ({meta['missing']} missing), donor {meta['donor']}, grid {meta['changing']}")

@@ -35,10 +35,17 @@ The subcommands are:
     extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
                             loader can read them from disk; removes the tars unless --keep-tar.
 
-    analyse                 Run the consolidated analysis pipeline (four ordered stages:
-                            behaviour -> calibrate -> noisefloor -> jointfit), writing the
-                            analysis/ folders that ARE the talk outline. --explain adds
-                            SHAP + 2-way PDP. -t 1 is fully in-process & PyCharm-debuggable.
+    importance              What the parameters do to the model (no experiment): per-parameter
+                            sensitivity of the simulated observables, into <batch>/importance/.
+
+    calibrate               Calibrate a batch against one set of experiments (DLC and/or DLE
+                            and/or 4C), into its own <batch>/calib-<NAME>/: fit -> noisefloor
+                            -> jointfit -> posterior -> figures. One batch, many calibrations.
+
+    compare                 Compare calibrations of several batches (a calibration chain).
+
+    combine                 Find the theta that reproduce several constructs at once (L, LY,
+                            L500, ...): joins their calibrations on the common theta (uid).
 
     profile                 Profile one simulation of the homology search process.
 
