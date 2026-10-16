@@ -118,14 +118,14 @@ def _observables(ctx) -> List[str]:
 
 
 def _score_file(ctx, tag, donor) -> str:
-    """Where calibrate writes an observable's scores, relative to the analysis root. Curves are
+    """Where the fit stage writes an observable's scores, relative to the calibration folder. Curves are
     per donor; 4C is a filament-level observable, so one file whatever the donor."""
-    return f"calibrate/{tag}_scores_{donor}.tsv" if tag in ("dlc", "dle") \
-        else f"calibrate/{tag}_scores.tsv"
+    return f"fit/{tag}_scores_{donor}.tsv" if tag in ("dlc", "dle") \
+        else f"fit/{tag}_scores.tsv"
 
 
 def _requires_scores(ctx) -> List[str]:
-    """The calibrate outputs a downstream stage reads. With no observable at all, point at the DLC
+    """The fit outputs a downstream stage reads. With no observable at all, point at the DLC
     scores so the stage is skipped with a message naming what is missing."""
     return [_score_file(ctx, t, ctx.donors[0]) for t in _observables(ctx)] \
         or [_score_file(ctx, "dlc", ctx.donors[0])]
@@ -164,18 +164,22 @@ def _merge_scores(ctx, donor) -> pd.DataFrame:
     return m
 
 
-# --------------------------------------------------------------------------- #
-# S1 — behaviour (validation)
-# --------------------------------------------------------------------------- #
+# =========================================================================== #
+# IMPORTANCE -- what the parameters do to the model, no experiment involved.
+# One per batch, written straight into <root>/importance/.
+# =========================================================================== #
 
-class BehaviourStage(Stage):
-    name = "behaviour"
+class ImportanceStage(Stage):
+    """Per-parameter sensitivity of the model's own observables (validation: trivial sanity +
+    interactions). Reads no experiment, so a batch has exactly one, whatever it is calibrated on."""
+    name = "importance"
 
     def produces(self, ctx):
-        return [f"{self.name}/metrics_table.tsv", f"{self.name}/importance_table.tsv"]
+        return ["metrics_table.tsv", "importance_table.tsv"]
 
     def run(self, ctx):
-        d = ctx.stage_dir(self.name)
+        d = ctx.out
+        d.mkdir(parents=True, exist_ok=True)
         table_p = d / "metrics_table.tsv"
         n_drop = 0
         if table_p.exists() and not ctx.recompute:            # heavy stream cached; --recompute re-streams
@@ -188,7 +192,7 @@ class BehaviourStage(Stage):
                 what=["stats", "dloops"], reduce_fn=M.reduce_metrics,
                 items={u: dfp_i.loc[u].to_dict() for u in uids},
                 ctx={"changing": ctx.changing, "donors": ctx.donors, "n_cells": ctx.n_cells},
-                n_threads=ctx.cfg.n_threads, desc="[behaviour]")
+                n_threads=ctx.cfg.n_threads, desc="[importance]")
             n_drop = int(df.attrs.get("n_failed", 0))   # sims that failed to load
             df.to_csv(table_p, sep="\t", index=False)
         if not all(p in df.columns for p in ctx.changing):
@@ -206,12 +210,19 @@ class BehaviourStage(Stage):
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
 
 
+# =========================================================================== #
+# CALIBRATION -- one set of experiments, in <root>/calib-<name>/:
+#   fit -> noisefloor -> jointfit -> posterior -> figures
+# =========================================================================== #
+
 # --------------------------------------------------------------------------- #
-# S2 — calibrate (per experiment, never combined)
+# C1 — fit (per experiment, never combined)
 # --------------------------------------------------------------------------- #
 
-class CalibrateStage(Stage):
-    name = "calibrate"
+class FitStage(Stage):
+    """Distance of each sim to every experiment given, each on its own: the WT DLC curve (best
+    crosslinker per sim), the DLE curve, and the 4C per-chromosome split at 2 h / 4 h."""
+    name = "fit"
 
     def produces(self, ctx):
         # one score file PER donor and per curve given (run() loops every donor), so the
@@ -226,7 +237,7 @@ class CalibrateStage(Stage):
     def run(self, ctx):
         curves = ctx.curves
         if not curves and not ctx.fourc_channels:
-            raise ValueError("calibrate needs --dlc and/or --dle, and/or --4c2h / --4c4h")
+            raise ValueError("fit needs --dlc and/or --dle, and/or --4c2h / --4c4h")
         d = ctx.stage_dir(self.name)
         uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
         bits: List[str] = []
@@ -242,7 +253,7 @@ class CalibrateStage(Stage):
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                      "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
                      "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
-                n_threads=ctx.cfg.n_threads, desc="[calibrate]")
+                n_threads=ctx.cfg.n_threads, desc="[fit]")
             n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
             # Attach each sim's input design parameters (the θ that varies across the batch) so every
             # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
@@ -289,7 +300,7 @@ class CalibrateStage(Stage):
             ctx={"grid4c": ctx.grid4c, "fourc_channels": ctx.fourc_channels, "n_cells": ctx.n_cells,
                  "cv": ctx.cfg.fourc_cv, "floor_frac": ctx.cfg.fourc_floor_frac,
                  "donor_neighbours": ctx.cfg.fourc_donor_neighbours},
-            n_threads=ctx.cfg.n_threads, desc="[calibrate 4c]")
+            n_threads=ctx.cfg.n_threads, desc="[fit 4c]")
         metrics["n_dropped_4c"] = int(f4.attrs.get("n_failed", 0))
         if not len(f4):
             bits.append("4C: no sims scored")
@@ -323,7 +334,7 @@ class CalibrateStage(Stage):
         it.to_csv(d / "fit_sensitivity_4c.tsv", sep="\t", index=False)
 
     def _fit_sensitivity(self, ctx, d, donor, g):
-        """The sensitivity OF THE FIT: the behaviour stage asks which parameters move the model's
+        """The sensitivity OF THE FIT: the importance analysis asks which parameters move the model's
         observables, this asks which ones move the distance to WT -- and, because both channels
         are scored on the same θ, whether they want the SAME θ. A parameter that improves one
         distance while worsening the other is the whole reason a joint fit can fail, and no
@@ -348,11 +359,11 @@ class CalibrateStage(Stage):
 
 
 # --------------------------------------------------------------------------- #
-# S3 — noisefloor (diagnostic only: it gates nothing)
+# C2 — noisefloor (diagnostic only: it gates nothing)
 # --------------------------------------------------------------------------- #
 
 class NoiseFloorStage(Stage):
-    """S3 — how finely can these fits be ranked?
+    """C2 — how finely can these fits be ranked?
 
     Re-roll a fit's cells and re-score it: the same theta lands on a spread of width Delta, the
     median over the top-k. Two sims closer than Delta cannot be told apart, so a top-k spanning
@@ -373,7 +384,7 @@ class NoiseFloorStage(Stage):
         top_k, n_boot = int(ctx.cfg.nf_top_k), int(ctx.cfg.nf_n_boot)
         q = float(ctx.cfg.reroll_quantile)
         d = ctx.stage_dir(self.name)
-        cal = ctx.out / "calibrate"
+        cal = ctx.out / "fit"
 
         rows, delta, panels = [], {}, {}
         for donor in ctx.donors:
@@ -498,11 +509,11 @@ class NoiseFloorStage(Stage):
 
 
 # --------------------------------------------------------------------------- #
-# S4 — joint fit (the headline)
+# C3 — joint fit (the headline)
 # --------------------------------------------------------------------------- #
 
 class JointFitStage(Stage):
-    """S4 — which theta are acceptable, per observable and per combination of observables.
+    """C3 — which theta are acceptable, per observable and per combination of observables.
 
     Column naming, and the same convention holds in posterior/ and in the figures:
 
@@ -547,6 +558,8 @@ class JointFitStage(Stage):
         sets = _named_sets(ctx)
         counts: Dict[str, int] = {}
         metrics: Dict = {f"accept_{k}": v for k, v in thr.items()}
+        # the dof behind each threshold, so a reader (combine) can sum chi^2 across calibrations
+        metrics.update({f"dof_{k}": int(v) for k, v in dof.items()})
 
         for donor in ctx.donors:
             m = _merge_scores(ctx, donor)
@@ -703,7 +716,7 @@ class JointFitStage(Stage):
 
 
 # --------------------------------------------------------------------------- #
-# S5 — posterior / identifiability (the ABC posterior over the design parameters)
+# C4 — posterior / identifiability (the ABC posterior over the design parameters)
 # --------------------------------------------------------------------------- #
 
 POSTERIOR_COLS = ["param", "prior_levels", "n_accept", "post_mode",
@@ -737,7 +750,7 @@ def _norm_pos(p, v, logp, lo, hi):
     return float(S.to_unit_scale(v, p, logp, lo, hi))
 
 
-def _emit_posterior(ctx, d, tag, donor, accepted, logp, lo, hi, seed):
+def _emit_posterior(ctx, d, stem, accepted, logp, lo, hi, seed):
     """One ABC posterior for a given acceptance set: write the raw accepted sample (corner-plot
     fodder), and -- if the set is large enough to support one -- the per-parameter posterior table
     (mode/median/q10/q90 + entropy vs its null) and the identifiability figure. Returns the
@@ -749,22 +762,22 @@ def _emit_posterior(ctx, d, tag, donor, accepted, logp, lo, hi, seed):
     or max and the resulting figure is a picture of the sample size. Reporting the count and
     stopping is the honest move, and the count is itself the finding.
     """
-    accepted.to_csv(d / f"accepted_{tag}_{donor}.tsv", sep="\t", index=False)
+    accepted.to_csv(d / f"accepted_{stem}.tsv", sep="\t", index=False)
     n = int(len(accepted))
     if n < int(ctx.cfg.min_accept_entropy):
-        pd.DataFrame(columns=POSTERIOR_COLS).to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
+        pd.DataFrame(columns=POSTERIOR_COLS).to_csv(d / f"posterior_{stem}.tsv", sep="\t", index=False)
         return None
     ent = S.abc_entropy(accepted, ctx.df_params, ctx.changing,
                         n_null=int(ctx.cfg.n_entropy_null), seed=seed)
     spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi,
                              prior_df=ctx.df_params, seed=seed)   # PCA of THIS ensemble, vs the prior
     ent["concordance"] = _concordance(ent, spec, ctx.changing)   # marginals vs the PCA, per set
-    ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
+    ent.to_csv(d / f"posterior_{stem}.tsv", sep="\t", index=False)
     return ent
 
 
 class PosteriorStage(Stage):
-    """S5 — one ABC posterior PER ACCEPTANCE SET.
+    """C4 — one ABC posterior PER ACCEPTANCE SET.
 
     A set is named by its members, never by what it happens to be here: `dlc`, `dle`, `4c2h`,
     `4c4h` are the four observables on their own; `dlc+dle` and `4c2h+4c4h` are the two natural
@@ -829,7 +842,7 @@ class PosteriorStage(Stage):
                 acc = m[masks[tag]].reset_index(drop=True)
                 key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
                 summary[key] = int(len(acc))
-                ents[tag] = _emit_posterior(ctx, d, tag, donor, acc, logp, lo, hi, seed)
+                ents[tag] = _emit_posterior(ctx, d, f"{tag}_{donor}", acc, logp, lo, hi, seed)
             if ents.get("dlc") is not None and ents.get("dle") is not None:
                 self._write_preference(ctx, d, donor, ents, logp, lo, hi)
         thin = [k for k, v in summary.items() if v < int(ctx.cfg.min_accept_entropy)]
@@ -840,7 +853,7 @@ class PosteriorStage(Stage):
 
     def _write_preference(self, ctx, d, donor, ents, logp, lo, hi):
         """Do the two curve experiments, fitted SEPARATELY, prefer the same theta? Read this next
-        to calibrate/fit_sensitivity, which asks the same of every sim rather than of the accepted
+        to fit/fit_sensitivity, which asks the same of every sim rather than of the accepted
         ones: a posterior median over a small accepted set is fragile (on X1's 26 DLE-accepted sims
         the marginal median of r_dext was 0.5 while the best fit sat at 0.09), so where the two
         disagree, trust the one built on the whole design."""
@@ -857,59 +870,93 @@ class PosteriorStage(Stage):
 
 
 # --------------------------------------------------------------------------- #
-# S6 — paper (presentation only: gathers the bundle, panels/ does the drawing)
+# figures (presentation only: gathers the bundle, analysis.figures does the drawing)
 # --------------------------------------------------------------------------- #
 
-class FiguresStage(Stage):
-    """S6 — every figure, each into the folder of the stage it comes from.
+class _FiguresStage(Stage):
+    """Every figure of one analysis, each into the folder of the stage it comes from.
 
-    This stage GATHERS; it does not draw. It reads back what the five analysis stages wrote, packs
-    it into one plain dict (the bundle), and hands that to analysis.figures.render_all, which
-    writes one file per figure named after what it shows. Nothing a stage decided is re-derived, so
-    a figure cannot disagree with the table beside it. Two things ARE recomputed, both pure
-    functions of files on disk that were only ever held in memory: the model-free main effects (a
-    groupby on the metrics table) and the accepted ensemble's PCA (the posterior stage writes the
-    entropies but not the eigenvectors).
-
-    The only raw-simulation access is the handful of best-fitting sims whose curves the overlay
-    figures draw -- a targeted load of cfg.top_n sims, not a stream of the batch.
+    This stage GATHERS; it does not draw. It reads back what the analysis stages wrote, packs it
+    into one plain dict (the bundle), and hands that to analysis.figures.render_all, which writes
+    one file per figure named after what it shows. Nothing a stage decided is re-derived, so a
+    figure cannot disagree with the table beside it.
 
     Runs last, gates nothing, requires nothing: whatever the earlier stages happen to have written
     is drawn and the rest is skipped. `-s figures --recompute` redraws everything from the cached
     tables in seconds, which is what makes iterating on a figure cheap.
     """
     name = "figures"
+    layout: Dict = {}
 
     def run(self, ctx):
-        made = FIG.render_all(self._bundle(ctx), ctx.out)
+        made = FIG.render_all(self._bundle(ctx), ctx.out, self.layout)
         by_stage: Dict[str, int] = {}
         for p in made:
-            by_stage[p.split("/", 1)[0]] = by_stage.get(p.split("/", 1)[0], 0) + 1
+            k = p.split("/", 1)[0] if "/" in p else ctx.out.name
+            by_stage[k] = by_stage.get(k, 0) + 1
         return StageResult(f"{len(made)} figure(s) — "
                            + " · ".join(f"{k}:{v}" for k, v in sorted(by_stage.items())),
                            {"n_figures": len(made),
                             **{f"n_figures_{k}": v for k, v in by_stage.items()}})
 
-    # ----------------------------------------------------------------- bundle
     def _bundle(self, ctx) -> Dict:
-        """Everything the panels can draw, in one dict. A missing piece is left out rather than
-        faked: each panel declares what it needs and is skipped when it is absent, so a partial
-        pipeline still produces every panel it legitimately can."""
-        donor = ctx.donors[0]
-        beh, cal = ctx.out / "behaviour", ctx.out / "calibrate"
-        logp = set(getattr(utils, "LOG_PARAMS", set()))
-        D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
-                   "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
-                   "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing},
-                   "dt_min": self._dt_min(ctx)}
+        raise NotImplementedError
 
-        imp_p = beh / "importance_table.tsv"
+
+class ImportanceFiguresStage(_FiguresStage):
+    """The importance figures, next to the tables they draw. Recomputes one thing, a pure function
+    of a file on disk: the model-free main effects (a groupby on the metrics table)."""
+    layout = FIG.IMPORTANCE_LAYOUT
+
+    def _bundle(self, ctx) -> Dict:
+        D: Dict = {"dt_min": self._dt_min(ctx)}
+        imp_p = ctx.out / "importance_table.tsv"
         if imp_p.exists():
             imp = pd.read_csv(imp_p, sep="\t")
             D["imp"] = imp
             D["params"] = order_params(imp)
             D["targets"] = order_targets(imp)
-            D["effects"] = self._main_effects(ctx, beh, D["targets"])
+            D["effects"] = self._main_effects(ctx, ctx.out, D["targets"])
+        return D
+
+    def _dt_min(self, ctx):
+        """The batch's timestep in MINUTES, so the event-time metrics (stored as timestep counts)
+        can be drawn in minutes. None when the batch does not agree on one dt, in which case the
+        figures say timesteps instead of printing a wrong minute axis."""
+        if "dt" not in ctx.df_params.columns:
+            return None
+        vals = ctx.df_params["dt"].dropna().unique()
+        return float(vals[0]) / 60.0 if len(vals) == 1 else None
+
+    def _main_effects(self, ctx, beh, targets):
+        """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
+        table sitting next to it, and caching a derived table only creates a second thing that can
+        go stale."""
+        df = pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str})
+        if not all(p in df.columns for p in ctx.changing):
+            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
+        return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
+
+
+
+class CalibrationFiguresStage(_FiguresStage):
+    """The calibration figures, each into the folder of the stage it comes from (fit/, noisefloor/,
+    jointfit/, posterior/). Recomputes one thing: the accepted ensemble's PCA (the posterior stage
+    writes the entropies but not the eigenvectors). The only raw-simulation access is the handful
+    of best-fitting sims whose curves the overlay figures draw -- a targeted load of cfg.top_n sims,
+    not a stream of the batch."""
+    layout = FIG.CALIBRATION_LAYOUT
+
+    def _bundle(self, ctx) -> Dict:
+        """Everything the panels can draw, in one dict. A missing piece is left out rather than
+        faked: each panel declares what it needs and is skipped when it is absent, so a partial
+        pipeline still produces every panel it legitimately can."""
+        donor = ctx.donors[0]
+        cal = ctx.out / "fit"
+        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
+                   "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
+                   "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing}}
 
         D["fourc"], D["fourc_joint"] = self._fourc(ctx, cal)
         if ctx.fourc_channels:      # the WT profile each 4C grid is drawn against
@@ -935,27 +982,9 @@ class FiguresStage(Stage):
         D.update(self._posterior(ctx, donor, logp, D["lo"], D["hi"]))
         return D
 
-    def _dt_min(self, ctx):
-        """The batch's timestep in MINUTES, so the event-time metrics (stored as timestep counts)
-        can be drawn in minutes. None when the batch does not agree on one dt, in which case the
-        figures say timesteps instead of printing a wrong minute axis."""
-        if "dt" not in ctx.df_params.columns:
-            return None
-        vals = ctx.df_params["dt"].dropna().unique()
-        return float(vals[0]) / 60.0 if len(vals) == 1 else None
-
-    def _main_effects(self, ctx, beh, targets):
-        """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
-        table sitting next to it, and caching a derived table only creates a second thing that can
-        go stale."""
-        df = pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str})
-        if not all(p in df.columns for p in ctx.changing):
-            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
-        return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
-
     def _best_fits(self, ctx, cal, donor):
-        """The top-n fits the calibrate grids draw, for EVERY pair of scored channels, exactly as
-        calibrate scored them: the DLC curve is smoothed and taken at the crosslinker its own
+        """The top-n fits the fit grids draw, for EVERY pair of scored channels, exactly as
+        the fit stage scored them: the DLC curve is smoothed and taken at the crosslinker its own
         argmin picked, the DLE curve is raw (its score is knob-free), a 4C profile is the
         per-chromosome share after the donor is neutralised, at that channel's timepoint.
 
@@ -992,7 +1021,7 @@ class FiguresStage(Stage):
         fourc_row = {ch["tag"]: int(ch["row"]) for ch in ctx.fourc_channels}
 
         def fit(tag, uid):
-            """uid's curve/profile in channel `tag`, as calibrate scored it; None when absent."""
+            """uid's curve/profile in channel `tag`, as the fit stage scored it; None when absent."""
             if uid not in rank[tag]:
                 return None
             r, sim = rows[tag].loc[uid], sims[uid]
@@ -1172,6 +1201,7 @@ class FiguresStage(Stage):
         return D
 
 
-# The pipeline, in dependency = narrative order.
-DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage, PosteriorStage,
-                  FiguresStage]
+# The two analyses, each in dependency = narrative order. Stage names are unique within one.
+IMPORTANCE_STAGES = [ImportanceStage, ImportanceFiguresStage]
+CALIBRATION_STAGES = [FitStage, NoiseFloorStage, JointFitStage, PosteriorStage,
+                      CalibrationFiguresStage]

@@ -112,7 +112,7 @@ def chi2_top_p_swarm(views, channels: Sequence[str], cfg, out: Path) -> List[Pat
     Dividing by chi2_{n,0.95} is what puts four unrelated chi^2 scales (a 6-timepoint curve, a
     4-timepoint curve, two 16-chromosome profiles) on one axis: 1.0 means "at the edge of what
     this observable can still accept" for all four. It rescales, it does not re-weight -- the
-    ranking inside a column is exactly the ranking the calibrate stage wrote.
+    ranking inside a column is exactly the ranking the fit stage wrote.
     """
     rng = np.random.default_rng(int(cfg.seed))
     shades = _shades(views)

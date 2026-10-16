@@ -16,22 +16,34 @@ class RFConfig:
     random_state: int = 42         # reproducible forests everywhere
 
 
+CALIB_PREFIX = "calib-"
+IMPORTANCE_DIR = "importance"
+
+
 @dataclass(frozen=True)
 class AnalysisConfig:
-    """One frozen config object, built once from the CLI, threaded through every stage."""
+    """One frozen config object, built once from the CLI, threaded through every stage.
+
+    Two kinds of analysis share it, told apart by `calib_name`:
+      - None   -> the IMPORTANCE analysis: what the parameters do to the model's own outputs, no
+                  experiment involved. One per batch, in <root>/importance/.
+      - a name -> one CALIBRATION against one set of experiments, in <root>/calib-<name>/. A batch
+                  carries as many as there are data sets to fit (DLC_JS, DLC_DLE_AP-4C_AD404...).
+    """
     batch_dir: Path
+    calib_name: Optional[str] = None        # None = importance; else the calibration's name
     exp_dlc: Optional[Path] = None          # WT DLC curve (cols: time_hour/time_frac/mean/sd)
     exp_dle: Optional[Path] = None          # WT DLE curve (same cols)
     use_sem: bool = False                   # score/plot WT curves with sd/sqrt(n) where the file has n > 1
     exp_4c_2h: Optional[Path] = None        # donorless 4C profile at 2 h (cols: chr/chr_bins/genome_bins/<freq>)
     exp_4c_4h: Optional[Path] = None        # donorless 4C profile at 4 h (same cols)
-    output_root: Optional[Path] = None      # default: <batch_dir>/analysis
+    output_root: Optional[Path] = None      # default: <batch_dir>; holds importance/ and calib-*/
     donors: Optional[Sequence[str]] = None  # default: all donors in the batch config (LYS2 today)
 
     # --- reproducibility ---
     seed: int = 42                          # master seed; each stage uses seed + its index
     n_threads: int = 8                      # worker processes; <=1 => fully serial & PyCharm-debuggable
-    explain: bool = False                   # behaviour stage: also write SHAP + 2-way PDP deep-dives (slower)
+    explain: bool = False                   # importance stage: also write SHAP + 2-way PDP deep-dives (slower)
 
     # --- scoring ---
     max_weight_ratio: float = 4.0
@@ -123,7 +135,7 @@ class AnalysisConfig:
     nf_n_boot: int = 500            # re-scores per fit
 
     # --- presentation ---
-    top_n: int = 20   # best fits drawn in the calibrate overlay + per-sim grid
+    top_n: int = 20   # best fits drawn in the fit overlay + per-sim grid
 
     # The joint-fit "compatible with both" region is the CALIBRATED joint chi^2 threshold
     # (score.accept_joint at accept_quantile), not a tunable ball: no knob to set here.
@@ -131,8 +143,35 @@ class AnalysisConfig:
     rf: RFConfig = field(default_factory=RFConfig)
 
     # --- derived helpers (no new knobs) ---
+    def root(self) -> Path:
+        """Where the analyses of this batch live: the batch dir itself unless -o says otherwise."""
+        return Path(self.output_root) if self.output_root else Path(self.batch_dir)
+
     def output(self) -> Path:
-        return Path(self.output_root) if self.output_root else (Path(self.batch_dir) / "analysis")
+        """This analysis' own folder: <root>/importance or <root>/calib-<name>."""
+        if self.calib_name is None:
+            return self.root() / IMPORTANCE_DIR
+        return self.root() / f"{CALIB_PREFIX}{self.calib_name}"
+
+    def is_calibration(self) -> bool:
+        return self.calib_name is not None
+
+    def experiments(self) -> dict:
+        """tag -> path of every experiment given, in the fixed order dlc, dle, 4c2h, 4c4h."""
+        return {t: p for t, p in (("dlc", self.exp_dlc), ("dle", self.exp_dle),
+                                  ("4c2h", self.exp_4c_2h), ("4c4h", self.exp_4c_4h)) if p}
+
+    def scoring_settings(self) -> dict:
+        """Every setting that changes a score or an acceptance. Together with the experiments' own
+        content this IS a calibration: two runs that agree on both produce the same numbers, so a
+        calibration folder records them (calibration.yaml) and refuses to be reused for others."""
+        return {"use_sem": bool(self.use_sem), "max_weight_ratio": float(self.max_weight_ratio),
+                "accept_quantile": float(self.accept_quantile),
+                "allowed_xc": [int(x) for x in self.allowed_xc] if self.allowed_xc else None,
+                "k_smoothing": int(self.k_smoothing), "fourc_cv": float(self.fourc_cv),
+                "fourc_floor_frac": float(self.fourc_floor_frac),
+                "fourc_donor_neighbours": int(self.fourc_donor_neighbours),
+                "donors": list(self.donors) if self.donors else None}
 
     def stage_seed(self, stage_name: str) -> int:
         """Per-stage seed, keyed on the stage NAME and not its position in the run: with an index,

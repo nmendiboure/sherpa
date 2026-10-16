@@ -4,10 +4,10 @@
 #
 #   PYTHONPATH=src python src/sherpa/analysis/sweep/Lys2-LY__r_dext__r_off2/main.py \
 #     -b   .../factors/Lys2-LY__r_dext__r_off2 \
-#     --pareto .../factors/Lys2-LY__r_dext__r_off2M/analysis/jointfit/pareto_LYS2.tsv
+#     --pareto .../factors/Lys2-LY__r_dext__r_off2M/calib-<name>/jointfit/pareto_LYS2.tsv
 #
 # --joint-best dlc dle and -k 20 are the defaults (omit unless changing them). Output goes to
-# <batch>/analysis; pass -o to redirect (e.g. next to the pareto). Alternatively -b the merged
+# <batch>/sweep; pass -o to redirect (e.g. next to the pareto). Alternatively -b the merged
 # ...M batch alone: it resolves its own records (merge_report.json) and pareto (auto-detected).
 #
 # The commitment sweep: kdext (extension = recombination, terminal) vs koff2 (nascent D-loop
@@ -80,14 +80,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="kdext/koff2 sweep figures (D-loop commitment stage)")
     ap.add_argument("-b", "--batch", required=True,
                     help="batch dir with the records, or a merged/calibrated batch that points to "
-                         "them (merge_report.json); its analysis/jointfit pareto is auto-detected")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
+                         "them (merge_report.json); its calib-*/jointfit pareto is auto-detected")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("-t", "--threads", type=int, default=8)
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
     ap.add_argument("--pareto", default=None, metavar="TSV",
                     help="jointfit/pareto_<donor>.tsv; marks the k best-fitting rates on every map "
-                         "(default: auto-detect the batch's own analysis/jointfit)")
+                         "(default: auto-detect the batch's own calib-*/jointfit)")
     ap.add_argument("--no-pareto", action="store_true", help="do not mark best-fit theta at all")
     ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
                     metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
@@ -102,7 +102,7 @@ def main(argv=None):
     if args.k_best < 1:
         ap.error("-k/--k-best must be at least 1")
 
-    out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "analysis"
+    out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "sweep"
     out.mkdir(parents=True, exist_ok=True)
 
     df, meta = L.build_table(args.batch, out / "commitment_table.tsv",

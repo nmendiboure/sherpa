@@ -23,7 +23,7 @@ from sherpa.analysis.io.experiment import read_exp_curve                # noqa: 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="post-D-loop discrimination sweep figures")
     ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/factors/Lys2-LY__S__joint_l_min)")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("--exp-dlc", default=None, help="WT DLC tsv (time_hour/mean/sd) overlaid on the DLC curves")
     ap.add_argument("--sem", action="store_true", help="error bar = sd/sqrt(n) where the tsv has n > 1")
@@ -31,7 +31,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     df, meta = L.build_table(args.batch)
-    out = Path(args.out) if args.out else Path(args.batch) / "analysis"
+    out = Path(args.out) if args.out else Path(args.batch) / "sweep"
     out.mkdir(parents=True, exist_ok=True)
     print(f"[Sj] {len(df)} sims ({meta['missing']} missing), donor {meta['donor']}, grid {meta['changing']}")
     df.to_csv(out / "discrimination_table.tsv", sep="\t", index=False)

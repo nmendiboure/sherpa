@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
-#     [--pareto <calibration>/analysis/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
+#     [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
 
 from __future__ import annotations
 
@@ -166,7 +166,7 @@ def ecdf_rows(dfp, uid2tar, fil, donor, ref, n=8):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="kon/koff1 sweep figures (microhomology sampling)")
     ap.add_argument("-b", "--batch", required=True, help="batch dir (parts are merged)")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("-t", "--threads", type=int, default=8)
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
@@ -188,7 +188,7 @@ def main(argv=None):
     if args.k_best < 1:
         ap.error("-k/--k-best must be at least 1")
 
-    out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "analysis"
+    out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "sweep"
     out.mkdir(parents=True, exist_ok=True)
 
     df, meta = L.build_table(args.batch, out / "sampling_table.tsv",

@@ -26,7 +26,7 @@ def run(cfg) -> Dict:
 
     views = load_all(cfg)
     if len(views) < 2:
-        raise ValueError("comparing needs at least two batches (-b <batch> -b <batch> ...)")
+        raise ValueError("comparing needs at least two calibrations (-c <calib dir> -c <calib dir> ...)")
     channels = common_channels(views)
     log("INFO", "CMP", f"{len(views)} batches · observables {channels} · "
                        f"p_point={cfg.p_point:g}% · posterior set '{cfg.posterior_set}' · out={out}")
@@ -212,7 +212,8 @@ def run(cfg) -> Dict:
         # which link froze which parameter -- the staircase, so a chain that narrowed in one step
         # and one that took three are distinguishable from the manifest alone
         "frozen_at": {p: lab for p, lab in ladder.items() if lab},
-        "batches": [{"label": v.label, "path": str(v.path), "n_sims": v.n_sims,
+        "batches": [{"label": v.label, "path": str(v.path), "calibration": v.calib_name,
+                     "calib_path": str(v.calib), "n_sims": v.n_sims,
                      "n_cells": v.n_cells} for v in views],
         "tables": written,
         "figures": [str(Path(p).relative_to(out)) for p in made],

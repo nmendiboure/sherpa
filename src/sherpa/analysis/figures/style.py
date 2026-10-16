@@ -183,11 +183,22 @@ def series_colours(colour: str, n: int, *, light: float = 0.45, dark: float = 0.
 
 
 def set_label(tag: str) -> str:
-    """Acceptance-set tag -> display label, e.g. '4c2h+4c4h' -> '4C 2h+4C 4h'."""
+    """Acceptance-set tag -> display label, e.g. '4c2h+4c4h' -> '4C 2h+4C 4h'.
+
+    combine's tags carry their construct: 'L.dlc' -> 'L DLC', and 'all-L' (every observable but
+    construct L's) -> 'all but L'. A construct label is kept as written."""
     if tag == "all":
         return "all"
+    if str(tag).startswith("all-"):
+        return f"all but {str(tag)[4:]}"
     pretty = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
-    return "+".join(pretty.get(t, t.upper()) for t in str(tag).split("+"))
+
+    def one(t):
+        head, _, obs = t.rpartition(".")
+        if head:
+            return f"{head} {pretty.get(obs, obs.upper())}"
+        return pretty.get(t, t.upper() if t.islower() else t)    # a construct label stays as written
+    return "+".join(one(t) for t in str(tag).split("+"))
 
 
 def log_params() -> set:

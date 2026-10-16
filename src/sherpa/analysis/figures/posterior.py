@@ -76,7 +76,9 @@ def constraint_map(D, out) -> list[Path]:
     ents = D.get("ents")
     if not ents:
         return []
-    tags = [t for t in SET_ORDER if t in ents and ents[t] is not None and len(ents[t])]
+    # a run that names its own sets (combine) passes their order; the pipeline uses the canonical one
+    tags = [t for t in (D.get("set_order") or SET_ORDER)
+            if t in ents and ents[t] is not None and len(ents[t])]
     if not tags:
         return []
     n_accept = D.get("n_accept") or {}

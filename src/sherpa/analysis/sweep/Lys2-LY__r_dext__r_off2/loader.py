@@ -102,10 +102,17 @@ def resolve_batch(batch_dir):
 
 
 def find_pareto(batch_dir, donor="LYS2"):
-    """The jointfit pareto table this batch carries, if any (analysis/jointfit/pareto_<donor>.tsv).
-    Lets -b at a calibrated batch pick up its own fit scores without a separate --pareto path."""
-    p = Path(batch_dir).expanduser().resolve() / "analysis" / "jointfit" / f"pareto_{donor}.tsv"
-    return str(p) if p.is_file() else None
+    """The jointfit pareto table this batch carries, if any (calib-<name>/jointfit/pareto_<donor>.tsv).
+    Lets -b at a calibrated batch pick up its own fit scores without a separate --pareto path.
+    A batch calibrated more than once has one table per calibration, and which one to draw is not
+    a guess this function makes: it then asks for --pareto."""
+    root = Path(batch_dir).expanduser().resolve()
+    found = sorted(root.glob(f"calib-*/jointfit/pareto_{donor}.tsv"))
+    if len(found) > 1:
+        raise ValueError(f"{root} has {len(found)} calibrations "
+                         f"({', '.join(p.parents[1].name for p in found)}): pick one with "
+                         f"--pareto <batch>/calib-<name>/jointfit/pareto_{donor}.tsv")
+    return str(found[0]) if found else None
 
 
 def changing_params(dfp, ignore=("uid", "n_cells", "capture_every", "capture_every_min",
@@ -248,7 +255,7 @@ def build_table(batch_dir, cache=None, *, n_threads=8, recompute=False):
 
 def _calibration_grid(pareto_path, dfp, params):
     """(uid -> params) for the batch the pareto table was scored on. Read from that batch's own
-    parameters_space.tsv when it is above the file (jointfit writes into <batch>/analysis/), so a
+    parameters_space.tsv when it is above the file (jointfit writes into <batch>/calib-<name>/), so a
     calibration run on a grid the sweep does not share still lands at its true rates."""
     for parent in list(Path(pareto_path).resolve().parents)[:4]:
         p = parent / "parameters_space.tsv"

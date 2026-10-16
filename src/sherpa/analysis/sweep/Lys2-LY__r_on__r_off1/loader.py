@@ -195,7 +195,7 @@ def load_dloops(tar_path, fil):
 
 def _calibration_grid(pareto_path, dfp, params):
     """(uid -> params) for the batch the pareto table was scored on. Read from that batch's own
-    parameters_space.tsv when it is still above the file (jointfit writes into <batch>/analysis/),
+    parameters_space.tsv when it is still above the file (jointfit writes into <batch>/calib-<name>/),
     so a calibration run on a grid the sweep does not share still lands at its true rates."""
     for parent in list(Path(pareto_path).resolve().parents)[:4]:
         p = parent / "parameters_space.tsv"
