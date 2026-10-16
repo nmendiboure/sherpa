@@ -15,10 +15,20 @@ from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_fi
 
 
 def _exp_x(exp: pd.DataFrame):
-    """Hours when the curve carries them, the 0-1 fraction otherwise. A biologist reads hours."""
+    """Hours when the curve carries them, the 0-1 fraction otherwise. A biologist reads hours.
+
+    The third value is the time at time_frac = 1, i.e. where the END of the simulated curve goes,
+    read off the file as time_hour / time_frac -- NOT the last measured hour. A WT curve that
+    stops at 6 h (time_frac 0.75) is scored against the sim at 6 h of 8 (score.chi2_curve maps
+    time_frac onto the sim), so it must be drawn that way too: stretching the sim over [0, 6 h]
+    would put its 8 h value under the 6 h point."""
+    tf = exp["time_frac"].to_numpy(float)
     if "time_hour" in exp.columns:
-        return exp["time_hour"].to_numpy(float), "time (h)", float(exp["time_hour"].max())
-    return exp["time_frac"].to_numpy(float), "time (fraction of experiment)", 1.0
+        th = exp["time_hour"].to_numpy(float)
+        ok = tf > 0
+        full = float(np.median(th[ok] / tf[ok])) if ok.any() else float(th.max())
+        return th, "time (h)", full
+    return tf, "time (fraction of experiment)", 1.0
 
 
 # --------------------------------------------------------------------------- #

@@ -89,14 +89,20 @@ def accept(exp: pd.DataFrame, *, quantile: float = 0.95) -> float:
     return float(chi2.ppf(float(quantile), int(len(exp))))
 
 
-def accept_joint(exp_dlc: pd.DataFrame, exp_dle: pd.DataFrame, *, quantile: float = 0.95) -> float:
-    """Joint acceptance for the SUM of the two channel chi^2. DLC and DLE are separate,
+def accept_joint(*exps: Optional[pd.DataFrame], quantile: float = 0.95) -> float:
+    """Joint acceptance for the SUM of the channel chi^2. DLC and DLE are separate,
     independent experiments (different assays), so at the true theta their standardised
     residuals are independent and d_dlc + d_dle ~ chi2_{n_dlc + n_dle}. The quantile of that
-    combined distribution is the calibrated 'compatible with BOTH at once' threshold -- a real
-    95% false-positive rate, unlike a Euclidean ball. Depends on the experiments alone."""
+    combined distribution is the calibrated 'compatible with ALL at once' threshold -- a real
+    95% false-positive rate, unlike a Euclidean ball. Depends on the experiments alone.
+
+    Takes any number of curves; a missing one (None) contributes no dof, so with a single curve
+    this is just `accept` of that curve."""
     from scipy.stats import chi2
-    return float(chi2.ppf(float(quantile), int(len(exp_dlc)) + int(len(exp_dle))))
+    n = sum(int(len(e)) for e in exps if e is not None)
+    if n <= 0:
+        raise ValueError("accept_joint needs at least one experimental curve")
+    return float(chi2.ppf(float(quantile), n))
 
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,

@@ -40,6 +40,17 @@ def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
         raise ValueError(f"{kind} curve {path}: time_frac must lie in [0, 1]")
     if np.any(np.diff(tf) <= 0):
         raise ValueError(f"{kind} curve {path}: time_frac must be strictly increasing")
+    if "time_hour" in df.columns:
+        # time_frac is what the sim is read at (fraction of the SIMULATED duration); time_hour is
+        # only for display. They must describe the same clock, or a curve stopping at 6 h with
+        # time_frac 1.0 would be scored against the sim's last hour without a word.
+        th = df["time_hour"].to_numpy(dtype=float)
+        ok = tf > 0
+        full = th[ok] / tf[ok]
+        if ok.any() and not np.allclose(full, full[0], rtol=1e-3):
+            raise ValueError(f"{kind} curve {path}: time_hour / time_frac is not constant "
+                             f"({np.round(full, 3).tolist()} h): time_frac must be time_hour over "
+                             f"the full simulated duration")
     if np.any(mean < 0):
         raise ValueError(f"{kind} curve {path}: mean must be >= 0")
     if kind == "DLE" and np.any(np.diff(mean) < -1e-9):
@@ -113,6 +124,12 @@ class AnalysisContext:
     grid4c: Optional[FC.Grid4C] = None                     # batch-invariant 4C geometry (or None)
     fourc_channels: List[Dict[str, Any]] = field(default_factory=list)  # provided 4C timepoints
     recompute: bool = False        # honoured by within-stage caches (e.g. the metric table)
+
+    @property
+    def curves(self) -> Dict[str, pd.DataFrame]:
+        """The WT curves actually provided, tag -> table, in the fixed order dlc, dle. Either may
+        be absent: a stage scores the curves it is given and never assumes the pair."""
+        return {t: e for t, e in (("dlc", self.exp_dlc), ("dle", self.exp_dle)) if e is not None}
 
     def stage_dir(self, name: str) -> Path:
         d = self.out / name
