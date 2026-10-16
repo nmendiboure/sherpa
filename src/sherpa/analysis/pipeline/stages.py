@@ -56,20 +56,29 @@ class Stage:
 # --------------------------------------------------------------------------- #
 
 def reduce_scores(sim, item, ctx):
-    """Per donor: the two distances-to-WT (score.py), best crosslinker for DLC. One row each."""
+    """Per donor: the distance-to-WT of each curve PROVIDED (score.py), best crosslinker for DLC.
+    One row each. DLC and DLE are independent: a curve without its WT file is not scored, and a
+    sim is dropped only when it lacks a curve that IS being scored."""
+    exp_dlc, exp_dle = ctx.get("exp_dlc"), ctx.get("exp_dle")
     out = []
     for donor in ctx["donors"]:
-        curves = (sim.dlc or {}).get(donor)
-        dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
-        if not curves or dle is None:
-            continue
-        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], max_weight_ratio=ctx["max_weight_ratio"],
-                                 allowed_xc=ctx.get("allowed_xc"), k_smoothing=ctx.get("k_smoothing", 0),
-                                 n_cells=ctx.get("n_cells", 0))
-        d_dle = SC.score_dle(dle, ctx["exp_dle"], max_weight_ratio=ctx["max_weight_ratio"],
-                             n_cells=ctx.get("n_cells", 0))
-        out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
-                    "d_dle": float(d_dle), "crosslinker": int(xc)})
+        row = {"uid": sim.uid, "donor": donor}
+        if exp_dlc is not None:
+            curves = (sim.dlc or {}).get(donor)
+            if not curves:
+                continue
+            d_dlc, xc = SC.score_dlc(curves, exp_dlc, max_weight_ratio=ctx["max_weight_ratio"],
+                                     allowed_xc=ctx.get("allowed_xc"),
+                                     k_smoothing=ctx.get("k_smoothing", 0),
+                                     n_cells=ctx.get("n_cells", 0))
+            row.update(d_dlc=float(d_dlc), crosslinker=int(xc))
+        if exp_dle is not None:
+            dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+            if dle is None:
+                continue
+            row["d_dle"] = float(SC.score_dle(dle, exp_dle, max_weight_ratio=ctx["max_weight_ratio"],
+                                              n_cells=ctx.get("n_cells", 0)))
+        out.append(row)
     return out
 
 
@@ -96,6 +105,63 @@ def reduce_fourc(sim, item, ctx):
 def _load(ctx, uid, what, donor):
     return L.load_simulation(uid=uid, batch_dir=os.path.dirname(ctx.sim_dirs[uid]),
                              filament=ctx.filament, donors=[donor], what=what, strict=False)
+
+
+# --------------------------------------------------------------------------- #
+# which observables this run scores -- one definition, read by every stage
+# --------------------------------------------------------------------------- #
+
+def _observables(ctx) -> List[str]:
+    """Every observable this run scores, in the fixed order dlc, dle, 4C timepoints. Only those
+    whose experiment was given: DLC without DLE (or the reverse) is a complete run."""
+    return list(ctx.curves) + [ch["tag"] for ch in ctx.fourc_channels]
+
+
+def _score_file(ctx, tag, donor) -> str:
+    """Where calibrate writes an observable's scores, relative to the analysis root. Curves are
+    per donor; 4C is a filament-level observable, so one file whatever the donor."""
+    return f"calibrate/{tag}_scores_{donor}.tsv" if tag in ("dlc", "dle") \
+        else f"calibrate/{tag}_scores.tsv"
+
+
+def _requires_scores(ctx) -> List[str]:
+    """The calibrate outputs a downstream stage reads. With no observable at all, point at the DLC
+    scores so the stage is skipped with a message naming what is missing."""
+    return [_score_file(ctx, t, ctx.donors[0]) for t in _observables(ctx)] \
+        or [_score_file(ctx, "dlc", ctx.donors[0])]
+
+
+def _named_sets(ctx) -> List[tuple]:
+    """The combinations of observables, each named by its members: the curve pair, the 4C pair,
+    and `all` -- written only when it is a combination no other set already spells out."""
+    curves = list(ctx.curves)
+    tags_4c = [ch["tag"] for ch in ctx.fourc_channels]
+    sets = []
+    if len(curves) > 1:
+        sets.append(("+".join(curves), curves))
+    if len(tags_4c) > 1:
+        sets.append(("+".join(tags_4c), tags_4c))
+    members_all = curves + tags_4c
+    if len(members_all) > 1 and all(set(m) != set(members_all) for _, m in sets):
+        sets.append(("all", members_all))
+    return sets
+
+
+def _merge_scores(ctx, donor) -> pd.DataFrame:
+    """One row per sim, one d_<tag> column per observable scored. The curves are inner-joined (a
+    sim scored on one curve but not the other has no joint verdict); 4C is left-joined, so a sim
+    missing a 4C score keeps its curve scores and is simply not accepted on 4C."""
+    m = None
+    for t in _observables(ctx):
+        s = pd.read_csv(ctx.out / _score_file(ctx, t, donor), sep="\t",
+                        dtype={"uid": str})[["uid", f"d_{t}"]]
+        if m is None:
+            m = s
+        else:
+            m = m.merge(s, on="uid", how="inner" if t in ctx.curves else "left")
+    if m is None:
+        raise ValueError("no observable to score: pass --dlc and/or --dle, and/or --4c2h / --4c4h")
+    return m
 
 
 # --------------------------------------------------------------------------- #
@@ -148,31 +214,31 @@ class CalibrateStage(Stage):
     name = "calibrate"
 
     def produces(self, ctx):
-        # one pair of score files PER donor (run() loops every donor), so the
+        # one score file PER donor and per curve given (run() loops every donor), so the
         # orchestrator's skip-if-exists check covers all of them, not just the first.
-        files = []
-        if ctx.exp_dlc is not None and ctx.exp_dle is not None:
-            files += [f"{self.name}/dlc_scores_{x}.tsv" for x in ctx.donors]
-            files += [f"{self.name}/dle_scores_{x}.tsv" for x in ctx.donors]
+        files = [f"{self.name}/{t}_scores_{x}.tsv" for t in ctx.curves for x in ctx.donors]
+        if ctx.curves:
             files += [f"{self.name}/scoring_weights.tsv"]
         # 4C is a filament-level observable (donor-independent), so one file per timepoint.
         files += [f"{self.name}/{ch['tag']}_scores.tsv" for ch in ctx.fourc_channels]
         return files
 
     def run(self, ctx):
-        has_curves = ctx.exp_dlc is not None and ctx.exp_dle is not None
-        if not has_curves and not ctx.fourc_channels:
-            raise ValueError("calibrate needs --dlc and --dle, and/or --4c2h / --4c4h")
+        curves = ctx.curves
+        if not curves and not ctx.fourc_channels:
+            raise ValueError("calibrate needs --dlc and/or --dle, and/or --4c2h / --4c4h")
         d = ctx.stage_dir(self.name)
         uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
         bits: List[str] = []
         metrics: Dict = {}
 
-        if has_curves:
+        if curves:
             self._write_weights(ctx, d)
+            # load only what the curves given need: no ECDF without a DLE, no DLC without a DLC
+            what = (["dlc"] if "dlc" in curves else []) + (["ecdf"] if "dle" in curves else [])
             scores = stream_map_reduce(
                 sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
-                what=["dlc", "ecdf"], reduce_fn=reduce_scores,
+                what=what, reduce_fn=reduce_scores,
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                      "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
                      "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
@@ -184,15 +250,16 @@ class CalibrateStage(Stage):
                 scores = scores.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
             best = {}
             for donor, g in scores.groupby("donor"):
-                g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"] + ctx.changing].to_csv(
-                    d / f"dlc_scores_{donor}.tsv", sep="\t", index=False)
-                g.sort_values("d_dle")[["uid", "d_dle"] + ctx.changing].to_csv(
-                    d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
-                best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
+                for t in curves:
+                    extra = ["crosslinker"] if t == "dlc" else []
+                    g.sort_values(f"d_{t}")[["uid", f"d_{t}"] + extra + ctx.changing].to_csv(
+                        d / f"{t}_scores_{donor}.tsv", sep="\t", index=False)
+                best[donor] = {t: float(g[f"d_{t}"].min()) for t in curves}
                 self._fit_sensitivity(ctx, d, donor, g)
             b0 = best[ctx.donors[0]]
-            bits.append(f"best DLC={b0[0]:.3f} DLE={b0[1]:.3f}")
-            metrics.update({"best_dlc": b0[0], "best_dle": b0[1], "n_dropped": n_drop})
+            bits.append("best " + " ".join(f"{t.upper()}={v:.3f}" for t, v in b0.items()))
+            metrics.update({f"best_{t}": v for t, v in b0.items()})
+            metrics["n_dropped"] = n_drop
 
         if ctx.fourc_channels:
             self._run_4c(ctx, d, uids, bits, metrics)
@@ -200,13 +267,13 @@ class CalibrateStage(Stage):
         return StageResult(f"{len(uids)} sims · " + " · ".join(bits), metrics)
 
     def _write_weights(self, ctx, d):
-        """What the two curve chi^2 actually weight, before a single sim is read. Written every
+        """What the curve chi^2 actually weight, before a single sim is read. Written every
         run because it is a property of the experiment + cfg.max_weight_ratio alone, and it is the
         first thing to look at when a channel ranks on one timepoint: `weight_share` is the slice
         of the ranking each timepoint owns, `tol_alone` how far off a model may be there on its
-        own before the acceptance budget is spent."""
+        own before the acceptance budget is spent. One block per curve given."""
         rows = []
-        for tag, exp in (("dlc", ctx.exp_dlc), ("dle", ctx.exp_dle)):
+        for tag, exp in ctx.curves.items():
             w = SC.weight_table(exp, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                 n_cells=ctx.n_cells, quantile=ctx.cfg.accept_quantile)
             rows.append(w.assign(channel=tag))
@@ -264,14 +331,16 @@ class CalibrateStage(Stage):
 
         Scored on log10(distance): both distances span decades across a QMC design, so a forest
         on the raw scale would spend its splits separating bad fits from catastrophic ones
-        instead of resolving the good ones.
+        instead of resolving the good ones. With a single curve given, only that one is read.
         """
         if not ctx.changing:
             return
         fit = g.copy()
-        for c in ("d_dlc", "d_dle"):
-            fit[f"log_{c}"] = np.log10(fit[c].clip(lower=1e-6))
-        it = S.importance_table(fit, ctx.changing, ["log_d_dlc", "log_d_dle"], ctx.cfg,
+        targets = []
+        for t in ctx.curves:
+            fit[f"log_d_{t}"] = np.log10(fit[f"d_{t}"].clip(lower=1e-6))
+            targets.append(f"log_d_{t}")
+        it = S.importance_table(fit, ctx.changing, targets, ctx.cfg,
                                 seed=ctx.cfg.stage_seed(self.name))
         if not len(it):
             return
@@ -295,7 +364,7 @@ class NoiseFloorStage(Stage):
     name = "noisefloor"
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
+        return _requires_scores(ctx)
 
     def produces(self, ctx):
         return [f"{self.name}/noise_floor.tsv"]
@@ -308,8 +377,9 @@ class NoiseFloorStage(Stage):
 
         rows, delta, panels = [], {}, {}
         for donor in ctx.donors:
-            for obj, f in (("DLC", "dlc"), ("DLE", "dle")):
-                tab = pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+            for f in ctx.curves:                 # only the curves given: DLC, DLE, or both
+                obj = f.upper()
+                tab =pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
                 fits = []
                 for _, r in tab.nsmallest(top_k, f"d_{f}").iterrows():   # returned sorted
                     rng = self._fit_rng(ctx, obj, r["uid"])
@@ -443,11 +513,14 @@ class JointFitStage(Stage):
 
     `all` is never a synonym for "the combination I happened to use": a combination is named by
     its members, so a table read a year later cannot be misread about what was joined.
+
+    Only the observables given are read. DLC alone (or DLE alone) is a complete run: it gets its
+    in_<obs> column and whatever combination it forms with 4C, and no dlc+dle column at all.
     """
     name = "jointfit"
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
+        return _requires_scores(ctx)
 
     def produces(self, ctx):
         out = [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
@@ -460,46 +533,33 @@ class JointFitStage(Stage):
         from scipy.stats import chi2 as _chi2
         d = ctx.stage_dir(self.name)
         q = float(ctx.cfg.accept_quantile)
-        f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
-        f_curves = SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q)  # chi2_{n_dlc+n_dle} q95
-        n_dlc, n_dle = int(len(ctx.exp_dlc)), int(len(ctx.exp_dle))
-        fourc = list(ctx.fourc_channels)
-        tags_4c = [ch["tag"] for ch in fourc]
+        curves = ctx.curves
+        tags_4c = [ch["tag"] for ch in ctx.fourc_channels]
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
-        f_4c = {t: FC.acceptance(n_chrom, quantile=q) for t in tags_4c}
-        dof = {"dlc": n_dlc, "dle": n_dle, **{t: n_chrom for t in tags_4c}}
-        thr = {"dlc": f_dlc, "dle": f_dle, **f_4c}
+        dof = {**{t: int(len(e)) for t, e in curves.items()}, **{t: n_chrom for t in tags_4c}}
+        thr = {**{t: SC.accept(e, quantile=q) for t, e in curves.items()},
+               **{t: FC.acceptance(n_chrom, quantile=q) for t in tags_4c}}
+        members_all = _observables(ctx)
+        # Named combinations. The two curve assays are independent, so their summed chi^2 is
+        # genuinely chi2_{n_dlc+n_dle}; 4c2h and 4c4h are the SAME assay at two times and are
+        # correlated, so their summed dof over-counts and in_joint_4c2h+4c4h is PERMISSIVE.
+        # The strict claim is always the in_each_* conjunction.
+        sets = _named_sets(ctx)
         counts: Dict[str, int] = {}
         metrics: Dict = {f"accept_{k}": v for k, v in thr.items()}
 
         for donor in ctx.donors:
-            cal = ctx.out / "calibrate"
-            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
-            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
-            m = dlc.merge(dle, on="uid")
-            m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
-            for t in tags_4c:
-                s = pd.read_csv(cal / f"{t}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{t}"]]
-                m = m.merge(s, on="uid", how="left")
+            m = _merge_scores(ctx, donor)
+            if "dlc" in curves and "dle" in curves:     # a front needs two curves to trade off
+                m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
             for k in thr:
                 m[f"in_{k}"] = m[f"d_{k}"] <= thr[k]
 
-            # Named combinations. The two curve assays are independent, so their summed chi^2 is
-            # genuinely chi2_{n_dlc+n_dle}; 4c2h and 4c4h are the SAME assay at two times and are
-            # correlated, so their summed dof over-counts and in_joint_4c2h+4c4h is PERMISSIVE.
-            # The strict claim is always the in_each_* conjunction.
-            sets = [("dlc+dle", ["dlc", "dle"])]
-            if len(tags_4c) > 1:
-                sets.append(("+".join(tags_4c), list(tags_4c)))
-            members_all = ["dlc", "dle"] + list(tags_4c)
-            if len(members_all) > 2:
-                sets.append(("all", members_all))
             for name, members in sets:
                 m[f"d_joint_{name}"] = m[[f"d_{k}" for k in members]].sum(axis=1)
                 m[f"in_each_{name}"] = np.logical_and.reduce(
                     [m[f"in_{k}"].to_numpy() for k in members])
-                f = (f_curves if name == "dlc+dle"
-                     else float(_chi2.ppf(q, sum(dof[k] for k in members))))
+                f = float(_chi2.ppf(q, sum(dof[k] for k in members)))   # = SC.accept_joint for curves
                 m[f"in_joint_{name}"] = m[f"d_joint_{name}"] <= f
                 metrics[f"accept_joint_{name}"] = f
                 for kind in ("each", "joint"):
@@ -554,8 +614,12 @@ class JointFitStage(Stage):
         # profile every strict claim; in_joint_* is deliberately absent (its summed dof
         # over-counts for correlated channels, so it is the permissive reading -- see run())
         cols = [c for c in t.columns if c.startswith("in_") and not c.startswith("in_joint_")]
+        # the strictest claim this run supports: every observable, else the curve pair, else any
+        # combination, else the first observable on its own (DLC alone, DLE alone, ...)
+        each = [c for c in cols if c.startswith("in_each_")]
         screen_on = ("in_each_all" if "in_each_all" in cols else
-                     "in_each_dlc+dle" if "in_each_dlc+dle" in cols else "in_dlc")
+                     "in_each_dlc+dle" if "in_each_dlc+dle" in cols else
+                     each[0] if each else f"in_{members_all[0]}")
 
         prof_rows, screen_rows, flags = [], [], {}
         box: Dict[str, tuple] = {}
@@ -704,7 +768,8 @@ class PosteriorStage(Stage):
 
     A set is named by its members, never by what it happens to be here: `dlc`, `dle`, `4c2h`,
     `4c4h` are the four observables on their own; `dlc+dle` and `4c2h+4c4h` are the two natural
-    pairs; `all` is every observable and is written only when the set really is all of them. A
+    pairs; `all` is every observable and is written only when the set really is all of them. Only
+    the observables given exist here: DLC alone (or DLE alone) has its own set and no `dlc+dle`. A
     combination accepts theta that each member accepts on its own (the conjunction of boxes), which
     is the strict reading -- the summed-chi^2 region lives in jointfit.
 
@@ -720,16 +785,18 @@ class PosteriorStage(Stage):
     """
     name = "posterior"
 
+    def _sets(self, ctx) -> Dict[str, List[str]]:
+        """tag -> members: every observable given on its own, then the named combinations
+        (jointfit's), so a run on DLC alone or DLE alone has no dlc+dle set to fake."""
+        sets = {t: [t] for t in _observables(ctx)}
+        sets.update({name: members for name, members in _named_sets(ctx)})
+        return sets
+
     def _tags(self, ctx):
-        tags = ["dlc", "dle"] + [ch["tag"] for ch in ctx.fourc_channels] + ["dlc+dle"]
-        if len(ctx.fourc_channels) > 1:
-            tags.append("+".join(ch["tag"] for ch in ctx.fourc_channels))
-        if ctx.fourc_channels:
-            tags.append("all")
-        return tuple(tags)
+        return tuple(self._sets(ctx))
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
+        return _requires_scores(ctx)
 
     def produces(self, ctx):
         return [f"{self.name}/posterior_{t}_{x}.tsv" for x in ctx.donors for t in self._tags(ctx)]
@@ -738,30 +805,23 @@ class PosteriorStage(Stage):
         if not ctx.changing:
             raise ValueError("posterior needs >=1 varying design parameter")
         d = ctx.stage_dir(self.name)
-        cal = ctx.out / "calibrate"
         q = float(ctx.cfg.accept_quantile)
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
-        thr = {"dlc": SC.accept(ctx.exp_dlc, quantile=q), "dle": SC.accept(ctx.exp_dle, quantile=q),
+        thr = {**{t: SC.accept(e, quantile=q) for t, e in ctx.curves.items()},
                **{ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in ctx.fourc_channels}}
         logp = set(getattr(utils, "LOG_PARAMS", set()))
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
         seed = ctx.cfg.stage_seed(self.name)
-        summary, tags = {}, self._tags(ctx)
+        # a set's mask is the conjunction of its members', and 'all' is spelled out from the
+        # members rather than special-cased, so the name and the mask cannot disagree
+        members = self._sets(ctx)
+        summary, tags = {}, tuple(members)
 
         for donor in ctx.donors:
-            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
-            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
-            m = (dlc.merge(dle, on="uid")
-                    .merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner"))
-            for ch in ctx.fourc_channels:
-                s = pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t",
-                                dtype={"uid": str})[["uid", f"d_{ch['tag']}"]]
-                m = m.merge(s, on="uid", how="left")
+            m = _merge_scores(ctx, donor).merge(ctx.df_params[["uid"] + ctx.changing],
+                                                on="uid", how="inner")
             single = {k: m[f"d_{k}"] <= v for k, v in thr.items()}
-            # a set's mask is the conjunction of its members', and 'all' is spelled out from the
-            # members rather than special-cased, so the name and the mask cannot disagree
-            members = {t: (list(thr) if t == "all" else t.split("+")) for t in tags}
             masks = {t: np.logical_and.reduce([single[k].to_numpy() for k in members[t]])
                      for t in tags}
             ents = {}
@@ -859,16 +919,18 @@ class FiguresStage(Stage):
         fits = self._best_fits(ctx, cal, donor)
         if fits:
             D["fits"] = fits
-        if ctx.exp_dlc is not None and ctx.exp_dle is not None and (cal / f"dlc_scores_{donor}.tsv").exists():
-            D["exp_dlc"], D["exp_dle"] = ctx.exp_dlc, ctx.exp_dle
-            nf_p = ctx.out / "noisefloor/noise_floor.tsv"
-            if nf_p.exists():
-                D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
-            joint = self._joint(ctx, donor)
-            if joint is not None:
-                D["joint"] = joint
-                D["cascade"] = self._cascade(ctx, donor)
-            D["fit_imp"] = self._fit_imp(cal, donor)
+        # each curve given is drawn on its own; the dlc-vs-dle geometry only when both are
+        D.update({f"exp_{t}": e for t, e in ctx.curves.items()
+                  if (cal / f"{t}_scores_{donor}.tsv").exists()})
+        nf_p = ctx.out / "noisefloor/noise_floor.tsv"
+        if nf_p.exists():
+            D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
+        joint = self._joint(ctx, donor)
+        if joint is not None:
+            D["joint"] = joint
+        if (ctx.out / f"jointfit/pareto_{donor}.tsv").exists():
+            D["cascade"] = self._cascade(ctx, donor)
+        D["fit_imp"] = self._fit_imp(cal, donor)
 
         D.update(self._posterior(ctx, donor, logp, D["lo"], D["hi"]))
         return D
@@ -909,9 +971,8 @@ class FiguresStage(Stage):
         which fixes its panel order so panel i lines up with panel i of the picker's own grid."""
         n, k = int(ctx.cfg.top_n), int(ctx.cfg.k_smoothing)
         tables = {}                                   # channel -> (score table, distance column)
-        if ctx.exp_dlc is not None and ctx.exp_dle is not None:
-            tables["dlc"] = (cal / f"dlc_scores_{donor}.tsv", "d_dlc")
-            tables["dle"] = (cal / f"dle_scores_{donor}.tsv", "d_dle")
+        for t in ctx.curves:
+            tables[t] = (cal / f"{t}_scores_{donor}.tsv", f"d_{t}")
         for ch in ctx.fourc_channels:
             tables[ch["tag"]] = (cal / f"{ch['tag']}_scores.tsv", f"d_{ch['tag']}")
         tables = {t: (p, c) for t, (p, c) in tables.items() if p.exists()}
@@ -1029,11 +1090,15 @@ class FiguresStage(Stage):
                 "intra_batch": t[f"intra_{tag}"].to_numpy(float)}
 
     def _joint(self, ctx, donor):
+        """The dlc-vs-dle acceptance geometry: a 2-D picture, so only when BOTH curves are given."""
         p = ctx.out / f"jointfit/pareto_{donor}.tsv"
-        if not p.exists():
+        if ctx.exp_dlc is None or ctx.exp_dle is None or not p.exists():
+            return None
+        table = pd.read_csv(p, sep="\t", dtype={"uid": str})
+        if not {"d_dlc", "d_dle"} <= set(table.columns):   # jointfit last ran on one curve only
             return None
         q = float(ctx.cfg.accept_quantile)
-        return {"table": pd.read_csv(p, sep="\t", dtype={"uid": str}),
+        return {"table": table,
                 "acc_dlc": SC.accept(ctx.exp_dlc, quantile=q),
                 "acc_dle": SC.accept(ctx.exp_dle, quantile=q),
                 "acc_joint": SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q),
@@ -1066,19 +1131,28 @@ class FiguresStage(Stage):
         what says which observable carries the constraint.
 
         The headline marginals, spectrum and pinned densities still come from ONE set, the
-        strictest that supports a posterior (all -> dlc+dle -> dlc). A thinner set is a stronger
-        constraint, so falling back is a loss, and the tag used is put in the bundle for the
-        caption."""
+        strictest that supports a posterior (all -> dlc+dle -> any other combination -> each
+        observable alone, dlc first). A thinner set is a stronger constraint, so falling back is a
+        loss, and the tag used is put in the bundle for the caption.
+
+        Only the sets of THIS run's observables are read: a posterior left on disk by a run with
+        another set of experiments (a dlc+dle from before DLE was dropped) is not drawn."""
         post = ctx.out / "posterior"
+        sets = PosteriorStage()._sets(ctx)
         ents, n_accept = {}, {}
         for f in sorted(post.glob(f"posterior_*_{donor}.tsv")):
             tag = f.name[len("posterior_"):-len(f"_{donor}.tsv")]
+            if tag not in sets:
+                continue
             e = pd.read_csv(f, sep="\t")
             if len(e):
                 ents[tag] = e
                 n_accept[tag] = int(e["n_accept"].iloc[0])
         D: Dict = {"ents": ents, "n_accept": n_accept} if ents else {}
-        for tag in ("all", "dlc+dle", "dlc"):
+        combos = [t for t in sets if len(sets[t]) > 1]
+        order = list(dict.fromkeys([t for t in ("all", "dlc+dle") if t in sets] + combos
+                                   + [t for t in sets if len(sets[t]) == 1]))
+        for tag in order:
             fa = post / f"accepted_{tag}_{donor}.tsv"
             if tag not in ents or not fa.exists():
                 continue
