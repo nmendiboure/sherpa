@@ -92,6 +92,29 @@ def _sets(views) -> List[tuple]:
     return sets
 
 
+def _top_by_construct(views, m: pd.DataFrame, thr: Dict[str, float], changing: List[str],
+                      k: int, out: Path) -> Dict[str, pd.DataFrame]:
+    """label -> the k common theta with the lowest chi^2 on that construct ALONE (summed over its
+    own observables), best first, each with what it scores on every other construct. Written to
+    top<k>_on_<label>.tsv: rank_on_<label>, uid, d_on_<label>; then per observable d_, ratio_ (d
+    over its threshold: <= 1 is accepted) and in_; then the joint ranking and the parameters."""
+    out.mkdir(parents=True, exist_ok=True)
+    per_obs = [c for t in thr for c in (f"d_{t}", f"ratio_{t}", f"in_{t}")]
+    joint = ["rank_joint", "d_joint_all", "in_each_all", "in_joint_all", "worst_ratio", "worst_obs"]
+    tops = {}
+    for v in views:
+        own = [f"d_{v.tag(x)}" for x in v.observables]
+        rank, d_on = f"rank_on_{v.label}", f"d_on_{v.label}"
+        t = m.assign(**{d_on: m[own].sum(axis=1, min_count=len(own))},
+                     **{f"ratio_{o}": m[f"d_{o}"] / thr[o] for o in thr})
+        t = t.sort_values(d_on, kind="mergesort").head(int(k)).reset_index(drop=True)
+        t.insert(0, rank, np.arange(1, len(t) + 1))
+        t = t[[rank, "uid", d_on] + per_obs + [c for c in joint if c in t.columns] + changing]
+        t.to_csv(out / f"top{len(t)}_on_{v.label}.tsv", sep="\t", index=False, float_format="%.6g")
+        tops[v.label] = t
+    return tops
+
+
 def run(cfg) -> Dict:
     """Combine the calibrations described by `cfg`. Returns the manifest it wrote."""
     t0 = time.time()
@@ -174,8 +197,10 @@ def run(cfg) -> Dict:
                               "post": acc[p].to_numpy(float)}
                              for p in ent[ent["constrained"]]["param"].tolist()]})
     made = FIG.render_all(D, out, {".": [FCAL.acceptance_cascade], "posterior": FPOST.FIGURES})
+    top_dir = out / "top_by_construct"
+    tops = _top_by_construct(views, m, thr, changing, int(cfg.top_n), top_dir)
     made += [str(Path(p).relative_to(out)) for p in
-             CF.best_theta_curves(views, m.head(int(cfg.top_n)), out)]
+             CF.top_on_construct_curves(views, tops, top_dir)]
 
     # ---- manifest + summary ----------------------------------------------------------------
     best = m.iloc[0]
