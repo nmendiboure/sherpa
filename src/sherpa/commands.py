@@ -1372,7 +1372,7 @@ class Combine(AbstractCommand):
     back, keeps the theta simulated in EVERY batch, and tells which of them every construct
     accepts: per observable, per construct, everything but one construct (which construct is the
     odd one out), and everything at once -- strict conjunction and summed chi^2. Then one ABC
-    posterior per set, and the best theta drawn on every construct.
+    posterior per set, and per construct its own top-K theta drawn on every construct.
 
     Theta are matched by uid, the hash of the model parameters (n_cells and seed_zero excluded;
     the filament is not a parameter). Batches run from ONE `parameters` block -- e.g. the
@@ -1383,8 +1383,13 @@ class Combine(AbstractCommand):
     Nothing is re-scored: it reads fit/, jointfit/ and calibration.yaml of each calibration, so it
     runs in seconds. Written to OUTPUT/combine-NAME/: combination.yaml (what is combined, the
     experiments by content), combined_scores.tsv (every common theta, ranked on the summed chi^2),
-    acceptance.tsv, posterior/, acceptance_cascade.pdf, best_theta_curves.pdf and
+    acceptance.tsv, posterior/, acceptance_cascade.pdf, top_by_construct/ and
     combine_manifest.json. Re-running a NAME on other calibrations or data is refused.
+
+    top_by_construct/ holds, per construct L, top<K>_on_<L>.tsv -- the K theta best on L alone
+    (rank_on_<L>), with their chi^2, ratio to threshold and acceptance on every observable of
+    every construct -- and top<K>_on_<L>_curves.pdf: those theta on L in red, the same theta
+    on the other constructs in blue.
 
     Usage:
         combine -o OUTPUT -n NAME -c CALIB_DIRS... [--labels LABELS] [--min-common N] [--top K]
@@ -1405,7 +1410,8 @@ class Combine(AbstractCommand):
         --min-common N                          Fewest theta that must be simulated in every batch.
                                                 [default: 30]
 
-        --top K                                 Best theta drawn on every construct. [default: 10]
+        --top K                                 Per construct, how many of its best theta are
+                                                drawn on every construct. [default: 10]
     """
 
     def execute(self):

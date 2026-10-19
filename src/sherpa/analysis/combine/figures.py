@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import List, Sequence
+from typing import Dict, List, Sequence
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
@@ -17,7 +17,8 @@ from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import score as SC
 
 _YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
-_BEST = "#C1272D"     # one hue for the ranked theta; lightness carries the rank (best = darkest)
+_BEST = "#C1272D"     # the construct the theta are ranked on; lightness carries the rank (best = darkest)
+_OTHER = C["dlc"]     # the same theta on every other construct (blue)
 
 
 def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
@@ -65,56 +66,78 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
     return panels
 
 
-def best_theta_curves(views: Sequence[CalibView], top: pd.DataFrame, out: Path) -> List[Path]:
-    """The point of combining, drawn: the best theta (ranked on the summed chi^2 over every
-    construct) each simulated on EVERY construct, against that construct's own WT curve. One
-    colour per theta across all panels, darkest = best, so a theta that fits L and misses L500 is
-    followed by eye. Solid: accepted on every observable (in_each_all); dashed: not."""
-    if not len(top):
+def _draw_panel(ax, pnl, uids, cols, ok, *, picked: bool) -> None:
+    """The WT curve of one panel and, behind it, the simulated curve of each of `uids`. Solid:
+    that theta is accepted on this panel's observable; dashed: it is not."""
+    xe, xlab, xmax = _exp_x(pnl["exp"])
+    for u in reversed(uids):                      # best drawn last, on top
+        c = pnl["curves"].get(u)
+        if c is None:
+            continue
+        ax.plot(np.linspace(0, xmax, c.size), c, color=cols[u], lw=1.1,
+                ls="-" if ok.get((u, pnl["tag"]), False) else (0, (3, 2)), zorder=2)
+    m = pnl["exp"]["mean"].to_numpy(float)
+    sd = np.nan_to_num(pnl["exp"]["sd"].to_numpy(float))
+    ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.6, marker="o", ms=3.8, capsize=2.2,
+                elinewidth=1.1, zorder=5)
+    ax.set_title(set_label(pnl["tag"]) + ("  (ranked here)" if picked else ""), fontsize=9.5,
+                 fontweight="bold" if picked else "normal")
+    ax.set_xlabel(xlab, fontsize=8.5)
+    ax.set_ylabel(_YLABEL[pnl["obs"]], fontsize=8.5)
+    ax.set_xlim(0, xmax * 1.03)
+    ax.yaxis.set_major_locator(mticker.MaxNLocator(5))
+    if float(np.nanmax(m + sd)) < 0.1:
+        f = mticker.ScalarFormatter(useMathText=True)
+        f.set_powerlimits((-2, 3))
+        ax.yaxis.set_major_formatter(f)
+    tidy(ax, grid_axis="y")
+
+
+def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataFrame],
+                            out: Path) -> List[Path]:
+    """One figure per construct L: the top-k theta of L ALONE (ranked on L's own chi^2, red), and
+    the same theta on every other construct (blue), each against that construct's WT curve.
+    Ranking on the summed chi^2 only ever shows compromises; this shows what fitting L costs on
+    the others -- a theta that nails L and misses L500 shows as a red fit over blue misses.
+
+    `tops`: label -> its top-k table (uid, in_<tag> per observable), best first. Lightness carries
+    the rank (darkest = #1); solid = accepted on that panel's observable, dashed = not."""
+    tops = {lab: t for lab, t in tops.items() if len(t)}
+    if not tops:
         return []
-    uids = [str(u) for u in top["uid"]]
-    panels = _panels(views, uids)
+    union = list(dict.fromkeys(str(u) for t in tops.values() for u in t["uid"]))
+    panels = _panels(views, union)                # one read per sim, for every figure at once
     if not panels:
         return []
-    ok = dict(zip(uids, top["in_each_all"].astype(bool)))
-    cols = dict(zip(uids, series_colours(_BEST, len(uids))[::-1]))
-
+    owner = {v.tag(k): v.label for v in views for k in v.observables}
+    made = []
     apply_style()
-    ncols = min(4, len(panels))
-    nrows = -(-len(panels) // ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(2.9 * ncols, 2.4 * nrows), squeeze=False,
-                             layout="constrained")
-    axes = [a for row in axes for a in row]
-    for ax, pnl in zip(axes, panels):
-        xe, xlab, xmax = _exp_x(pnl["exp"])
-        for u in reversed(uids):                  # best drawn last, on top
-            c = pnl["curves"].get(u)
-            if c is None:
-                continue
-            ax.plot(np.linspace(0, xmax, c.size), c, color=cols[u], lw=1.1,
-                    ls="-" if ok[u] else (0, (3, 2)), zorder=2)
-        m = pnl["exp"]["mean"].to_numpy(float)
-        sd = np.nan_to_num(pnl["exp"]["sd"].to_numpy(float))
-        ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.6, marker="o", ms=3.8, capsize=2.2,
-                    elinewidth=1.1, zorder=5)
-        ax.set_title(set_label(pnl["tag"]), fontsize=9.5)
-        ax.set_xlabel(xlab, fontsize=8.5)
-        ax.set_ylabel(_YLABEL[pnl["obs"]], fontsize=8.5)
-        ax.set_xlim(0, xmax * 1.03)
-        ax.yaxis.set_major_locator(mticker.MaxNLocator(5))
-        if float(np.nanmax(m + sd)) < 0.1:
-            f = mticker.ScalarFormatter(useMathText=True)
-            f.set_powerlimits((-2, 3))
-            ax.yaxis.set_major_formatter(f)
-        tidy(ax, grid_axis="y")
-    for ax in axes[len(panels):]:
-        ax.axis("off")
-    handles = [plt.Line2D([], [], color=cols[uids[0]], lw=1.4, label=f"#1 {uids[0][:8]} (best)"),
-               plt.Line2D([], [], color=cols[uids[-1]], lw=1.4, label=f"#{len(uids)}"),
-               plt.Line2D([], [], color="0.4", lw=1.1, label="accepted on every observable"),
-               plt.Line2D([], [], color="0.4", lw=1.1, ls=(0, (3, 2)), label="not accepted on all"),
-               plt.Line2D([], [], color=C["exp"], marker="o", ms=3.8, lw=1.4, label="WT")]
-    fig.legend(handles=handles, loc="outside lower center", ncol=5, fontsize=8, frameon=False)
-    fig.suptitle(f"the {len(uids)} best $\\theta$ on the summed $\\chi^2$, on every construct",
-                 fontsize=10)
-    return [save(fig, out / "best_theta_curves.pdf")]
+    for lab, top in tops.items():
+        uids = [str(u) for u in top["uid"]]
+        ok = {(u, t): bool(r[f"in_{t}"]) for u, (_, r) in zip(uids, top.iterrows())
+              for t in owner if f"in_{t}" in top.columns}
+        red = dict(zip(uids, series_colours(_BEST, len(uids))[::-1]))
+        blue = dict(zip(uids, series_colours(_OTHER, len(uids))[::-1]))
+        ncols = min(4, len(panels))
+        nrows = -(-len(panels) // ncols)
+        fig, axes = plt.subplots(nrows, ncols, figsize=(2.9 * ncols, 2.4 * nrows), squeeze=False,
+                                 layout="constrained")
+        axes = [a for row in axes for a in row]
+        for ax, pnl in zip(axes, panels):
+            picked = owner.get(pnl["tag"]) == lab
+            _draw_panel(ax, pnl, uids, red if picked else blue, ok, picked=picked)
+        for ax in axes[len(panels):]:
+            ax.axis("off")
+        others = [v.label for v in views if v.label != lab]
+        handles = [plt.Line2D([], [], color=red[uids[0]], lw=1.4, label=f"#1 on {lab} ({uids[0][:8]})"),
+                   plt.Line2D([], [], color=red[uids[-1]], lw=1.4, label=f"#{len(uids)} on {lab}"),
+                   plt.Line2D([], [], color=blue[uids[0]], lw=1.4,
+                              label=f"same $\\theta$ on {', '.join(others)}"),
+                   plt.Line2D([], [], color="0.4", lw=1.1, label="accepted on that observable"),
+                   plt.Line2D([], [], color="0.4", lw=1.1, ls=(0, (3, 2)), label="not accepted"),
+                   plt.Line2D([], [], color=C["exp"], marker="o", ms=3.8, lw=1.4, label="WT")]
+        fig.legend(handles=handles, loc="outside lower center", ncol=3, fontsize=8, frameon=False)
+        fig.suptitle(f"top {len(uids)} $\\theta$ on {lab} alone (red), the same $\\theta$ on "
+                     f"{', '.join(others)} (blue)", fontsize=10)
+        made.append(save(fig, out / f"top{len(uids)}_on_{lab}_curves.pdf"))
+    return made

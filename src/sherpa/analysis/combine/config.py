@@ -22,7 +22,7 @@ class CombineConfig:
     #   almost always means the batches were not drawn from one design (another seed_zero, other
     #   grids or fixed values): the fix is to run them from one `parameters` block, not to lower this.
 
-    top_n: int = 10       # best theta drawn on every construct in best_theta_curves.pdf
+    top_n: int = 10       # per construct, its best theta drawn on every construct (top_by_construct/)
     seed: int = 42        # entropy nulls; reproducible
 
     def output(self) -> Path:
