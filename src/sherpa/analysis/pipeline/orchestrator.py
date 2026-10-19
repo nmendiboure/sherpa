@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import shutil
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ import yaml
 import sherpa.analysis.io.batch as io_batch
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import fourc as FC
-from sherpa.analysis.pipeline.config import AnalysisConfig
+from sherpa.analysis.pipeline.config import AnalysisConfig, DLC_SMOOTHING_K
 
 CALIB_FILE = "calibration.yaml"
 
@@ -139,24 +140,35 @@ def _identity_diff(prev: dict, cur: dict) -> List[str]:
     return out
 
 
-def resolve_calibration(cfg: AnalysisConfig) -> tuple[AnalysisConfig, Optional[dict]]:
+def resolve_calibration(cfg: AnalysisConfig, *, recompute: bool = False
+                        ) -> tuple[AnalysisConfig, Optional[dict], List[str]]:
     """A calibration folder IS one set of experiments under one set of scoring settings, written
     down in its calibration.yaml. This reads that record back and holds the run to it.
 
       - no experiment on the command line: the recorded ones are used (and the recorded --sem),
         so `calibrate -n NAME -s figures` redraws a calibration without retyping its files;
-      - experiments given: they must be the recorded ones, byte for byte, under the same settings.
-        Otherwise the folder would end up holding fit/ from one data set and posterior/ from
-        another -- refused, whatever --recompute says, because --recompute redoes the stages
-        asked for and leaves the others standing.
+      - no --dlc-smoothing-k: the recorded one is used, else DLC_SMOOTHING_K;
+      - experiments or settings that differ from the record: the folder would end up holding fit/
+        from one data set and posterior/ from another, so without --recompute the run is refused.
+        With --recompute the old calibration is STALE: the orchestrator wipes the folder and
+        redoes it from fit/ on (refused there when the stages asked for do not start at fit).
 
-    Returns (cfg with its experiments resolved, the identity to record); identity is None for the
-    importance analysis, which depends on no experiment."""
+    Returns (cfg with its experiments and smoothing resolved, the identity to record, what differs
+    from the record -- non-empty only under --recompute); identity is None for the importance
+    analysis, which depends on no experiment."""
     if not cfg.is_calibration():
-        return cfg, None
+        if cfg.k_smoothing is None:
+            cfg = dataclasses.replace(cfg, k_smoothing=DLC_SMOOTHING_K)
+        return cfg, None, []
     out = cfg.output()
     p = out / CALIB_FILE
     prev = yaml.safe_load(p.read_text(encoding="utf-8")) if p.is_file() else None
+    if cfg.k_smoothing is None:
+        rec_k = ((prev or {}).get("settings") or {}).get("k_smoothing")
+        cfg = dataclasses.replace(cfg, k_smoothing=int(rec_k) if rec_k is not None
+                                  else DLC_SMOOTHING_K)
+    if int(cfg.k_smoothing) < 0:
+        raise ValueError(f"--dlc-smoothing-k must be >= 0 (0 = no smoothing), got {cfg.k_smoothing}")
     if not cfg.experiments():
         if prev is None or not prev.get("experiments"):
             raise ValueError(f"calibration '{cfg.calib_name}': no experiment given and no {p} to "
@@ -175,14 +187,13 @@ def resolve_calibration(cfg: AnalysisConfig) -> tuple[AnalysisConfig, Optional[d
              "experiments": {t: {"path": str(Path(path).resolve()), "sha256": _sha256(path)}
                              for t, path in cfg.experiments().items()},
              "settings": cfg.scoring_settings()}
-    if prev is not None:
-        diff = _identity_diff(prev, ident)
-        if diff:
-            raise ValueError(f"{out} is a calibration on other experiments or settings:\n  - "
-                             + "\n  - ".join(diff)
-                             + f"\nOne folder is one calibration: pick another -n NAME, or delete "
-                               f"{out} to redo this one")
-    return cfg, ident
+    diff = _identity_diff(prev, ident) if prev is not None else []
+    if diff and not recompute:
+        raise ValueError(f"{out} is a calibration on other experiments or settings:\n  - "
+                         + "\n  - ".join(diff)
+                         + f"\nOne folder is one calibration: pick another -n NAME, or pass "
+                           f"--recompute to overwrite this one")
+    return cfg, ident, diff
 
 
 @dataclass
@@ -239,9 +250,14 @@ class AnalysisOrchestrator:
     run_manifest.json."""
 
     def __init__(self, cfg: AnalysisConfig, stages, *, recompute: bool = False):
-        self.cfg, self.identity = resolve_calibration(cfg)
+        self.cfg, self.identity, self.stale = resolve_calibration(cfg, recompute=recompute)
         self.stages = list(stages)
         self.recompute = recompute
+        if self.stale and self.stages and self.stages[0].name != "fit":
+            # checked before anything is deleted: a wiped folder leaves these stages nothing to read
+            raise ValueError(f"{self.cfg.output()}: the experiments or settings changed, so the "
+                             f"calibration is redone from scratch -- run it from fit "
+                             f"(-s all), not -s {','.join(s.name for s in self.stages)}")
 
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
@@ -274,6 +290,11 @@ class AnalysisOrchestrator:
     def run(self) -> AnalysisContext:
         t0 = time.time()
         ctx = self._build_context()
+        if self.stale and (ctx.out / CALIB_FILE).is_file():
+            # wiped only once the batch and experiments have loaded, so a bad path keeps the old one
+            log("WARN", "ORC", f"--recompute: {ctx.out} differs from its record, wiped and redone:"
+                               "\n  - " + "\n  - ".join(self.stale))
+            shutil.rmtree(ctx.out)
         ctx.out.mkdir(parents=True, exist_ok=True)
         orphans = sorted(set(ctx.df_params["uid"].astype(str)) - set(ctx.sim_dirs))
         if orphans:

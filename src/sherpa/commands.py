@@ -1466,23 +1466,22 @@ class Importance(AbstractCommand):
       importance   streams every sim once into metrics_table.tsv (cached; --recompute re-streams),
                    then fits one random forest per observable -> importance_table.tsv. --explain
                    adds SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)
-      figures      every importance figure, next to the tables. Presentation only, so
-                   `-s figures --recompute` redraws them from the cached tables in seconds
+      figures      every importance figure, next to the tables
+
+    Both stages always run, in that order; a stage whose outputs already exist is skipped
+    unless --recompute.
 
     A sequential orchestrator drives the stages (no MPI); the only parallelism is the per-sim
     process pool inside the streaming stage, so `-t 1` gives a fully in-process,
     PyCharm/pydev-debuggable run. Every knob lives in analysis/pipeline/config.py.
 
     Usage:
-        importance -b BATCH_DIR [-s STAGES] [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
+        importance -b BATCH_DIR [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
 
     Options:
-        -s STAGES, --stages STAGES          'all', or a comma list of {importance,figures}.
-                                            [default: all]
-
         -o OUTDIR, --output OUTDIR          Root holding the analyses; writes OUTDIR/importance/
                                             (default: the batch dir). [default: None]
 
@@ -1504,8 +1503,7 @@ class Importance(AbstractCommand):
         cfg = AnalysisConfig(batch_dir=batch, output_root=_opt(self.args, "--output"),
                              n_threads=int(self.args["--threads"]),
                              explain=bool(self.args["--explain"]))
-        _run_analysis(cfg, st.IMPORTANCE_STAGES, self.args["--stages"],
-                      bool(self.args["--recompute"]))
+        _run_analysis(cfg, st.IMPORTANCE_STAGES, "all", bool(self.args["--recompute"]))
 
 
 class Calibrate(AbstractCommand):
@@ -1526,11 +1524,12 @@ class Calibrate(AbstractCommand):
 
     The folder records what it was calibrated on (calibration.yaml: each experiment's path and
     sha256, and the scoring settings). Running the same NAME on other files or settings is
-    refused -- pick another NAME. Leaving every experiment out reuses the recorded ones, so
-    `calibrate -b B -n NAME -s figures` redraws a calibration without retyping its files.
+    refused -- pick another NAME, or pass --recompute to overwrite it. Leaving every experiment
+    (and --dlc-smoothing-k) out reuses the recorded ones, so `calibrate -b B -n NAME -s figures`
+    redraws a calibration without retyping its files.
 
     Usage:
-        calibrate -b BATCH_DIR -n NAME [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [--sem] [-o OUTDIR] [-t THREADS] [--recompute]
+        calibrate -b BATCH_DIR -n NAME [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [--sem] [--dlc-smoothing-k K] [-o OUTDIR] [-t THREADS] [--recompute]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
@@ -1556,12 +1555,19 @@ class Calibrate(AbstractCommand):
         --sem                               Score the WT curves with sd/sqrt(n) where the file has
                                             n > 1, instead of the SD. [default: False]
 
+        --dlc-smoothing-k K                 Half-width of the moving average applied to each
+                                            SIMULATED DLC curve before it is scored and drawn;
+                                            0 = raw curve. Default: the value calib-NAME recorded,
+                                            else 20. [default: None]
+
         -o OUTDIR, --output OUTDIR          Root holding the analyses; writes OUTDIR/calib-NAME/
                                             (default: the batch dir). [default: None]
 
         -t THREADS, --threads THREADS       Worker processes; 1 = serial & debuggable. [default: 8]
 
-        --recompute                         Re-run stages even if their outputs already exist.
+        --recompute                         Re-run stages even if their outputs already exist. If
+                                            the experiments or settings differ from calib-NAME's
+                                            record, the folder is wiped and redone from fit.
                                             [default: False]
     """
 
@@ -1582,10 +1588,15 @@ class Calibrate(AbstractCommand):
         for f in exps.values():
             if f:
                 ut.check_if_exists(f)
+        k = _opt(self.args, "--dlc-smoothing-k")
+        try:
+            k = None if k is None else int(k)
+        except ValueError:
+            raise ValueError(f"--dlc-smoothing-k must be an integer, got '{k}'")
         cfg = AnalysisConfig(batch_dir=batch, calib_name=name,
                              exp_dlc=exps["--dlc"], exp_dle=exps["--dle"],
                              exp_4c_2h=exps["--4c2h"], exp_4c_4h=exps["--4c4h"],
-                             use_sem=bool(self.args["--sem"]),
+                             use_sem=bool(self.args["--sem"]), k_smoothing=k,
                              output_root=_opt(self.args, "--output"),
                              n_threads=int(self.args["--threads"]))
         _run_analysis(cfg, st.CALIBRATION_STAGES, self.args["--stages"],
