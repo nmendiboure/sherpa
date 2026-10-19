@@ -69,7 +69,7 @@ def reduce_scores(sim, item, ctx):
                 continue
             d_dlc, xc = SC.score_dlc(curves, exp_dlc, max_weight_ratio=ctx["max_weight_ratio"],
                                      allowed_xc=ctx.get("allowed_xc"),
-                                     k_smoothing=ctx.get("k_smoothing", 0),
+                                     k_smoothing=ctx["k_smoothing"],
                                      n_cells=ctx.get("n_cells", 0))
             row.update(d_dlc=float(d_dlc), crosslinker=int(xc))
         if exp_dle is not None:

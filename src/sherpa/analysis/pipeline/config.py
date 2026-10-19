@@ -18,6 +18,7 @@ class RFConfig:
 
 CALIB_PREFIX = "calib-"
 IMPORTANCE_DIR = "importance"
+DLC_SMOOTHING_K = 20     # default half-width of the DLC smoothing (calibrate --dlc-smoothing-k)
 
 
 @dataclass(frozen=True)
@@ -61,9 +62,11 @@ class AnalysisConfig:
     # ^ Crosslinker densities the DLC argmin may pick. Can only SUBSET what aggregation stored.
     #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
 
-    k_smoothing: int = 20
-    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring. Denoises the
-    #   stochastic curve; depends only on the curve, so the score stays batch-independent.
+    k_smoothing: Optional[int] = None
+    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring (score._smooth;
+    #   0 = the raw curve). Denoises the stochastic curve; depends only on the curve, so the score
+    #   stays batch-independent. None = the value the calibration folder recorded, else
+    #   DLC_SMOOTHING_K: orchestrator.resolve_calibration settles it before any stage reads it.
 
     # --- 4c scoring (per-chromosome contact split at 2 h / 4 h) ---
     fourc_cv: float = 0.25
