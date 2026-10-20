@@ -72,6 +72,9 @@ PARAM_LABELS: dict[str, str] = {
     "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
     "r_jump2":              "$k_\\mathrm{jump2}$",
     "tau_open":             "$\\tau_\\mathrm{open}$",
+    # what a relocation costs: switches (0/1), hence the indicator delta
+    "shed_frags":           "$\\delta_\\mathrm{shed}$",
+    "anchor_dloops":        "$\\delta_\\mathrm{anchor}$",
     # D-loop nucleation and reversal
     "r_dloop":              "$k_\\mathrm{dloop}$",
     "r_off2":               "$k_\\mathrm{off2}$",
@@ -83,7 +86,6 @@ PARAM_LABELS: dict[str, str] = {
     "joint_l_min":          "$L_{1/2}$",
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
     "reject_stringency_S":  "$S$",
-    "reset_sc_level":       "$\\ell_\\mathrm{SC}$",
 
     # resection / onset
     "t_cut_tau":            "$\\tau_\\mathrm{cut}$",

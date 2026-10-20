@@ -62,6 +62,8 @@ def _sanitize_param(k, v):
             return int(v)
         elif ut.DF_PARAMS.loc[k, "type"] == "float":
             return float(v)
+        elif ut.DF_PARAMS.loc[k, "type"] == "bool":
+            return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
     return v
 
 
@@ -546,10 +548,11 @@ def prepare_simulation_data(args):
         strict_rates = bool(params.get("strict_rates", False))
         time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
 
-        # Filament onset (t_cut ~ Exp(t_cut_tau), then resection of the tract)
-        # and the opening of the cis confinement. A non-positive tau makes the
-        # exponential degenerate; a mean onset past the horizon silently yields
-        # a run where nothing ever happens rather than an error.
+        # Filament onset (t_cut ~ Exp(t_cut_tau), then a resection front that
+        # exposes the tract from its 3' end at r_resec) and the opening of the
+        # cis confinement. A non-positive tau makes the exponential degenerate;
+        # a tract still unresected at the horizon silently yields a run where
+        # most of it never searches rather than an error.
         def _extremes(v):
             vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
             return min(vals), max(vals)
@@ -569,15 +572,16 @@ def prepare_simulation_data(args):
                 f"zero at t = t_cut. To disable the gate, set it very small."
             )
         horizon_min = float(params["n_hours"]) * 60.0
-        # Mean onset = mean(t_cut) + size/r_resec; tau IS the mean of an
-        # exponential. flt_sequence is in scope here (read from the YAML above).
-        onset_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
-        if onset_avg_hi >= horizon_min:
+        # Mean time to a fully resected tract = mean(t_cut) + size/r_resec; tau
+        # IS the mean of an exponential. flt_sequence is in scope here (read
+        # from the YAML above).
+        resected_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
+        if resected_avg_hi >= horizon_min:
             print(
-                f"[PRP] :: [WARN ] : mean onset ({onset_avg_hi:.0f} min = t_cut_tau "
-                f"{cut_tau_hi:.0f} + {len(flt_sequence)}nt / r_resec {resec_lo:.0f}) "
-                f">= the {horizon_min:.0f} min horizon: most cells never form a "
-                f"filament.",
+                f"[PRP] :: [WARN ] : mean full resection ({resected_avg_hi:.0f} min = "
+                f"t_cut_tau {cut_tau_hi:.0f} + {len(flt_sequence)}nt / r_resec "
+                f"{resec_lo:.0f}) >= the {horizon_min:.0f} min horizon: most cells "
+                f"never expose the whole filament.",
                 flush=True,
             )
 

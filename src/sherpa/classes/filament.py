@@ -137,6 +137,12 @@ class Filament:
 
         "occupancy",
 
+        # Exo1 resection front: the lowest exposed nt index. Convention 0 = 5',
+        # size-1 = 3'/DSB, so resection starts at the 3' end (front = size) and
+        # DECREASES toward 0. Nt [0, front) are still duplex: no k-mer site
+        # there is open and no D-loop reaches into it. 0 = fully exposed.
+        "resection_front",
+
         # Min filament size eligible for D-loop nucleation (kdloop gate).
         "dloop_min_size",
         # Characteristic 5' extent (nt) of the heteroduplex tract: scale of the
@@ -146,8 +152,8 @@ class Filament:
         # so a joint shorter than joint_l_min does not productively extend
         # (MEPS-like minimal invasion length; Danilowicz 2017 ~36-80 bp).
         "joint_l_min",
-        # Hill coefficient of the joint-stability curve S(L). 0 -> hyperbola
-        # min(1, joint_l_min/L); >0 -> 1/(1+(L/joint_l_min)**n), sharper cutoff.
+        # Hill coefficient of the joint-stability curve S(L) =
+        # 1/(1+(L/joint_l_min)**n); > 0, larger = sharper cutoff.
         "joint_hill_n",
         # Heteroduplex-rejection stringency on kdext: S**(-density) thins the
         # extension of a divergent joint (Sgs1-Msh2/Msh6; Sugawara 2004,
@@ -295,6 +301,8 @@ class Filament:
         # increments, sizes where numpy dispatch costs more than the work.
         self._blocked_counts: list[int] = [0] * self.n_kmer_sites
         self._n_open: int               = int(self.n_kmer_sites)
+        # Fully exposed by default; Simu moves it to the 3' end before the run.
+        self.resection_front: int       = 0
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -518,7 +526,12 @@ class Filament:
         if joint_hill_n is None:
             joint_hill_n = koff2_hill_n
         joint_l_min = dloop_min_size if joint_l_min is None else int(joint_l_min)
-        joint_hill_n = 0.0 if joint_hill_n is None else float(joint_hill_n)
+        if joint_hill_n is None:
+            raise ValueError(
+                "joint_hill_n is required: the Hill coefficient of the kdext "
+                "size gate 1 - 1/(1+(L/joint_l_min)**n) (4 in every config)."
+            )
+        joint_hill_n = float(joint_hill_n)
         reject_stringency_S = float(reject_stringency_S)
 
         if dloop_min_size < 1:
@@ -527,9 +540,10 @@ class Filament:
             raise ValueError("dloop_mean_spacing must be strictly positive.")
         if joint_l_min < 1:
             raise ValueError("joint_l_min must be >= 1.")
-        if joint_hill_n < 0.0:
+        if joint_hill_n <= 0.0:
             raise ValueError(
-                "joint_hill_n must be >= 0 (0 = hyperbola, >0 = Hill sigmoid)."
+                f"joint_hill_n must be > 0 (got {joint_hill_n}): the size gate "
+                "is a Hill sigmoid; the old n = 0 hyperbola is gone."
             )
 
         max_power = (self.size // 3) + 2
@@ -551,22 +565,16 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # Joint-stability table S(L): ~1 for a SHORT joint, ~0 for a LONG one;
-        # kdext uses 1 - S(L), so short joints do not extend. Two forms:
-        #   == 0  hyperbola min(1, joint_l_min/L) -- flat 1, then a 1/L tail.
-        #   >  0  Hill sigmoid 1/(1+(L/joint_l_min)**n) -- ~1 below joint_l_min,
-        #         0.5 at L == joint_l_min, -> 0 above (MEPS-like productive length;
-        #         Danilowicz 2017 ~36-80 bp). Larger n = sharper cutoff.
-        if joint_hill_n > 0.0:
-            self._joint_stability_table = tuple(
-                1.0 / (1.0 + (L / joint_l_min) ** joint_hill_n)
-                for L in range(self.size + 1)
-            )
-        else:
-            self._joint_stability_table = tuple(
-                1.0 if L <= joint_l_min else (joint_l_min / L)
-                for L in range(self.size + 1)
-            )
+        # Joint-stability table S(L) = 1/(1+(L/joint_l_min)**n): ~1 for a SHORT
+        # joint, 0.5 at L == joint_l_min, -> 0 for a LONG one; kdext uses
+        # 1 - S(L), so short joints do not extend (MEPS-like productive length;
+        # Danilowicz 2017 ~36-80 bp). The cutoff has to be sharp: at
+        # joint_l_min = 80 and n = 4 a 42 bp repeat joint extends 14x less than
+        # a 194 bp LYS2 one, at n = 1 only 2x.
+        self._joint_stability_table = tuple(
+            1.0 / (1.0 + (L / joint_l_min) ** joint_hill_n)
+            for L in range(self.size + 1)
+        )
         self.dloop_min_size = dloop_min_size
         self.dloop_mean_spacing = dloop_mean_spacing
         self.joint_l_min = joint_l_min
@@ -942,6 +950,7 @@ class Filament:
           - Rdh54 (stochastic Exp(dloop_mean_spacing) draw)
           - 3' edge of any pre-existing D-loop sitting 5' of the fragment
           - donor sequence start (donor position 0)
+          - resection front (nt 5' of it are still duplex)
           - filament start (position 0)
         Fragments in the swept interval are NOT obstacles: Rad54
         disrupts them along its path (handled by dloop_formation).
@@ -975,6 +984,12 @@ class Filament:
             best_pos = donor_floor - 1
             best_start = donor_floor
             best_type = "donor_0"
+
+        # No heteroduplex 5' of the resection front: that tract is not ssDNA yet.
+        if self.resection_front > best_start:
+            best_pos = self.resection_front - 1
+            best_start = self.resection_front
+            best_type = "resection"
 
         return best_start, best_type
 
@@ -1436,43 +1451,44 @@ class Filament:
         rec["period"] = t - int(rec["t_creation"]) + 1
         return True
 
-    def reset(
+    def shed(
             self,
             t: int,
             tracker: tr.Tracker,
-            level: int = 0
+            *,
+            frags: bool,
+            dloops: bool,
     ) -> None:
 
         """Clear filament state on a relocation.
 
         Models how much of the search is lost when the filament moves to a new
-        genomic neighbourhood: transient microhomologies do not survive the
-        journey, whereas an established joint may.
-
-        level 0 : nothing is lost
-        level 1 : fragments are cleared, D-loops survive
-        level 2 : fragments and D-loops are both cleared
+        genomic neighbourhood:
+          frags  : the fragments (synaptic complexes) dissociate -- in effect a
+                   koff1 paid on every move (YAML shed_frags);
+          dloops : the D-loops dissociate too, booked as koff2. Only when D-loops
+                   do not anchor the filament (YAML anchor_dloops: false); an
+                   anchored filament never leaves its D-loops behind.
 
         NOTE: this empties `fragments` / `dloops` wholesale rather than going
         through _remove_fragment / _remove_dloop_by_uid, so every structure
         mirroring them must be cleared by hand below. Add a new pool to the
         class and you must clear it here too.
         """
-        if level == 0:
+        if not (frags or dloops):
             return
-        if level not in (1, 2):
-            raise ValueError("Invalid reset level. Must be 0, 1, or 2.")
 
-        for frag in self.fragments.values():
-            tracker.remove_fragment(t, frag.donor_id, frag.size)
-        self.fragments = {}
-        self._fragment_ids.clear()
-        self._extending.clear()
-        self._dloop_ready.clear()
+        if frags:
+            for frag in self.fragments.values():
+                tracker.remove_fragment(t, frag.donor_id, frag.size)
+            self.fragments = {}
+            self._fragment_ids.clear()
+            self._extending.clear()
+            self._dloop_ready.clear()
 
         # Each D-loop torn down here is booked as a koff2 reversal, so that the
         # counter stays a count of reversals however they were caused.
-        if level == 2:
+        if dloops:
             for dlp in self.dloops.values():
                 tracker.counter["n_koff2"] += 1
                 tracker.remove_dloop(t, dlp.donor_id, dlp.size)
@@ -1483,6 +1499,28 @@ class Filament:
             self._dloop_nascent.clear()
 
         self.update_open_sites_full()
+
+    def anchor_bin(self) -> int | None:
+        """The Hi-C bin the D-loops hold the filament in, None without any.
+
+        A D-loop is a physical tether: the filament sits where it is engaged.
+        With joints in several bins (a repeat donor can hold 4-5 short ones),
+        the bin with the most engaged bp wins -- each D-loop counted in the bin
+        its seed k-mer was sampled from (donor_bin_idx), so a donor straddling
+        two bins splits its joints between them by where each one seeded.
+        The current bin wins ties, so an equal joint elsewhere does not pull
+        the filament back and forth."""
+        if not self.dloops:
+            return None
+        bp: dict[int, int] = {}
+        for dlp in self.dloops.values():
+            bp[dlp.donor_bin_idx] = bp.get(dlp.donor_bin_idx, 0) + dlp.size
+        best = self.current_bin_id
+        best_bp = bp.get(best, 0)
+        for b, n in bp.items():
+            if n > best_bp:
+                best, best_bp = b, n
+        return best
 
 
     # ------------------------------------------
@@ -1514,6 +1552,8 @@ class Filament:
         _block_interval: a site rejoins the free pool on the 1 -> 0 transition.
         """
         left, right = self._get_blocked_interval(start, end)
+        # Inlined rather than calling _release_interval: this runs on every
+        # koff1, the hottest removal path.
         counts = self._blocked_counts
         n_opened = 0
         for i in range(left, right):
@@ -1523,18 +1563,56 @@ class Filament:
                 n_opened += 1
         self._n_open += n_opened
 
+    def _release_interval(self, left: int, right: int) -> None:
+        """Mark [left, right) as covered by one entity less. Mirror of
+        _block_interval: a site rejoins the free pool on the 1 -> 0 transition."""
+        counts = self._blocked_counts
+        n_opened = 0
+        for i in range(left, right):
+            c = counts[i] - 1
+            counts[i] = c
+            if c == 0:
+                n_opened += 1
+        self._n_open += n_opened
+
+    def _resection_lock(self) -> int:
+        """Number of k-mer sites the resection front still holds closed: the
+        site i spans nt [i, i + ksize - 1], so it is on exposed ssDNA iff
+        i >= front. Sites [0, lock) are closed."""
+        return min(max(self.resection_front, 0), self.n_kmer_sites)
+
     def update_open_sites_full(self) -> None:
         """Rebuild the blocking state from scratch (initialization / reset).
 
         Exact but O(n_kmer_sites); the runtime uses the incremental
-        update_open_sites_fill / _free / _on_extension instead.
+        update_open_sites_fill / _free / _on_extension instead. The resection
+        front counts as one more blocking entity over the unresected sites.
         """
         self._blocked_counts = [0] * self.n_kmer_sites
         self._n_open = self.n_kmer_sites
 
+        lock = self._resection_lock()
+        if lock > 0:
+            self._block_interval(0, lock)
         for entity in (*self.fragments.values(), *self.dloops.values()):
             left, right = self._get_blocked_interval(entity.start, entity.end)
             self._block_interval(left, right)
+
+    def advance_resection(self, new_front: int) -> None:
+        """Move the resection front 5' to `new_front` and open the k-mer sites it
+        uncovers. The front only ever moves toward 0: Exo1 does not re-anneal.
+        Called once per step while resection runs, so kept to a few compares
+        (the lock arithmetic of _resection_lock, inlined)."""
+        old = self.resection_front
+        if new_front >= old:
+            return
+        if new_front < 0:
+            new_front = 0
+        self.resection_front = new_front
+        n = self.n_kmer_sites
+        hi = old if old < n else n
+        if new_front < hi:
+            self._release_interval(new_front, hi)
 
     def update_open_sites_on_extension(self, start: int, old_end: int, new_end: int) -> None:
         """
