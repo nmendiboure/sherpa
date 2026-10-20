@@ -79,7 +79,9 @@ PARAM_LABELS: dict[str, str] = {
     "r_dloop":              "$k_\\mathrm{dloop}$",
     "r_off2":               "$k_\\mathrm{off2}$",
     "dloop_min_size":       "$L_\\mathrm{min}$",
-    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",
+    "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
+    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # older batches (nt, redrawn per D-loop)
+    "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
     # extension / commitment
     "r_dext":               "$k_\\mathrm{dext}$",
@@ -102,7 +104,7 @@ PARAM_UNITS: dict[str, str] = {
     "tau_open": "min", "t_cut_tau": "min",
     "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
     "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
-    "reject_stringency_S": "per 1% divergence",
+    "reject_stringency_S": "per 1% divergence", "rdh54_per_kb": "kb$^{-1}$",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure

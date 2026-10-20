@@ -209,6 +209,23 @@ class SimulationsOrchestrator:
                 flush=True,
             )
 
+    def _bind_filament(self, dparams: dict) -> None:
+        # dloop_mean_spacing (nt) / koff2_*: names of older batches.
+        per_kb = dparams.get("rdh54_per_kb")
+        if per_kb is None:
+            per_kb = 1000.0 / dparams["dloop_mean_spacing"]
+        self.filament.bind_dataset_params(
+            koff1_adj=dparams["koff1_adj"],
+            koff1_clip_nt=dparams.get("koff1_clip_nt"),
+            dloop_min_size=dparams["dloop_min_size"],
+            rdh54_per_kb=per_kb,
+            rdh54_blocks_elongation=sm._as_bool(
+                dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
+            joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
+            joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
+            reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
+        )
+
     # ----------------------------------------------------------------------
     # Parallelization on cells
     # ----------------------------------------------------------------------
@@ -223,15 +240,7 @@ class SimulationsOrchestrator:
             # Bind per-dataset filament tables on every rank (each rank has its
             # own filament copy after the initial bcast). Cheap; few KB.
             dparams = dataset["parameters"]
-            self.filament.bind_dataset_params(
-                koff1_adj=dparams["koff1_adj"],
-                koff1_clip_nt=dparams.get("koff1_clip_nt"),
-                dloop_min_size=dparams["dloop_min_size"],
-                dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
-                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
-                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
-            )
+            self._bind_filament(dparams)
 
             if RANK == 0:
                 print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
@@ -411,15 +420,7 @@ class SimulationsOrchestrator:
                             uid     = self.list_hash[i]
 
                             dparams = dataset["parameters"]
-                            self.filament.bind_dataset_params(
-                                koff1_adj=dparams["koff1_adj"],
-                                koff1_clip_nt=dparams.get("koff1_clip_nt"),
-                                dloop_min_size=dparams["dloop_min_size"],
-                                dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
-                                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
-                                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
-                            )
+                            self._bind_filament(dparams)
 
                             if self.path_to_tmp:
                                 print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Using TMP path: {self.path_to_tmp}", flush=True)
@@ -485,15 +486,7 @@ class SimulationsOrchestrator:
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             dparams = dataset["parameters"]
-            self.filament.bind_dataset_params(
-                koff1_adj=dparams["koff1_adj"],
-                koff1_clip_nt=dparams.get("koff1_clip_nt"),
-                dloop_min_size=dparams["dloop_min_size"],
-                dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
-                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
-                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
-            )
+            self._bind_filament(dparams)
 
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
             simulation_dir = os.path.join(self.path_to_batch, f"{uid}")

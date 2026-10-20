@@ -40,7 +40,8 @@ parameters:
   # --- Other -------------------------------------------------------------
   hic_epsilon: 0.01
   kmer_spacing: 1
-  dloop_mean_spacing: 200
+  rdh54_per_kb: 5
+  rdh54_blocks_elongation: true
   n_cells: 6000
   shed_frags: true
   anchor_dloops: true
