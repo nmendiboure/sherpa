@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Literal
 import numpy as np
 import pandas as pd
 
-ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins"]
+ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins", "mi"]
 
 _AGGR = "records/aggregated"
 
@@ -24,6 +24,7 @@ class SimulationData:
     dloops: Optional[pd.DataFrame] = None
     fourc: Optional[np.ndarray] = None                # [n_4c_steps x n_bins] population 4C profiles
     bins: Optional[np.ndarray] = None                 # [n_steps x n_bins] raw contact counts (noisefloor)
+    mi: Optional[Dict[str, np.ndarray]] = None        # multi-invasions (aggregate.multi_invasions)
     missing: Tuple[str, ...] = ()
     error: Optional[str] = None
 
@@ -43,6 +44,8 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
         smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
     if "4c" in requested:
         smap["4c"] = f"{_AGGR}/{filament}_4c_profiles_aggr.npz"
+    if "mi" in requested:
+        smap["mi"] = f"{_AGGR}/{filament}_mi_aggr.npz"
     if "bins" in requested:
         smap["bins"] = f"{_AGGR}/{filament}_bins_aggr.npz"
     if "dlc" in requested:
@@ -110,6 +113,14 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
             else:
                 with np.load(io.BytesIO(b)) as npz:
                     data.ecdf = {k: npz[k] for k in npz.files}
+
+        if "mi" in requested:
+            b = blobs.get(smap["mi"])
+            if b is None:
+                missing.append(smap["mi"])
+            else:
+                with np.load(io.BytesIO(b)) as npz:
+                    data.mi = {k: npz[k] for k in npz.files}
 
         if "4c" in requested:
             b = blobs.get(smap["4c"])
