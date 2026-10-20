@@ -70,7 +70,7 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers            : [500]
+    crosslinkers            : [250, 500, 1000, 2000]
     dlc_smoothing           : 1
     step_4c_hour            : [2, 4, 6, 8]
     step_4c_smoothing       : 4

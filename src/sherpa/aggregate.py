@@ -477,14 +477,11 @@ def _process_cells(cells_list: list[int], meta: dict):
     aggr_crosslinked_dlc_dict = {}
     print(f"[AGG] :: [INFO ] : Crosslinker densities: {crosslinkers}", flush=True)
     for d in donors:
-        mat2d = aggr_dlc_dict[d]
-        mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
-        for ii_xc, xc in enumerate(crosslinkers):
-            mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
-            if dlc_smoothing and dlc_smoothing > 1:
-                kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
-                mat1d = np.apply_along_axis(lambda m: np.convolve(m, kernel, mode="same"), axis=0, arr=mat1d)
-            mat1d_cache[ii_xc] = mat1d
+        mat1d_cache = utils.apply_crosslinks(aggr_dlc_dict[d], crosslinkers, n_cells)
+        if dlc_smoothing and dlc_smoothing > 1:
+            kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
+            for ii_xc in range(len(crosslinkers)):
+                mat1d_cache[ii_xc] = np.convolve(mat1d_cache[ii_xc], kernel, mode="same")
 
         aggr_crosslinked_dlc_dict[d] = mat1d_cache
 
