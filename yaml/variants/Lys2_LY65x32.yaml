@@ -53,7 +53,8 @@ parameters:
   n_cells: 3000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
-  reset_sc_level: 1
+  shed_frags: true
+  anchor_dloops: true
   seed_zero: 1999
 
 plots:
