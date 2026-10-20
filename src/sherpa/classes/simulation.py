@@ -122,11 +122,10 @@ class Simu:
         # end at r_resec, so the whole filament is ssDNA at t_cut + size/r_resec.
         "t_cut_tau",
         "r_resec",
-        # What a relocation costs the filament (Filament.shed / anchor_bin):
+        # What a relocation costs the filament (Filament.shed):
         #   shed_frags    fragments (synaptic complexes) dissociate on every move
-        #   anchor_dloops a D-loop holds the filament at its donor bin: no jump
-        #                 while one exists, and forming one pulls the filament
-        #                 there. False: D-loops dissociate on a jump instead.
+        #   anchor_dloops a D-loop holds the filament where it is: no jump while
+        #                 one exists. False: D-loops dissociate on a jump instead.
         "shed_frags",
         "anchor_dloops",
         # ------------------------------------------------------------------
@@ -234,9 +233,9 @@ class Simu:
         if "reset_sc_level" in params:
             raise ValueError(
                 "reset_sc_level is gone: set shed_frags (true/false, fragments "
-                "dissociate on a move) and anchor_dloops (true = a D-loop holds "
-                "the filament at its donor bin, false = D-loops dissociate on a "
-                "jump). The old level 1 is shed_frags: true + anchor_dloops: true."
+                "dissociate on a move) and anchor_dloops (true = no jump while "
+                "a D-loop exists, false = D-loops dissociate on a jump). The old "
+                "level 1, D-loops riding along on a jump, has no equivalent."
             )
         self.shed_frags: bool       = _as_bool(params["shed_frags"], "shed_frags")
         self.anchor_dloops: bool    = _as_bool(params["anchor_dloops"], "anchor_dloops")
@@ -713,18 +712,6 @@ class Simu:
 
             for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
                 filament.dloop_disruption(uid, t=t, tracker=tracker)
-
-            # Anchoring: the D-loops set changed, so the filament follows the bin
-            # holding the most engaged bp (Filament.anchor_bin). A joint formed
-            # from bin J with a locus in bin B pulls the filament to B; D-loops
-            # left in the old bin stay (B was reached through its contact with
-            # it). The move sheds fragments like any other when shed_frags.
-            if anchor and (kdloop_uids or koff2_uids):
-                target = filament.anchor_bin()
-                if target is not None and target != filament.current_bin_id:
-                    filament.move(target)
-                    if shed_frags:
-                        filament.shed(t=t, tracker=tracker, frags=True, dloops=False)
 
             recombination = False
             for uid in kdext_uids:  # kdext -- extension = recombination (terminal)
