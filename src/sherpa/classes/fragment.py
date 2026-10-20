@@ -9,6 +9,7 @@ class EdgeReason(IntEnum):
     DONOR_END    = 2   # ran out of donor sequence
     FILAMENT_END = 3   # ran off the 3' end of the filament
     MISMATCH     = 4   # hit a mismatch too close to the previous one
+    RDH54        = 5   # hit a Rdh54 of the cell's map (rdh54_blocks_elongation)
 
 
 class Fragment:

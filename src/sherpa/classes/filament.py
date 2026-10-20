@@ -2,7 +2,7 @@
 
 import random
 from array import array
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from typing import Final
 
 import numpy as np
@@ -145,9 +145,11 @@ class Filament:
 
         # Min filament size eligible for D-loop nucleation (kdloop gate).
         "dloop_min_size",
-        # Characteristic 5' extent (nt) of the heteroduplex tract: scale of the
-        # exponential drawn at D-loop formation (stationary Rdh54 spacing).
-        "dloop_mean_spacing",
+        # Rdh54 roadblocks: density (per kb) of the per-cell Poisson map, and
+        # whether they also stop Rad51 3' extension (else only Rad54 is blocked).
+        # 0 = rdh54 deletion.
+        "rdh54_per_kb",
+        "rdh54_blocks_elongation",
         # Joint-stability length scale (nt). Gates EXTENSION: kdext uses 1 - S(L),
         # so a joint shorter than joint_l_min does not productively extend
         # (MEPS-like minimal invasion length; Danilowicz 2017 ~36-80 bp).
@@ -175,6 +177,9 @@ class Filament:
         # count of zeros, updated by the same loops that write the counts.
         "_blocked_counts",
         "_n_open",
+
+        # This cell's Rdh54 positions, sorted. Drawn once by place_rdh54.
+        "_rdh54",
 
         # Donor-bin sampling law, rebuilt on every move: cumsum(viewpoint *
         # _bin_pairs). _bin_cdf is the Python-list mirror that kmer_sampling
@@ -258,7 +263,8 @@ class Filament:
         self._koff1_adj_table: tuple[float, ...] = ()
         self._joint_stability_table: tuple[float, ...] = ()
         self.dloop_min_size: int = -1
-        self.dloop_mean_spacing: float = -1.0
+        self.rdh54_per_kb: float = -1.0
+        self.rdh54_blocks_elongation: bool = True
         self.joint_l_min: int = -1
         self.joint_hill_n: float = 0.0
         self.reject_stringency_S: float = 1.0
@@ -303,6 +309,7 @@ class Filament:
         self._n_open: int               = int(self.n_kmer_sites)
         # Fully exposed by default; Simu moves it to the 3' end before the run.
         self.resection_front: int       = 0
+        self._rdh54: list[int]          = []
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -490,7 +497,8 @@ class Filament:
             koff1_adj: float,
             koff1_clip_nt: int | None = None,
             dloop_min_size: int,
-            dloop_mean_spacing: float,
+            rdh54_per_kb: float,
+            rdh54_blocks_elongation: bool = True,
             joint_l_min: int | None = None,
             joint_hill_n: float | None = None,
             reject_stringency_S: float = 1.0,
@@ -520,7 +528,7 @@ class Filament:
         """
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
-        dloop_mean_spacing = float(dloop_mean_spacing)
+        rdh54_per_kb = float(rdh54_per_kb)
         if joint_l_min is None:
             joint_l_min = koff2_l_min
         if joint_hill_n is None:
@@ -536,8 +544,8 @@ class Filament:
 
         if dloop_min_size < 1:
             raise ValueError("dloop_min_size must be >= 1.")
-        if dloop_mean_spacing <= 0.0:
-            raise ValueError("dloop_mean_spacing must be strictly positive.")
+        if rdh54_per_kb < 0.0:
+            raise ValueError("rdh54_per_kb must be >= 0.")
         if joint_l_min < 1:
             raise ValueError("joint_l_min must be >= 1.")
         if joint_hill_n <= 0.0:
@@ -576,7 +584,8 @@ class Filament:
             for L in range(self.size + 1)
         )
         self.dloop_min_size = dloop_min_size
-        self.dloop_mean_spacing = dloop_mean_spacing
+        self.rdh54_per_kb = rdh54_per_kb
+        self.rdh54_blocks_elongation = bool(rdh54_blocks_elongation)
         self.joint_l_min = joint_l_min
         self.joint_hill_n = joint_hill_n
         self.reject_stringency_S = reject_stringency_S
@@ -598,7 +607,7 @@ class Filament:
         if self.dloop_min_size < 1 or not self._koff1_adj_table:
             raise RuntimeError(
                 "Filament.spawn_replicate called before bind_dataset_params. "
-                "Bind koff1_adj / dloop_min_size / dloop_mean_spacing for the "
+                "Bind koff1_adj / dloop_min_size / rdh54_per_kb for the "
                 "current dataset first."
             )
         new = object.__new__(Filament)
@@ -632,7 +641,8 @@ class Filament:
         new._koff1_adj_table = self._koff1_adj_table
         new._joint_stability_table = self._joint_stability_table
         new.dloop_min_size = self.dloop_min_size
-        new.dloop_mean_spacing = self.dloop_mean_spacing
+        new.rdh54_per_kb = self.rdh54_per_kb
+        new.rdh54_blocks_elongation = self.rdh54_blocks_elongation
         new.joint_l_min = self.joint_l_min
         new.joint_hill_n = self.joint_hill_n
         new.reject_stringency_S = self.reject_stringency_S
@@ -943,11 +953,18 @@ class Filament:
         tracker.counter["n_kdloop"] += 1
         self.update_open_sites_full()
 
+    def place_rdh54(self) -> None:
+        """Draw this cell's Rdh54 map, fixed for its whole life: a Poisson
+        process of rdh54_per_kb over the tail, so every D-loop of the cell sees
+        the same roadblocks. Call after seeding."""
+        n = np.random.poisson(self.size * self.rdh54_per_kb / 1000.0)
+        self._rdh54 = np.sort(np.random.randint(0, self.size, n)).tolist()
+
     def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, str]:
         """Most 3' position that bounds the D-loop on the 5' side.
 
         Returns (dloop_start, roadblock_type). Considers:
-          - Rdh54 (stochastic Exp(dloop_mean_spacing) draw)
+          - Rdh54: the closest one at or 5' of fragment.end on the cell's map
           - 3' edge of any pre-existing D-loop sitting 5' of the fragment
           - donor sequence start (donor position 0)
           - resection front (nt 5' of it are still duplex)
@@ -962,10 +979,10 @@ class Filament:
         best_start = 0
         best_type = "filament_0"
 
-        rdh54_pos = fragment.end - int(np.random.exponential(self.dloop_mean_spacing))
-        if rdh54_pos > best_pos:
-            best_pos = rdh54_pos
-            best_start = rdh54_pos + 1
+        i = bisect_right(self._rdh54, fragment.end) - 1
+        if i >= 0:
+            best_pos = self._rdh54[i]
+            best_start = best_pos + 1
             best_type = "rdh54"
 
         dlp_end = max(
@@ -1006,13 +1023,14 @@ class Filament:
         """Add up to ``max_nt`` nt to the 3' end of ONE fragment.
 
         Rad51 elongates into the donor duplex until it meets a wall, checked in
-        this order: FILAMENT_END / DONOR_END (a sequence runs out), OBSTACLE
-        (another entity is in the way), MISMATCH (homology breaks).
+        this order: FILAMENT_END / DONOR_END (a sequence runs out), RDH54 (if
+        rdh54_blocks_elongation), OBSTACLE (another entity is in the way),
+        MISMATCH (homology breaks).
 
         The reason lands on ``fragment.edge_reason``, and for OBSTACLE the
         blocking position on ``fragment.edge_position``, so the caller can tell
         a temporary wall from a permanent one: an obstacle may vanish when its
-        owner dissociates, the other three never do.
+        owner dissociates, the others never do.
 
         Homology rule: an isolated mismatch is tolerated and counted, but a
         second one within ``mismatch_gap`` nt of the previous ends the
@@ -1051,6 +1069,16 @@ class Filament:
         if budget <= 0:
             fragment.edge_reason = boundary_reason
             return
+
+        # Rdh54 sits in a Rad51-free gap: pairing cannot run through it.
+        if self.rdh54_blocks_elongation:
+            j = bisect_left(self._rdh54, frag_start)
+            if j < len(self._rdh54) and self._rdh54[j] < frag_start + budget:
+                budget = self._rdh54[j] - frag_start
+                boundary_reason = fg.EdgeReason.RDH54
+                if budget == 0:
+                    fragment.edge_reason = fg.EdgeReason.RDH54
+                    return
 
         # Nearest wall inside the window. Walking the window rather than the
         # obstacle list costs O(distance to the wall) instead of O(obstacles),

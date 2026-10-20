@@ -564,6 +564,7 @@ class Simu:
 
         n_steps          = t_end - t_start
         self.filament.resection_front = self._resection_front_at(t_start - t_cut)
+        self.filament.place_rdh54()
 
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()

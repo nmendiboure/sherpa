@@ -54,7 +54,6 @@ DF_PARAMS = (
             # -------- param --------        # type      # cat
             ("capture_every",                "int",      "discrete"),
             ("capture_every_min",            "float",    "continuous"),
-            ("dloop_mean_spacing",           "float",    "continuous"),
             ("dloop_min_size",               "int",      "discrete"),
             ("dt",                           "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
@@ -76,6 +75,8 @@ DF_PARAMS = (
             ("r_off2",                       "float",    "continuous"),
             ("r_dext",                       "float",    "continuous"),
             ("r_elong",                      "float",    "continuous"),
+            ("rdh54_per_kb",                 "float",    "continuous"),
+            ("rdh54_blocks_elongation",      "bool",     "categorical"),
             ("r_jump1_max",                  "float",    "continuous"),
             ("r_jump2",                      "float",    "continuous"),
             ("shed_frags",                   "bool",     "categorical"),
@@ -88,7 +89,7 @@ DF_PARAMS = (
     .sort_index()
 )
 
-# Rate-like parameters that span decades and are sampled on a log grid. Analyses that
+# Rate- and density-like parameters that span decades and are sampled on a log grid. Analyses that
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
@@ -100,6 +101,7 @@ LOG_PARAMS = frozenset({
     "r_off2",
     "r_jump1_max",
     "r_jump2",
+    "rdh54_per_kb",
 })
 
 MPL_CARLITO_FONT = {

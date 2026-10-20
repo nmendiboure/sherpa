@@ -52,7 +52,8 @@ parameters:
   mm_tol_rad54: 4           # contiguous heterology run that stops Rad54 5' translocation (blind to scattered mismatch)
   n_cells: 3000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
-  dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
+  rdh54_per_kb: 5   # Rdh54 roadblocks per kb of ssDNA (0 = rdh54 deletion)
+  rdh54_blocks_elongation: true
   shed_frags: true
   anchor_dloops: true
   seed_zero: 1999
