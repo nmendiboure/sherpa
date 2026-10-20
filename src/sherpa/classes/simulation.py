@@ -17,6 +17,18 @@ import sherpa.classes.tracker as tr
 import sherpa.plot as plot
 
 
+
+def _as_bool(value, name: str) -> bool:
+    """A YAML boolean, or its round trip through a parameters TSV ('True', 1, ...)."""
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)) and int(value) in (0, 1):
+        return bool(value)
+    if isinstance(value, str) and value.strip().lower() in ("true", "false", "1", "0"):
+        return value.strip().lower() in ("true", "1")
+    raise ValueError(f"{name} must be true or false, got {value!r}")
+
+
 class Simu:
     """Simulation of the homology search process."""
 
@@ -104,12 +116,19 @@ class Simu:
         "tau_open",
 
         "mm_gap_rad51",
-        # Filament onset = t_cut + size / r_resec. Nothing happens before it
-        # (no filament, no contacts). t_cut ~ Exp(t_cut_tau) is the only
-        # stochastic step; the resection floor is deterministic.
+        # Filament onset = t_cut. Nothing happens before it (no filament, no
+        # contacts). t_cut ~ Exp(t_cut_tau) is the only stochastic step; from
+        # there a deterministic resection front exposes the tract from its 3'
+        # end at r_resec, so the whole filament is ssDNA at t_cut + size/r_resec.
         "t_cut_tau",
         "r_resec",
-        "reset_sc_level",
+        # What a relocation costs the filament (Filament.shed / anchor_bin):
+        #   shed_frags    fragments (synaptic complexes) dissociate on every move
+        #   anchor_dloops a D-loop holds the filament at its donor bin: no jump
+        #                 while one exists, and forming one pulls the filament
+        #                 there. False: D-loops dissociate on a jump instead.
+        "shed_frags",
+        "anchor_dloops",
         # ------------------------------------------------------------------
         # Plotting
         # ------------------------------------------------------------------
@@ -212,7 +231,15 @@ class Simu:
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.t_cut_tau: float       = float(params["t_cut_tau"])
-        self.reset_sc_level: int    = int(params["reset_sc_level"])
+        if "reset_sc_level" in params:
+            raise ValueError(
+                "reset_sc_level is gone: set shed_frags (true/false, fragments "
+                "dissociate on a move) and anchor_dloops (true = a D-loop holds "
+                "the filament at its donor bin, false = D-loops dissociate on a "
+                "jump). The old level 1 is shed_frags: true + anchor_dloops: true."
+            )
+        self.shed_frags: bool       = _as_bool(params["shed_frags"], "shed_frags")
+        self.anchor_dloops: bool    = _as_bool(params["anchor_dloops"], "anchor_dloops")
 
         # ------------------------------------------------------------------
         # Plotting
@@ -334,17 +361,26 @@ class Simu:
         Returns (t_cut, t_start). Everything is in step units; the TimeGrid does
         the conversion so both rescale automatically when dt changes.
 
-            t_cut   ~ Exp(t_cut_tau)          the only stochastic step
-            t_start = t_cut + size / r_resec  resection of the modelled filament
+            t_cut   ~ Exp(t_cut_tau)   the only stochastic step
+            t_start = first step at or after the cut
 
+        The filament does not wait for the whole tract to be resected: the 3'
+        end is ssDNA from the cut on, and the resection front exposes the rest.
+        Waiting for the full tract delayed a 2 kb filament by 31 min against
+        8 min for a 500 bp one, a penalty on long homology the cell does not pay.
         """
-        tau_steps   = self.time_grid.minutes_to_steps(self.t_cut_tau)
-        t_cut       = float(np.random.exponential(scale=tau_steps))
-        floor_steps = self.time_grid.minutes_to_steps(
-            self.filament.size / self.r_resec
-        )
-        t_start = min(int(t_cut + floor_steps), self.n_timepoints)
+        tau_steps = self.time_grid.minutes_to_steps(self.t_cut_tau)
+        t_cut     = float(np.random.exponential(scale=tau_steps))
+        t_start   = min(int(np.ceil(t_cut)), self.n_timepoints)
         return t_cut, t_start
+
+    def _resection_front_at(self, steps_since_cut: float) -> int:
+        """Exo1 exposes r_resec nt/min from the 3' end (index size-1, the DSB)
+        toward the 5' end (index 0): front = size - floor(r_resec * (t - t_cut)),
+        floored at 0 once the whole tract is ssDNA. The run loop inlines this
+        same expression; this is the readable copy, used once at onset."""
+        exposed = int(self.r_resec * self.time_grid.dt_minutes * steps_since_cut)
+        return max(self.filament.size - exposed, 0)
 
 
     def _seeding(self, parameters: dict):
@@ -521,15 +557,17 @@ class Simu:
             )
 
         # Filament onset: there is no filament before it, so no contact of any
-        # kind -- cis included. HO cut (stochastic) + resection of the modelled
-        # tract (deterministic).
+        # kind -- cis included. HO cut (stochastic), then the resection front
+        # exposes the tract from its 3' end (deterministic).
         t_cut, t_start = self._draw_onset()
         t_end = self.n_timepoints
+
+        n_steps          = t_end - t_start
+        self.filament.resection_front = self._resection_front_at(t_start - t_cut)
 
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()
 
-        n_steps          = t_end - t_start
         r_move_array     = np.random.rand(n_steps)
         n_bins           = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
@@ -576,33 +614,49 @@ class Simu:
         genome           = self.genome
         donors           = self.donors
         kjump2           = self.kjump2
-        reset_level      = self.reset_sc_level
-        do_reset         = reset_level > 0
+        shed_frags       = self.shed_frags
+        anchor           = self.anchor_dloops
+        shed_dloops      = not anchor
+        do_shed          = shed_frags or shed_dloops
         mismatch_gap     = self.mm_gap_rad51
         capture_every    = self.capture_every
         sample_events    = self._sample_events
         extend_all       = filament.extend_all_processively
+        advance_resec    = filament.advance_resection
+        resec_per_step   = self.r_resec * self.time_grid.dt_minutes   # nt exposed per step
+        fil_size         = filament.size
         r_elong          = self.r_elong
         dt_minutes       = self.time_grid.dt_minutes
 
         for idx, t in enumerate(range(t_start, t_end)):
+            # --- Resection front: open the sites exposed since last step ---
+            # First, so this step's kon and extensions see the new ssDNA.
+            # Same expression as _resection_front_at, inlined: no per-cell array.
+            if filament.resection_front > 0:
+                advance_resec(fil_size - int(resec_per_step * (t - t_cut)))
+
             # Telegraph, running from filament onset (t_start). Leaving the DSB
             # bin is gated by kjump1_t (the NPF has to grow first); returning is
             # not. The confined time fraction is therefore
             # r_jump2/(r_jump1(t)+r_jump2), a time-dependent OUTPUT. It is NOT
             # the intra contact fraction: an unconfined filament still lands on
             # the broken chromosome now and then, and those contacts are intra.
+            # An anchored filament does not jump: its D-loops hold it in place
+            # until the last one is gone (the draw is still consumed, so the
+            # random stream does not depend on how long it stayed anchored).
             r_move = r_move_array[idx]
-            if filament.current_bin_id == dsb_bin_id:
+            if anchor and filament.dloops:
+                pass
+            elif filament.current_bin_id == dsb_bin_id:
                 if r_move < kjump1_t[idx]:
                     filament.move(int(any_choices[idx]))
-                    if do_reset:
-                        filament.reset(t=t, tracker=tracker, level=reset_level)
+                    if do_shed:
+                        filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
             else:
                 if r_move < kjump2:
                     filament.move(dsb_bin_id)
-                    if do_reset:
-                        filament.reset(t=t, tracker=tracker, level=reset_level)
+                    if do_shed:
+                        filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
 
             tracker_mobility[t] = filament.current_bin_id
 
@@ -658,6 +712,18 @@ class Simu:
 
             for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
                 filament.dloop_disruption(uid, t=t, tracker=tracker)
+
+            # Anchoring: the D-loops set changed, so the filament follows the bin
+            # holding the most engaged bp (Filament.anchor_bin). A joint formed
+            # from bin J with a locus in bin B pulls the filament to B; D-loops
+            # left in the old bin stay (B was reached through its contact with
+            # it). The move sheds fragments like any other when shed_frags.
+            if anchor and (kdloop_uids or koff2_uids):
+                target = filament.anchor_bin()
+                if target is not None and target != filament.current_bin_id:
+                    filament.move(target)
+                    if shed_frags:
+                        filament.shed(t=t, tracker=tracker, frags=True, dloops=False)
 
             recombination = False
             for uid in kdext_uids:  # kdext -- extension = recombination (terminal)

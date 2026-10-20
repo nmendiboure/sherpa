@@ -78,7 +78,8 @@ DF_PARAMS = (
             ("r_elong",                      "float",    "continuous"),
             ("r_jump1_max",                  "float",    "continuous"),
             ("r_jump2",                      "float",    "continuous"),
-            ("reset_sc_level",               "int",      "discrete"),
+            ("shed_frags",                   "bool",     "categorical"),
+            ("anchor_dloops",                "bool",     "categorical"),
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],
@@ -152,6 +153,9 @@ def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
             continue
 
         typ  = row["type"]
+        if typ == "bool":
+            df[col] = df[col].map(lambda v: str(v).strip().lower() in ("true", "1"))
+            continue
         vmin = row["min"]
         vmax = row["max"]
         step = row["step"]
