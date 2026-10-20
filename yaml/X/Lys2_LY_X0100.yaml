@@ -70,7 +70,8 @@ parameters:
   # --- Fixed -------------------------------------------------------------------------------
   koff1_adj: 0.7
   koff1_clip_nt: 21
-  reset_sc_level: 1
+  shed_frags: true
+  anchor_dloops: true
   t_cut_tau: 22
   r_resec:   65
 

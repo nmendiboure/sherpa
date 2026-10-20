@@ -51,7 +51,8 @@ parameters:
   kmer_spacing: 1
   dloop_mean_spacing: 200
   n_cells: 4000
-  reset_sc_level: 1
+  shed_frags: true
+  anchor_dloops: true
   seed_zero: 1999
 
 plots:
