@@ -58,9 +58,11 @@ class AnalysisConfig:
     # ^ A sim is accepted below the q95 of chi2_{n_timepoints}: what a correct model would score.
     #   Analytic, so the threshold depends on the experiment alone, never on the batch.
 
-    allowed_xc: Optional[Sequence[int]] = (250, 500,)
-    # ^ Crosslinker densities the DLC argmin may pick. Can only SUBSET what aggregation stored.
-    #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
+    allowed_xc: Optional[Sequence[int]] = (500,)
+    # ^ Crosslinker densities the DLC argmin may pick. Can only SUBSET what aggregation stored
+    #   (250/500/1000/2000 since detection is Poisson, 1 - exp(-bp/xc)). One value by default:
+    #   the density is a property of the protocol, so it is shared by every theta and construct,
+    #   not fitted per sim. (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
 
     k_smoothing: Optional[int] = None
     # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring (score._smooth;

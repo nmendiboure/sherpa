@@ -244,6 +244,8 @@ class FitStage(Stage):
         metrics: Dict = {}
 
         if curves:
+            if "dlc" in curves:
+                self._check_crosslinkers(ctx, uids)
             self._write_weights(ctx, d)
             # load only what the curves given need: no ECDF without a DLE, no DLC without a DLC
             what = (["dlc"] if "dlc" in curves else []) + (["ecdf"] if "dle" in curves else [])
@@ -276,6 +278,26 @@ class FitStage(Stage):
             self._run_4c(ctx, d, uids, bits, metrics)
 
         return StageResult(f"{len(uids)} sims · " + " · ".join(bits), metrics)
+
+    @staticmethod
+    def _check_crosslinkers(ctx, uids) -> None:
+        """Refuse a run whose allowed_xc names a crosslinker density the batch never stored.
+        Checked on the first sim before streaming: in the stream a per-sim error only drops that
+        sim, and without this check every sim would score inf with crosslinker -1 -- no crash,
+        no accepted theta, and noisefloor re-rolling the raw-bp channel."""
+        allowed = ctx.cfg.allowed_xc
+        if allowed is None or not uids:
+            return
+        for donor in ctx.donors:
+            sim = _load(ctx, uids[0], ["dlc"], donor)
+            stored = sorted(int(x) for x in ((sim.dlc or {}).get(donor) or {}) if int(x) > 1)
+            missing = sorted({int(x) for x in allowed} - set(stored))
+            if missing:
+                raise ValueError(
+                    f"allowed_xc asks for crosslinker density {missing}, but the batch stored "
+                    f"only {stored} (checked on {uids[0]}, donor {donor}). Pick among those in "
+                    f"analysis/pipeline/config.py, or compute the missing ones from dlc_raw with "
+                    f"scratch/backfill_dlc_crosslinked.py (OVERWRITE = True).")
 
     def _write_weights(self, ctx, d):
         """What the curve chi^2 actually weight, before a single sim is read. Written every
@@ -444,6 +466,8 @@ class NoiseFloorStage(Stage):
                                       int(zlib.crc32(f"{obj}:{uid}".encode()))])
 
     def _reroll_dlc(self, ctx, donor, uid, xc, n_boot, rng):
+        if xc <= 1:          # no scored density (crosslinker -1): nothing to re-roll
+            return None
         sim = _load(ctx, uid, ["dlc_raw"], donor)
         mat = (sim.dlc_raw or {}).get(donor)
         if mat is None or getattr(mat, "ndim", 0) != 2:
@@ -452,11 +476,16 @@ class NoiseFloorStage(Stage):
         if ctx.n_cells and n != int(ctx.n_cells):
             raise ValueError(f"{uid}: dlc_raw has {n} cells, batch declares n_cells={ctx.n_cells}; "
                              f"aggregate divides by n_cells, so the re-rolls would be off-scale")
+        # utils.crosslink_capture, in place in float32: 1 - exp(-bp/xc) per cell and timepoint.
+        # Dense on purpose: most cells hold a joint at SOME time, so restricting the product to
+        # those rows saves nothing and the fancy indexing costs more than it saves.
         P = mat.astype(np.float32)
         if xc > 1:
-            P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
+            P *= np.float32(-1.0 / xc)
+            np.expm1(P, out=P)
+            np.negative(P, out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
-        curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslink
+        curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslinks
         return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                        k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
