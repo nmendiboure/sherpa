@@ -20,7 +20,7 @@ parameters:
   koff1_adj:  0.7
   koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 18
+  dloop_min_size: 20
 
   joint_l_min: 80
   joint_hill_n: 4
