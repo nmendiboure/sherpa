@@ -1528,29 +1528,6 @@ class Filament:
 
         self.update_open_sites_full()
 
-    def anchor_bin(self) -> int | None:
-        """The Hi-C bin the D-loops hold the filament in, None without any.
-
-        A D-loop is a physical tether: the filament sits where it is engaged.
-        With joints in several bins (a repeat donor can hold 4-5 short ones),
-        the bin with the most engaged bp wins -- each D-loop counted in the bin
-        its seed k-mer was sampled from (donor_bin_idx), so a donor straddling
-        two bins splits its joints between them by where each one seeded.
-        The current bin wins ties, so an equal joint elsewhere does not pull
-        the filament back and forth."""
-        if not self.dloops:
-            return None
-        bp: dict[int, int] = {}
-        for dlp in self.dloops.values():
-            bp[dlp.donor_bin_idx] = bp.get(dlp.donor_bin_idx, 0) + dlp.size
-        best = self.current_bin_id
-        best_bp = bp.get(best, 0)
-        for b, n in bp.items():
-            if n > best_bp:
-                best, best_bp = b, n
-        return best
-
-
     # ------------------------------------------
     # Updater methods
     # ------------------------------------------
