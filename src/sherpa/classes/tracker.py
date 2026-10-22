@@ -49,8 +49,13 @@ class Tracker(object):
         # D-loop event records (kept dict-shaped during the hot loop for O(1)
         # uid lookup/mutation; exported columnar by save_dloops_npz, sparse).
         "dloops",
+        # First extension (legacy "recombination" names: yield, fidelity and
+        # the first-passage times all read it), every extension as
+        # (t, donor_id), and the step at which the search stopped (-1: never).
         "t_recombination",
         "recombination_donor",
+        "extensions",
+        "t_stop",
         "summary",
     )
 
@@ -101,7 +106,7 @@ class Tracker(object):
         #   n_kdloop -- nascent D-loop formation     (r_dloop)
         #   n_koff2  -- nascent D-loop reversal      (r_off2)
         #   n_kext   -- processive-elongation steps that added >= 1 nt
-        #   n_recomb -- recombination events (kdext = extension = commit); 0..1 per cell
+        #   n_recomb -- D-loop extensions (kdext); several per cell until r_stop
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
@@ -132,9 +137,11 @@ class Tracker(object):
 
         self.dloops: dict[int, dict[str, Any]] = {}
 
-        ### RECOMBINATION
+        ### EXTENSIONS
         self.t_recombination: int       = -1
         self.recombination_donor: str   = ""
+        self.extensions: list[tuple[int, int]] = []
+        self.t_stop: int                = -1
         self.summary: dict[str, Any]    = {}
 
     # ------------------------------------------------------------------
@@ -268,20 +275,26 @@ class Tracker(object):
             t_recomb        = ""
             recomb_donor    = ""
 
-        # Global fields
+        # Global fields: first extension, and when the search stopped
         recomb: dict[str, int | float | str] = {
             "t_recombination"   : t_recomb,
             "recomb_donor"      : recomb_donor,
+            "t_stop"            : self.t_stop if self.t_stop != -1 else "",
         }
 
-        # Per-donor recombination time: ALWAYS define the keys
-        for d in donors:
-            if self.t_recombination != -1 and d == self.recombination_donor:
-                # this donor is the one that recombined in this cell
-                recomb[f"{d}_t_recombination"] = self.t_recombination
-            else:
-                # "never recombined on this donor" for this cell
-                recomb[f"{d}_t_recombination"] = float("inf")
+        # Per-donor FIRST extension on that donor, inf if none: its ECDF over
+        # the cells is the DLE, the fraction of broken molecules extended on
+        # the donor (Piazza 2019). ALWAYS define the keys.
+        donor_n_ext = [0] * len(donors)
+        donor_t_1st_ext = [float("inf")] * len(donors)
+        for t_ext, donor_id in self.extensions:
+            if donor_id >= 0:
+                donor_n_ext[donor_id] += 1
+                if t_ext < donor_t_1st_ext[donor_id]:
+                    donor_t_1st_ext[donor_id] = t_ext
+        for i, d in enumerate(donors):
+            recomb[f"{d}_t_recombination"] = donor_t_1st_ext[i]
+            recomb[f"{d}_n_extensions"]    = donor_n_ext[i]
 
         ########################
         # DLOOP-LEVEL STATISTICS
@@ -307,14 +320,13 @@ class Tracker(object):
         donors_sum_size: dict[str, int] = {d: 0 for d in donors}
         donors_t_1st_dloop: dict[str, float] = {d: float("inf") for d in donors}
 
-        # Invariant guard: recombination is terminal (0..1 per cell); dext() is
-        # its sole writer. Counted in the single pass below, asserted after.
+        # Invariant guard: every extension leaves exactly one extended D-loop
+        # record; dext() writes both. Counted in the single pass below.
         n_rec_records = 0
 
-        # Cap for still-active D-loops: if recombination happened, close them at
-        # the recombination event (dext() sets t_recombination); otherwise close
-        # at the last timepoint.
-        period_cap_t = self.t_recombination if self.t_recombination > 0 else tp
+        # Cap for still-active D-loops: if the search stopped, close them at
+        # the stop; otherwise close at the last timepoint.
+        period_cap_t = self.t_stop if self.t_stop > 0 else tp
 
         for dloop in self.dloops.values():
             n_dloops += 1
@@ -327,8 +339,8 @@ class Tracker(object):
 
             # If still active at end, close it at the cap timepoint.
             # Legacy semantics:
-            #   - no recombination -> period = tp - t_creation
-            #   - recombination at t_re -> period = t_re - t_creation + 1
+            #   - search never stopped -> period = tp - t_creation
+            #   - search stopped at t_re -> period = t_re - t_creation + 1
             if period == -1:
                 if period_cap_t == tp:
                     period = tp - t_creation
@@ -364,9 +376,9 @@ class Tracker(object):
                 if t_creation < donors_t_1st_dloop[d]:
                     donors_t_1st_dloop[d] = t_creation
 
-        # Invariant: recombination is terminal (0..1 per cell).
-        assert n_rec_records <= 1, (
-            f"cell {self.id}: {n_rec_records} D-loops carry a recombination time"
+        assert n_rec_records == len(self.extensions), (
+            f"cell {self.id}: {n_rec_records} extended D-loop records for "
+            f"{len(self.extensions)} extensions"
         )
 
         # Aggregate global dloop counts
@@ -438,10 +450,10 @@ class Tracker(object):
         # PROCESSING TRAJS #
         ####################
 
-        # "Effective" recombination time for cropping trajectories
+        # The cell ends where the search stopped: crop the trajectories there
         t_re = tp
-        if self.t_recombination > 0:
-            t_re = self.t_recombination
+        if self.t_stop > 0:
+            t_re = self.t_stop
 
         # Two different splits, on purpose. n_time_at_dsb is the telegraph
         # occupancy (the confinement state); n_time_intra is chromosomal, the
@@ -467,7 +479,7 @@ class Tracker(object):
         summary_stats["n_contacts_intra"] = n_contacts_intra
         summary_stats["n_contacts_inter"] = n_contacts_inter
 
-        # Final trajectories: zero after recombination (if it happened before the end).
+        # Final trajectories: zero after the search stopped (if before the end).
         # Replace per-step deltas with cumulative-and-cropped form in place.
         def _finalize(cumu: NDArray) -> NDArray:
             if t_re < tp:

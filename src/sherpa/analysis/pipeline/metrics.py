@@ -406,6 +406,11 @@ def process_single_uid(
     rec["global__recomb__cellpos_rate__raw__rate"]              = safe_rate(n_rec_pos_cells, n_cells)
     rec["global__recomb__cellpos_rate__raw__logit"]             = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
     rec["global__recomb__cellpos_rate__cond_dloop__rate"]       = cond_rate(float(n_rec_pos_cells), float(n_dloop_pos_cells))
+    # Extensions go on after the first one until the search stops (r_stop).
+    n_ext_arr = row_or_empty(df_cell_stats, "n_recomb")
+    if n_ext_arr.size > 0:
+        rec["global__recomb__count__per_cell__mean"]            = safe_mean(n_ext_arr)
+        rec["global__recomb__count__per_pos_cell__mean"]        = safe_mean(n_ext_arr[n_ext_arr > 0])
 
     # delta needs t_recombination and t_1st_dloop aligned to the cell axis; if a row is
     # missing/short, leave these absent (-> NaN) rather than crash (and drop) the whole sim.

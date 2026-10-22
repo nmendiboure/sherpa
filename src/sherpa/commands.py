@@ -539,7 +539,7 @@ def prepare_simulation_data(args):
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
             for k in ("r_on", "r_off1", "r_off2",
-                      "r_dloop", "r_jump1_max", "r_jump2", "r_dext")
+                      "r_dloop", "r_jump1_max", "r_jump2", "r_dext", "r_stop")
             if k in params
         }
         # koff2 is fastest on the shortest clean joint (l_min matched nt).
