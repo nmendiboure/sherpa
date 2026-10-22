@@ -519,7 +519,7 @@ class Tracker(object):
         """
         Save the summary to JSON (human readable, fast enough, no zlib).
         D-loop events are saved separately by `save_dloops_npz` -- for
-        dloop-heavy cells (permissive dloop_min_size/r_dloop corners can
+        dloop-heavy cells (permissive l_min/r_dloop corners can
         produce tens of thousands of events per cell) a dict-of-dicts JSON
         export repeats every field name per record and dwarfs the summary.
 

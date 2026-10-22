@@ -66,7 +66,7 @@ PARAM_LABELS: dict[str, str] = {
     "r_off1":               "$k_\\mathrm{off1}$",
     "r_elong":              "$v_\\mathrm{elong}$",
     "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
-    "koff1_clip_nt":        "$L_\\mathrm{clip}$",
+    "koff1_clip_nt":        "$L_\\mathrm{clip}$",       # older batches, merged into l_min
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
     "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
@@ -78,16 +78,20 @@ PARAM_LABELS: dict[str, str] = {
     # D-loop nucleation and reversal
     "r_dloop":              "$k_\\mathrm{dloop}$",
     "r_off2":               "$k_\\mathrm{off2}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",
+    "l_min":                "$L_\\mathrm{min}$",
+    "dloop_min_size":       "$L_\\mathrm{min}$",       # older batches, now l_min
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
     "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # older batches (nt, redrawn per D-loop)
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
     # extension / commitment
     "r_dext":               "$k_\\mathrm{dext}$",
+    "l_half":               "$L_{1/2}$",
+    "koff2_ref_nt":         "$L_\\mathrm{ref}$",
+    "reject_stringency_S":  "$S$",
+    # older batches: Hill gate on kdext
     "joint_l_min":          "$L_{1/2}$",
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
-    "reject_stringency_S":  "$S$",
 
     # resection / onset
     "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
@@ -102,9 +106,10 @@ PARAM_UNITS: dict[str, str] = {
     "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
     "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
     "tau_open": "min", "t_cut_tau": "min",
+    "l_min": "nt", "l_half": "nt", "koff2_ref_nt": "nt",
     "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
     "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
-    "reject_stringency_S": "per 1% divergence", "rdh54_per_kb": "kb$^{-1}$",
+    "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure

@@ -13,6 +13,7 @@ import sherpa.classes.dloop as dl
 import sherpa.classes.donor as dn
 import sherpa.classes.fragment as fg
 import sherpa.classes.genome as gn
+import sherpa.classes.kinetics as kn
 import sherpa.classes.occupancy as oc
 import sherpa.classes.tracker as tr
 from sherpa.classes.indexset import IndexedSet
@@ -33,6 +34,14 @@ UInt32Array = NDArray[np.uint32]
 UInt16Array = NDArray[np.uint16]
 BoolArray   = NDArray[np.bool_]
 FloatArray  = NDArray[np.float64]
+
+
+def n_triplets(matched: int, ksize: int) -> int:
+    """Rad51 triplets paired beyond the k-mer seed, from the MATCHED length
+    (size minus tolerated mismatches). The stability unit shared by koff1 and
+    koff2: 0 for the bare seed, +1 every 3 nt."""
+    n = (matched - ksize + 2) // 3
+    return n if n > 0 else 0
 
 
 class Filament:
@@ -63,6 +72,13 @@ class Filament:
     stochastic event, and sweeps `_extending` once per step
     (extend_all_processively).
 
+    In each competition the forward rate is flat and the backward rate carries
+    the stability of the paired tract, counted in Rad51 triplets (n_triplets):
+      koff1 = r_off1 * koff1_adj**min(n, n(l_min))       vs  kdloop = r_dloop
+      koff2 = r_off2 * 2**(-3 (n - n_ref) / l_half) * S**m  vs  kdext = r_dext
+    l_min is the single length scale of nucleation: koff1 stops decreasing
+    past it, and a fragment or a D-loop shorter than it cannot form a joint.
+
     How an event becomes an action on one specific entity
     -----------------------------------------------------
     Deliberately two stages:
@@ -81,6 +97,10 @@ class Filament:
     without replacement decides WHICH ones. The two procedures give the same
     distribution; the second costs one draw instead of N. select_step_targets
     explains how competing events are kept from picking the same entity.
+
+    Nascent D-loops are the exception: koff2 depends on each joint's length and
+    mismatches, so there is no common p to draw a Binomial from. They are few
+    (0-3 alive), so draw_dloop_fates simply tosses one coin per joint.
 
     Occupancy invariants
     --------------------
@@ -143,23 +163,16 @@ class Filament:
         # there is open and no D-loop reaches into it. 0 = fully exposed.
         "resection_front",
 
-        # Min filament size eligible for D-loop nucleation (kdloop gate).
-        "dloop_min_size",
+        # Nucleation length scale (matched nt): koff1 plateaus past it, and a
+        # fragment or a D-loop shorter than it cannot form a joint.
+        "l_min",
         # Rdh54 roadblocks: density (per kb) of the per-cell Poisson map, and
         # whether they also stop Rad51 3' extension (else only Rad54 is blocked).
         # 0 = rdh54 deletion.
         "rdh54_per_kb",
         "rdh54_blocks_elongation",
-        # Joint-stability length scale (nt). Gates EXTENSION: kdext uses 1 - S(L),
-        # so a joint shorter than joint_l_min does not productively extend
-        # (MEPS-like minimal invasion length; Danilowicz 2017 ~36-80 bp).
-        "joint_l_min",
-        # Hill coefficient of the joint-stability curve S(L) =
-        # 1/(1+(L/joint_l_min)**n); > 0, larger = sharper cutoff.
-        "joint_hill_n",
-        # Heteroduplex-rejection stringency on kdext: S**(-density) thins the
-        # extension of a divergent joint (Sgs1-Msh2/Msh6; Sugawara 2004,
-        # Datta 1996). 1.0 = no rejection.
+        # Heteroduplex rejection: each tolerated mismatch multiplies koff2 by S
+        # (Sgs1-Msh2/Msh6; Sugawara 2004, Datta 1996). 1.0 = no rejection.
         "reject_stringency_S",
 
         # =====================================================================
@@ -168,7 +181,10 @@ class Filament:
         "_n_timepoints",
         "_capture_every",
         "_koff1_adj_table",
-        "_joint_stability_table",
+        # koff2 (1/min) of a clean joint, indexed by n_triplets.
+        "_koff2_rate_table",
+        "_r_dext",
+        "_time_grid",
         # =====================================================================
         # Private per-replicate mutable helpers
         # =====================================================================
@@ -193,7 +209,7 @@ class Filament:
         # several pools at once.
         "_fragment_ids",   # koff1: every live fragment
         "_extending",      # elongation: not yet stopped by a wall
-        "_dloop_ready",    # kdloop: size >= dloop_min_size
+        "_dloop_ready",    # kdloop: matched length >= l_min
         "_dloop_nascent",  # koff2 vs kdext: every live D-loop
 
         "_dloop_uid_counter",
@@ -261,12 +277,12 @@ class Filament:
         # Per-dataset attrs: filled by bind_dataset_params (must be called
         # before spawn_replicate). Sentinel values trigger the guard there.
         self._koff1_adj_table: tuple[float, ...] = ()
-        self._joint_stability_table: tuple[float, ...] = ()
-        self.dloop_min_size: int = -1
+        self._koff2_rate_table: tuple[float, ...] = ()
+        self._r_dext: float = 0.0
+        self._time_grid: kn.TimeGrid | None = None
+        self.l_min: int = -1
         self.rdh54_per_kb: float = -1.0
         self.rdh54_blocks_elongation: bool = True
-        self.joint_l_min: int = -1
-        self.joint_hill_n: float = 0.0
         self.reject_stringency_S: float = 1.0
 
         # =====================================================================
@@ -495,16 +511,15 @@ class Filament:
             self,
             *,
             koff1_adj: float,
-            koff1_clip_nt: int | None = None,
-            dloop_min_size: int,
+            l_min: int,
             rdh54_per_kb: float,
             rdh54_blocks_elongation: bool = True,
-            joint_l_min: int | None = None,
-            joint_hill_n: float | None = None,
+            r_off2: float,
+            r_dext: float,
+            l_half: float,
+            koff2_ref_nt: int,
             reject_stringency_S: float = 1.0,
-            # Accepted aliases for joint_l_min / joint_hill_n.
-            koff2_l_min: int | None = None,
-            koff2_hill_n: float | None = None,
+            time_grid: kn.TimeGrid,
     ) -> None:
         """
         Bind dataset-level scalars and rebuild the derived tables.
@@ -514,80 +529,56 @@ class Filament:
 
         koff1 models disruption of Rad51-bound presynaptic fragments. With a
         3-nt Rad51 footprint, stabilization steps by triplets (koff1_adj=0.7 ->
-        1.0, 0.7, 0.49, ...); koff1_adj is a free parameter fit to ECDFs.
+        1.0, 0.7, 0.49, ...). Past l_min matched nt the table holds its value:
+        a tract that long is already unique in the yeast genome and the
+        per-triplet stabilization plateaus (Qi 2015); without that floor the
+        geometric decay runs to ~0 and makes long fragments irreversible.
 
-        koff1_clip_nt floors that decay: past `koff1_clip_nt` matched nt the
-        table holds its value. Beyond ~15 nt a tract is already unique in the
-        yeast genome (4^12 ~ genome size) and the per-triplet stabilization
-        plateaus (Qi 2015); without a clip the geometric decay runs to ~0 and
-        makes long fragments spuriously irreversible. None -> no clip.
-
-        joint_l_min / joint_hill_n build the joint-stability curve S(L); kdext
-        uses 1 - S(L) (see _kdext_adj_prob), so a joint shorter than joint_l_min
-        does not productively extend. koff2 is a flat reversal, length-blind.
+        koff2 follows the same per-triplet law, on a gentler slope: it halves
+        every l_half matched nt and equals r_off2 for a clean joint of
+        koff2_ref_nt. Each mismatch multiplies it by reject_stringency_S.
+        kdext = r_dext is flat.
         """
         koff1_adj = float(koff1_adj)
-        dloop_min_size = int(dloop_min_size)
+        l_min = int(l_min)
         rdh54_per_kb = float(rdh54_per_kb)
-        if joint_l_min is None:
-            joint_l_min = koff2_l_min
-        if joint_hill_n is None:
-            joint_hill_n = koff2_hill_n
-        joint_l_min = dloop_min_size if joint_l_min is None else int(joint_l_min)
-        if joint_hill_n is None:
-            raise ValueError(
-                "joint_hill_n is required: the Hill coefficient of the kdext "
-                "size gate 1 - 1/(1+(L/joint_l_min)**n) (4 in every config)."
-            )
-        joint_hill_n = float(joint_hill_n)
+        r_off2 = float(r_off2)
+        r_dext = float(r_dext)
+        l_half = float(l_half)
+        koff2_ref_nt = int(koff2_ref_nt)
         reject_stringency_S = float(reject_stringency_S)
 
-        if dloop_min_size < 1:
-            raise ValueError("dloop_min_size must be >= 1.")
+        if l_min < self.ksize:
+            raise ValueError(
+                f"l_min ({l_min}) must be >= ksize ({self.ksize}): below the "
+                "seed length every fragment would already be D-loop ready."
+            )
         if rdh54_per_kb < 0.0:
             raise ValueError("rdh54_per_kb must be >= 0.")
-        if joint_l_min < 1:
-            raise ValueError("joint_l_min must be >= 1.")
-        if joint_hill_n <= 0.0:
+        if r_off2 < 0.0 or r_dext < 0.0:
+            raise ValueError("r_off2 and r_dext must be >= 0.")
+        if l_half <= 0.0:
+            raise ValueError(f"l_half must be > 0 (got {l_half}).")
+        if reject_stringency_S < 1.0:
             raise ValueError(
-                f"joint_hill_n must be > 0 (got {joint_hill_n}): the size gate "
-                "is a Hill sigmoid; the old n = 0 hyperbola is gone."
+                f"reject_stringency_S must be >= 1 (got {reject_stringency_S}): "
+                "below 1 a mismatch would stabilize the joint."
             )
 
         max_power = (self.size // 3) + 2
-        # Triplet index at which koff1 saturates; min(i, clip_power) holds the
-        # table flat past it. None / >= max_power -> no clip. The mapping from
-        # matched nt to power mirrors _koff1_adj_prob exactly so the floor
-        # kicks in at matched == koff1_clip_nt.
-        if koff1_clip_nt is None:
-            clip_power = max_power
-        else:
-            koff1_clip_nt = int(koff1_clip_nt)
-            if koff1_clip_nt < self.ksize:
-                raise ValueError(
-                    f"koff1_clip_nt ({koff1_clip_nt}) must be >= ksize "
-                    f"({self.ksize}); below the seed length the koff1 "
-                    "microhomology filter is degenerate (flat at 1.0)."
-                )
-            clip_power = max(0, (koff1_clip_nt - self.ksize + 2) // 3)
+        clip_power = n_triplets(l_min, self.ksize)
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # Joint-stability table S(L) = 1/(1+(L/joint_l_min)**n): ~1 for a SHORT
-        # joint, 0.5 at L == joint_l_min, -> 0 for a LONG one; kdext uses
-        # 1 - S(L), so short joints do not extend (MEPS-like productive length;
-        # Danilowicz 2017 ~36-80 bp). The cutoff has to be sharp: at
-        # joint_l_min = 80 and n = 4 a 42 bp repeat joint extends 14x less than
-        # a 194 bp LYS2 one, at n = 1 only 2x.
-        self._joint_stability_table = tuple(
-            1.0 / (1.0 + (L / joint_l_min) ** joint_hill_n)
-            for L in range(self.size + 1)
+        n_ref = n_triplets(koff2_ref_nt, self.ksize)
+        self._koff2_rate_table = tuple(
+            r_off2 * 2.0 ** (-3.0 * (i - n_ref) / l_half) for i in range(max_power)
         )
-        self.dloop_min_size = dloop_min_size
+        self._r_dext = r_dext
+        self._time_grid = time_grid
+        self.l_min = l_min
         self.rdh54_per_kb = rdh54_per_kb
         self.rdh54_blocks_elongation = bool(rdh54_blocks_elongation)
-        self.joint_l_min = joint_l_min
-        self.joint_hill_n = joint_hill_n
         self.reject_stringency_S = reject_stringency_S
 
     # -------------------------------------------------------------------------
@@ -604,11 +595,10 @@ class Filament:
         Requires `bind_dataset_params` to have been called for the current
         dataset; otherwise the per-dataset tables are still sentinels.
         """
-        if self.dloop_min_size < 1 or not self._koff1_adj_table:
+        if self.l_min < 1 or self._time_grid is None:
             raise RuntimeError(
                 "Filament.spawn_replicate called before bind_dataset_params. "
-                "Bind koff1_adj / dloop_min_size / rdh54_per_kb for the "
-                "current dataset first."
+                "Bind the per-dataset parameters for the current dataset first."
             )
         new = object.__new__(Filament)
 
@@ -639,12 +629,12 @@ class Filament:
         new._n_timepoints = self._n_timepoints
         new._capture_every = self._capture_every
         new._koff1_adj_table = self._koff1_adj_table
-        new._joint_stability_table = self._joint_stability_table
-        new.dloop_min_size = self.dloop_min_size
+        new._koff2_rate_table = self._koff2_rate_table
+        new._r_dext = self._r_dext
+        new._time_grid = self._time_grid
+        new.l_min = self.l_min
         new.rdh54_per_kb = self.rdh54_per_kb
         new.rdh54_blocks_elongation = self.rdh54_blocks_elongation
-        new.joint_l_min = self.joint_l_min
-        new.joint_hill_n = self.joint_hill_n
         new.reject_stringency_S = self.reject_stringency_S
 
 
@@ -705,11 +695,12 @@ class Filament:
                 n_closed += 1
         self._n_open -= n_closed
 
-    def _promote_if_dloop_ready(self, uid: int, size: int) -> None:
-        """Add `uid` to the dloop-ready pool once it reaches dloop_min_size.
-        Ready fragments keep elongating in `_extending`; the two pools overlap."""
-        if size >= self.dloop_min_size:
-            self._dloop_ready.add(uid)
+    def _promote_if_dloop_ready(self, fragment: fg.Fragment) -> None:
+        """Add the fragment to the dloop-ready pool once its MATCHED length
+        reaches l_min. Ready fragments keep elongating in `_extending`; the two
+        pools overlap."""
+        if fragment.size - fragment.n_mismatches >= self.l_min:
+            self._dloop_ready.add(fragment.uid)
 
     def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
         """
@@ -781,32 +772,25 @@ class Filament:
         isolated interspersed mismatch does not count as stabilizing duplex
         (Danilowicz/Prentiss energetics). Returns the per-attempt probability
         that a koff1 firing actually disrupts the fragment -- smaller = more
-        stable. The per-triplet decay is floored past koff1_clip_nt matched nt
-        (the table is pre-clipped in bind_dataset_params)."""
-        matched = fragment.size - fragment.n_mismatches
-        adj_power = (matched - self.ksize + 2) // 3   # ceil without math
-        if adj_power < 0:
-            adj_power = 0
-        return self._koff1_adj_table[adj_power]
+        stable. The per-triplet decay is floored past l_min matched nt (the
+        table is pre-clipped in bind_dataset_params)."""
+        n = n_triplets(fragment.size - fragment.n_mismatches, self.ksize)
+        return self._koff1_adj_table[n]
 
-    def _kdext_adj_prob(self, dloop: dl.Dloop) -> float:
-        """Per-attempt probability that kdext actually EXTENDS this nascent joint.
+    def _set_fate_probs(self, dloop: dl.Dloop) -> None:
+        """Per-step probabilities of the two fates of a nascent joint, computed
+        once at its creation (its size and mismatches never change after).
 
-        Two multiplicative gates, both thinning, so they compose with the
-        exclusive koff2-vs-kdext binomial as a plain second draw:
-          - joint stability 1 - S(L) (S = _joint_stability_table): ~0 for a joint
-            shorter than joint_l_min, -> 1 above it (MEPS-like productive length;
-            Danilowicz 2017 ~36-80 bp).
-          - heteroduplex rejection S**(-density): a DIVERGENT joint extends less,
-            failing to mature (Sgs1-Msh2/Msh6 intercept the nascent heteroduplex
-            before Pol stabilizes it; Sugawara 2004, Datta 1996). density =
-            mismatches per 100 nt; reject_stringency_S = 1.0 disables it.
-        A joint that fails here stays nascent and is cleared by the flat koff2."""
-        base = 1.0 - self._joint_stability_table[dloop.size]
-        if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
-            return base
-        density = 100.0 * dloop.n_mismatches / dloop.size
-        return base * self.reject_stringency_S ** (-density)
+        koff2 is read from the clean-joint table, then raised by S per tolerated
+        mismatch (heteroduplex rejection). kdext is flat. The two compete
+        exactly: p_off + p_ext = 1 - exp(-(koff2 + kdext) dt)."""
+        m = dloop.n_mismatches
+        koff2 = self._koff2_rate_table[n_triplets(dloop.size - m, self.ksize)]
+        if m:
+            koff2 *= self.reject_stringency_S ** m
+        p_off, p_ext = self._time_grid.competing_rates_to_probs(koff2, self._r_dext)
+        dloop.p_off = p_off
+        dloop.p_any = p_off + p_ext
 
 
     # ------------------------------------------------------------------
@@ -814,12 +798,12 @@ class Filament:
     # ------------------------------------------------------------------
 
     def dloop_disruption(self, uid: int, t: int, tracker: tr.Tracker) -> None:
-        """koff2: reverse the nascent D-loop `uid` (flat spontaneous reversal).
-        This is the sink that clears joints failing to extend=recombine,
-        including divergent joints rejected at the kdext gate.
+        """koff2: reverse the nascent D-loop `uid`. Short and divergent joints
+        reverse fastest (see _set_fate_probs), which is where donor
+        discrimination happens.
 
-        `uid` is drawn without replacement by select_step_targets; the liveness
-        guard keeps removal crash-safe.
+        `uid` comes from draw_dloop_fates; the liveness guard keeps removal
+        crash-safe.
         """
 
         dloop = self.dloops.get(uid)
@@ -882,7 +866,7 @@ class Filament:
         # extension) walking 3'->5' from fragment.end. An isolated mismatch is
         # tolerated; a second within mismatch_gap nt breaks homology, so the
         # heteroduplex starts just 3' of the break. Tolerated mismatches remain
-        # and feed kdext's heteroduplex-rejection term.
+        # and raise koff2 (heteroduplex rejection).
         if mismatches:
             last_mm = mismatches[-1]              # closest to the 3' invasion end
             for m in reversed(mismatches[:-1]):
@@ -893,14 +877,10 @@ class Filament:
                 last_mm = m
 
         dloop_size = fragment.end - dloop_start + 1
-        if dloop_size < self.dloop_min_size:
+        n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
+        if dloop_size - n_dloop_mismatches < self.l_min:
             return
         donor_start = donor_end - dloop_size + 1
-
-        # Scattered (tolerated) mismatches remaining in the nascent heteroduplex
-        # span -- feed kdext's heteroduplex-rejection term (_kdext_adj_prob) and
-        # are recorded in the tracker JSON.
-        n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
 
         new_dloop = dl.Dloop(
             start=dloop_start,
@@ -917,6 +897,7 @@ class Filament:
             donor_id=fragment.donor_id,
         )
         new_dloop.uid = self._next_dloop_uid()
+        self._set_fate_probs(new_dloop)
 
         tracker.add_dloop(t, new_dloop.donor_id, new_dloop.size)
         tracker.dloops[new_dloop.uid] = {
@@ -1210,7 +1191,7 @@ class Filament:
                 tracker.counter["n_kext"] += 1
                 old_end = fragment.start + fragment_initial_size - 1
                 self.update_open_sites_on_extension(fragment.start, old_end, fragment.end)
-                self._promote_if_dloop_ready(fragment.uid, fragment.size)
+                self._promote_if_dloop_ready(fragment)
 
         for uid in to_remove:
             self._remove_from_extending(uid)
@@ -1250,22 +1231,21 @@ class Filament:
         self.update_open_sites_free(fragment.start, fragment.end)
 
 
-    def get_population_sizes(self) -> tuple[int, int, int, int, int]:
+    def get_population_sizes(self) -> tuple[int, int, int, int]:
         """
-        Population sizes used to sample per-step events.
+        Population sizes used to sample the per-step fragment events.
         n_free   : k-mer association trials on free filament space
         n_bound  : bound fragments (extending + dead-end)
         n_ext    : fragments still elongating
-        n_dloop_ready  : fragments with size >= dloop_min_size (D-loop eligible)
-        n_dloop_nascent : NASCENT D-loops (koff2 vs kdext competition)
+        n_dloop_ready  : fragments with matched length >= l_min (D-loop eligible)
+        Nascent D-loops are drawn one by one (draw_dloop_fates), not by count.
         """
         n_free          = self._n_open // (self.ksize + self.kmer_spacing)
         n_bound         = len(self.fragments)
         n_ext           = len(self._extending)
         n_dloop_ready   = len(self._dloop_ready)
-        n_dloop_nascent = len(self._dloop_nascent)
 
-        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent
+        return n_free, n_bound, n_ext, n_dloop_ready
 
     @staticmethod
     def _floyd_sample(pool, k: int) -> list[int]:
@@ -1300,17 +1280,15 @@ class Filament:
         self,
         n_koff1: int,
         n_kdloop: int,
-        n_koff2: int,
-        n_kdext: int,
-    ) -> tuple[list[int], list[int], list[int], list[int]]:
-        """Turn this step's event counts into the entities they hit.
+    ) -> tuple[list[int], list[int]]:
+        """Turn this step's fragment event counts into the fragments they hit.
 
         simulation.py decided how many events fire, this decides which objects.
         No entity may undergo two events in the same step, so the draws are made
         disjoint by construction rather than by arbitrating collisions, which
         would favour whichever event is arbitrated first.
 
-        Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids).
+        Returns (koff1_uids, kdloop_uids).
         """
         # kdloop draws first, from the smaller pool: every dloop-ready fragment
         # is a fragment but not the reverse, so the pools overlap and cannot be
@@ -1326,19 +1304,32 @@ class Filament:
         else:
             koff1_uids = self._floyd_sample(self._fragment_ids, n_koff1)
 
-        # koff2 and kdext share one pool, so a single draw is cut in two. The
-        # slice sizes carry the competing rates, already drawn as exclusive
-        # upstream. The order does not: dl_sel comes back roughly sorted by
-        # index in the pool, hence by D-loop age, so shuffle it whenever the
-        # cut actually separates two fates.
-        n_dl = n_koff2 + n_kdext
-        dl_sel = self._floyd_sample(self._dloop_nascent, n_dl) if n_dl else []
-        if n_koff2 and n_kdext:
-            random.shuffle(dl_sel)
-        koff2_uids = dl_sel[:n_koff2]
-        kdext_uids = dl_sel[n_koff2:]
+        return koff1_uids, kdloop_uids
 
-        return koff1_uids, kdloop_uids, koff2_uids, kdext_uids
+    def draw_dloop_fates(self) -> tuple[list[int], list[int]]:
+        """koff2 vs kdext: one uniform draw per nascent D-loop, against the
+        probabilities set at its creation (_set_fate_probs):
+
+            u < p_off          -> koff2 (reversal)
+            p_off <= u < p_any -> kdext (recombination)
+            otherwise          -> stays nascent
+
+        One draw can only fall in one interval, so a joint gets at most one fate
+        per step. Called on the start-of-step pool, before kdloop adds new joints.
+
+        Returns (koff2_uids, kdext_uids).
+        """
+        koff2_uids: list[int] = []
+        kdext_uids: list[int] = []
+        dloops = self.dloops
+        for uid in self._dloop_nascent:
+            dloop = dloops[uid]
+            u = random.random()
+            if u < dloop.p_off:
+                koff2_uids.append(uid)
+            elif u < dloop.p_any:
+                kdext_uids.append(uid)
+        return koff2_uids, kdext_uids
 
     def kmer_sampling(
         self,
@@ -1429,8 +1420,8 @@ class Filament:
 
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
-        # A seed can already exceed dloop_min_size (e.g. ksize >= min_size).
-        self._promote_if_dloop_ready(fragment.uid, fragment.size)
+        # A bare seed is already ready when l_min == ksize.
+        self._promote_if_dloop_ready(fragment)
         self.update_open_sites_fill(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
@@ -1452,23 +1443,17 @@ class Filament:
         self._rebuild_bin_cdf()
 
     def dext(self, uid: int, t: int, tracker: tr.Tracker) -> bool:
-        """kdext: the nascent D-loop `uid`, if it passes the extension gate,
-        commits to recombination (terminal, <=1 per cell). The first productive
-        extension IS the commitment, so there is no persistent extended state.
-        Donor discrimination lives in the size x heteroduplex-rejection gate
-        (_kdext_adj_prob): a joint that fails stays nascent and is cleared by
-        koff2. Returns True when the cell recombines.
+        """kdext: the nascent D-loop `uid` commits to recombination (terminal,
+        <=1 per cell). The first extension IS the commitment, so there is no
+        persistent extended state. kdext is flat: donor discrimination is done
+        by koff2 clearing the weak joints first. Returns True when the cell
+        recombines.
 
-        `uid` is drawn without replacement (disjoint from koff2) by
-        select_step_targets; the liveness guard keeps it crash-safe.
+        `uid` comes from draw_dloop_fates; the liveness guard keeps it
+        crash-safe.
         """
         dloop = self.dloops.get(uid)
         if dloop is None or uid not in self._dloop_nascent:
-            return False
-
-        # Extension gate (size joint-stability x heteroduplex rejection). A joint
-        # that fails stays nascent and is cleared by koff2 -- donor discrimination.
-        if random.random() >= self._kdext_adj_prob(dloop):
             return False
 
         tracker.counter["n_recomb"] += 1

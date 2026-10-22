@@ -542,6 +542,16 @@ def prepare_simulation_data(args):
                       "r_dloop", "r_jump1_max", "r_jump2", "r_dext")
             if k in params
         }
+        # koff2 is fastest on the shortest clean joint (l_min matched nt).
+        if all(k in params for k in ("r_off2", "l_min", "l_half", "koff2_ref_nt")):
+            def _lowest(v):
+                return min(float(x) for x in v) if isinstance(v, list) else float(v)
+            n_min = fl.n_triplets(int(_lowest(params["l_min"])), ksize)
+            n_ref = fl.n_triplets(int(_worst_case(params["koff2_ref_nt"])), ksize)
+            bernoulli_rates["koff2(l_min)"] = (
+                _worst_case(params["r_off2"])
+                * 2.0 ** (3.0 * (n_ref - n_min) / _lowest(params["l_half"]))
+            )
         # strict_rates (YAML, default False): when True a "severe" tau-leaping
         # bias (mu >= 0.5) raises here and aborts the run at setup instead of
         # silently producing >20%-biased trajectories. Recommended for sweeps.

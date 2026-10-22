@@ -295,15 +295,14 @@ def process_single_uid(
     # drifts with realized n_cells and contaminates sensitivity of near-0/1 rates.
     eps_logit = 1.0 / max(2.0 * float(n_cells_meta if n_cells_meta else n_cells), 2.0)
 
-    dloop_min_size = (
-        float(p_row["dloop_min_size"].iloc[0])
-        if "dloop_min_size" in p_row.columns else float("nan")
-    )
+    # l_min: dloop_min_size in older batches.
+    l_min_col = "l_min" if "l_min" in p_row.columns else "dloop_min_size"
+    l_min = float(p_row[l_min_col].iloc[0]) if l_min_col in p_row.columns else float("nan")
     mm_gap = float(p_row["mm_gap_rad51"].iloc[0]) if "mm_gap_rad51" in p_row.columns else float("nan")
     ksize = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
-    # Smallest viable D-loop size: a fragment must reach dloop_min_size
-    # before kdloop can fire, so D-loops are anchored at >= that bound.
-    base_min = max(ksize + mm_gap, dloop_min_size)
+    # Smallest viable D-loop size: a fragment must reach l_min before kdloop
+    # can fire, so D-loops are anchored at >= that bound.
+    base_min = max(ksize + mm_gap, l_min)
 
     # =====================================================================
     # CELL-LEVEL (df_cell_stats): intensity + cellpos rates (+ conditionals)

@@ -26,6 +26,10 @@ class Dloop(object):
         'donor_bin_idx',
         'donor_id',
         'is_homologous',
+        # Per-step fate probabilities, set once by Filament._set_fate_probs:
+        # u < p_off -> koff2, p_off <= u < p_any -> kdext.
+        'p_off',
+        'p_any',
     )
 
     def __init__(
@@ -50,8 +54,8 @@ class Dloop(object):
         self.start: int             = start
         self.end: int               = end
         self.roadblock: str         = roadblock
-        # Tolerated (interspersed) mismatches inside the heteroduplex span; they
-        # feed kdext's heteroduplex-rejection density (see Filament._kdext_adj_prob).
+        # Tolerated (interspersed) mismatches inside the heteroduplex span; each
+        # one raises koff2 (see Filament._set_fate_probs).
         self.n_mismatches: int      = int(n_mismatches)
 
         self.donor_chr: int         = donor_chr
@@ -64,6 +68,9 @@ class Dloop(object):
 
         self.donor_bin_idx: int     = donor_bin_idx
         self.is_homologous: bool    = donor_id >= 0
+
+        self.p_off: float           = 0.0
+        self.p_any: float           = 0.0
 
     # ------------------------------------------------------------------
     # Computed position views — O(1), zero memory

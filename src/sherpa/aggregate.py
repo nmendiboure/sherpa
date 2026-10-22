@@ -643,7 +643,7 @@ def _save_and_plot(
      ) = totals
 
     # Save dataframes. Gzipped: these are plain text and by far the largest files
-    # on disk for dloop-heavy sims (a permissive dloop_min_size/r_dloop corner can
+    # on disk for dloop-heavy sims (a permissive l_min/r_dloop corner can
     # produce tens of millions of D-loop rows -- hundreds of MB uncompressed).
     # compresslevel=1 keeps the extra aggregation time negligible (a few seconds
     # even on the largest observed files) while still cutting size by 2.5-3x.
