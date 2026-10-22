@@ -12,25 +12,26 @@ parameters:
   r_off1:    0.7
   r_dloop:   0.2
 
-  r_off2:    0.01
+  r_off2:    0.025   # koff2 of a clean joint of koff2_ref_nt
   r_dext:    0.2
   r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
-  koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 20
+  l_min: 18           # nucleation: koff1 plateau + min matched length of a joint
 
-  joint_l_min: 80
-  joint_hill_n: 4
+  # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
+  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  l_half: 25
+  koff2_ref_nt: 200
   reject_stringency_S: 1.4
 
   # --- Filament cis/trans telegraph -------------------------------------
 
   r_jump1_max: 0.16
   r_jump2:     0.05
-  tau_open:    180
+  tau_open:    120
 
   # --- HO cut -> filament onset (min) -------------------------------------
 
@@ -42,7 +43,7 @@ parameters:
   kmer_spacing: 1
   rdh54_per_kb: 5
   rdh54_blocks_elongation: true
-  n_cells: 6000
+  n_cells: 5000
   shed_frags: true
   anchor_dloops: true
   seed_zero: 1999

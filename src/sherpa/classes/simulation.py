@@ -89,18 +89,15 @@ class Simu:
         "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-        "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (flat spontaneous reversal / sink)
-        "r_dext",      # 1/min   extension = recombination (terminal) -> kdext  (size + heteroduplex-rejection gated)
+        "r_off2",      # 1/min   nascent D-loop reversal of a clean koff2_ref_nt joint
+                       #         (per-joint koff2 lives in Filament._set_fate_probs)
+        "r_dext",      # 1/min   extension = recombination (terminal), flat
         "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
         "koff1",
         "kdloop",
-        "koff2",
-        "kdext",
         "p_koff1_ready",
         "p_kdloop_ready",
-        "p_koff2_nascent",
-        "p_kdext_nascent",
 
         # cis/trans telegraph. Two states, two rates:
         #   r_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
@@ -220,13 +217,9 @@ class Simu:
         self.kon: float             = 0.0
         self.koff1: float           = 0.0
         self.kdloop: float          = 0.0
-        self.koff2: float           = 0.0
-        self.kdext: float           = 0.0
         self.kjump2: float          = 0.0
         self.p_koff1_ready: float   = 0.0
         self.p_kdloop_ready: float  = 0.0
-        self.p_koff2_nascent: float = 0.0
-        self.p_kdext_nascent: float = 0.0
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.t_cut_tau: float       = float(params["t_cut_tau"])
@@ -291,8 +284,6 @@ class Simu:
         self.kon     = self.time_grid.rate_to_prob(self.r_on)
         self.koff1   = self.time_grid.rate_to_prob(self.r_off1)
         self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
-        self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
-        self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
         # No kjump1 counterpart: r_jump1 is time-dependent (tau_open) and its
         # clock starts at the cell's own cut time, so its per-step probability
         # is a per-cell array built in _run.
@@ -300,9 +291,8 @@ class Simu:
         self.p_koff1_ready, self.p_kdloop_ready = (
             self.time_grid.competing_rates_to_probs(self.r_off1, self.r_dloop)
         )
-        self.p_koff2_nascent, self.p_kdext_nascent = (
-            self.time_grid.competing_rates_to_probs(self.r_off2, self.r_dext)
-        )
+        # koff2 vs kdext are per D-loop: Filament.bind_dataset_params builds
+        # the koff2 table and each joint gets its probabilities at creation.
 
         # ------------------------------------------------------------------
         # Donor indexing
@@ -443,13 +433,14 @@ class Simu:
              koff1  : Binomial(n_below, koff1) on the below-threshold pool, plus
                       the koff1 share of the koff1-vs-kdloop competition
              kdloop : koff1 vs kdloop, exclusive on the dloop-ready pool
-             koff2  : koff2 vs kdext, exclusive on the nascent-D-loop pool
-             kdext
         2. SELECTION (select_step_targets) -- picks that many distinct entities
            without replacement, so each undergoes at most one event per step.
            Exact per-entity competing-risks law: Binomial(N, p) + selection
            without replacement == N iid Bernoulli(p). Disjointness is structural,
            so no shuffle is needed.
+        3. NASCENT D-LOOPS (draw_dloop_fates) -- koff2 vs kdext, one draw per
+           joint with its own probabilities (koff2 depends on its length and
+           mismatches, so there is no common p to draw a count from).
 
         Elongation (r_elong) is deterministic and applied in
         extend_all_processively before this method.
@@ -458,8 +449,7 @@ class Simu:
         """
 
         # Start-of-step population snapshot.
-        (n_free, n_bound, n_ext, n_dloop_ready,
-         n_dloop_nascent) = self.filament.get_population_sizes()
+        n_free, n_bound, n_ext, n_dloop_ready = self.filament.get_population_sizes()
 
         # --- kon on free k-mer sites ---
         n_kon = (
@@ -485,22 +475,15 @@ class Simu:
 
         n_koff1 = n_koff1_below + n_koff1_ready
 
-        # --- koff2 vs kdext on NASCENT D-loops (exclusive) ---
-        n_koff2, n_kdext = self._sample_competing_events(
-            n   = n_dloop_nascent,
-            p_a = self.p_koff2_nascent,
-            p_b = self.p_kdext_nascent,
+        # Resolve which fragments are hit, without replacement.
+        koff1_uids, kdloop_uids = self.filament.select_step_targets(
+            n_koff1  = n_koff1,
+            n_kdloop = n_kdloop,
         )
 
-        # Resolve which entities are hit, without replacement.
-        koff1_uids, kdloop_uids, koff2_uids, kdext_uids = (
-            self.filament.select_step_targets(
-                n_koff1  = n_koff1,
-                n_kdloop = n_kdloop,
-                n_koff2  = n_koff2,
-                n_kdext  = n_kdext,
-            )
-        )
+        # --- koff2 vs kdext, one draw per nascent D-loop ---
+        koff2_uids, kdext_uids = self.filament.draw_dloop_fates()
+
         return koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon
 
     def run(self):
