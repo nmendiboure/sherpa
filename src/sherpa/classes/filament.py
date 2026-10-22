@@ -57,8 +57,9 @@ class Filament:
     A Fragment is a microhomology: a k-mer that annealed to some genomic locus,
     then possibly elongated 3' by Rad51. A Dloop is a fragment that Rad54 has
     converted into an invaded joint. The lifecycle runs
-    ``free site -> Fragment -> Dloop -> recombination``, with a dissociation
-    route out of each of the first two states.
+    ``free site -> Fragment -> Dloop -> extension``, with a dissociation
+    route out of each of the first two states. After an extension the search
+    starts over from the DSB bin (restart_search), until it is stopped (r_stop).
 
     The five events, and the pool each draws from
     ---------------------------------------------
@@ -66,7 +67,7 @@ class Filament:
       koff1   all fragments     -> fragment dissociates   fragment_disruption
       kdloop  _dloop_ready      -> fragment becomes joint dloop_formation
       koff2   _dloop_nascent    -> joint reverses         dloop_disruption
-      kdext   _dloop_nascent    -> recombination          dext
+      kdext   _dloop_nascent    -> extension              dext
 
     Elongation is absent from that list on purpose: it is deterministic, not a
     stochastic event, and sweeps `_extending` once per step
@@ -1443,11 +1444,12 @@ class Filament:
         self._rebuild_bin_cdf()
 
     def dext(self, uid: int, t: int, tracker: tr.Tracker) -> bool:
-        """kdext: the nascent D-loop `uid` commits to recombination (terminal,
-        <=1 per cell). The first extension IS the commitment, so there is no
-        persistent extended state. kdext is flat: donor discrimination is done
-        by koff2 clearing the weak joints first. Returns True when the cell
-        recombines.
+        """kdext: the nascent D-loop `uid` is extended. The extended joint is
+        disassembled (Srs2/Mph1; Piazza 2019) and the search starts over from
+        the DSB bin (restart_search): a cell can extend several times, until
+        the search is stopped at r_stop (simulation.py). kdext is flat: donor
+        discrimination is done by koff2 clearing the weak joints first.
+        Returns True when the extension happened.
 
         `uid` comes from draw_dloop_fates; the liveness guard keeps it
         crash-safe.
@@ -1457,12 +1459,35 @@ class Filament:
             return False
 
         tracker.counter["n_recomb"] += 1
-        tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
-        tracker.t_recombination = t
+        tracker.extensions.append((t, dloop.donor_id))
+        if tracker.t_recombination == -1:
+            tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
+            tracker.t_recombination = t
         rec = tracker.dloops[uid]
         rec["t_recombination"] = t
         rec["period"] = t - int(rec["t_creation"]) + 1
+
+        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
+        self._remove_dloop_by_uid(uid)
+        self.restart_search(t, tracker)
         return True
+
+    def restart_search(self, t: int, tracker: tr.Tracker) -> None:
+        """Back to square one after an extension: the broken end, released from
+        the extended joint, searches afresh from the DSB bin, as at onset. Every
+        fragment and nascent D-loop is dropped, without being booked as koff1
+        or koff2. What belongs to the cell, not to the search, is kept: the
+        resection front and the Rdh54 map."""
+        for dlp in self.dloops.values():
+            tracker.remove_dloop(t, dlp.donor_id, dlp.size)
+            rec = tracker.dloops[dlp.uid]
+            rec["t_disruption"] = t
+            rec["period"] = t - rec["t_creation"] + 1
+        self.dloops = {}
+        self._dloop_nascent.clear()
+        # shed also reopens every site, those of the D-loops cleared above included
+        self.shed(t=t, tracker=tracker, frags=True, dloops=False)
+        self.move(self.dsb_bin_id, force=True)
 
     def shed(
             self,

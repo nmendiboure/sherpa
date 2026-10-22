@@ -91,11 +91,13 @@ class Simu:
                        #         competition with Rdh54 into one rate)
         "r_off2",      # 1/min   nascent D-loop reversal of a clean koff2_ref_nt joint
                        #         (per-joint koff2 lives in Filament._set_fate_probs)
-        "r_dext",      # 1/min   extension = recombination (terminal), flat
+        "r_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
+        "r_stop",      # 1/min   search stop after the first extension -> kstop (0 = never)
         "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
         "koff1",
         "kdloop",
+        "kstop",
         "p_koff1_ready",
         "p_kdloop_ready",
 
@@ -206,6 +208,7 @@ class Simu:
         self.r_dloop: float         = float(params["r_dloop"])
         self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
+        self.r_stop: float          = float(params["r_stop"])
         self.r_jump1_max: float     = float(params["r_jump1_max"])
         self.r_jump2: float         = float(params["r_jump2"])
         self.tau_open: float        = float(params["tau_open"])
@@ -217,6 +220,7 @@ class Simu:
         self.kon: float             = 0.0
         self.koff1: float           = 0.0
         self.kdloop: float          = 0.0
+        self.kstop: float           = 0.0
         self.kjump2: float          = 0.0
         self.p_koff1_ready: float   = 0.0
         self.p_kdloop_ready: float  = 0.0
@@ -284,6 +288,7 @@ class Simu:
         self.kon     = self.time_grid.rate_to_prob(self.r_on)
         self.koff1   = self.time_grid.rate_to_prob(self.r_off1)
         self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
+        self.kstop   = self.time_grid.rate_to_prob(self.r_stop)
         # No kjump1 counterpart: r_jump1 is time-dependent (tau_open) and its
         # clock starts at the cell's own cut time, so its per-step probability
         # is a per-cell array built in _run.
@@ -611,6 +616,13 @@ class Simu:
         r_elong          = self.r_elong
         dt_minutes       = self.time_grid.dt_minutes
 
+        # The search stops a Geometric(kstop) number of steps after the FIRST
+        # extension: Srs2, recruited by PCNA, strips Rad51 upstream of the
+        # extended joint (Mendiboure 2026). Extensions in between are recorded.
+        # r_stop = 0 (srs2 deletion): the search runs to the end.
+        kstop            = self.kstop
+        t_stop           = t_end
+
         for idx, t in enumerate(range(t_start, t_end)):
             # --- Resection front: open the sites exposed since last step ---
             # First, so this step's kon and extensions see the new ssDNA.
@@ -696,17 +708,17 @@ class Simu:
             for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
                 filament.dloop_disruption(uid, t=t, tracker=tracker)
 
-            recombination = False
-            for uid in kdext_uids:  # kdext -- extension = recombination (terminal)
-                if filament.dext(uid, t=t, tracker=tracker):
-                    recombination = True
-                    break
+            for uid in kdext_uids:  # kdext -- extension, the joint leaves the filament
+                first = filament.dext(uid, t=t, tracker=tracker) and tracker.counter["n_recomb"] == 1
+                if first and kstop > 0.0:
+                    t_stop = t + int(np.random.geometric(kstop))
 
             if t % capture_every == 0:
                 time_record = t // capture_every
                 filament.update_records(t=time_record, tracker=tracker)
 
-            if recombination:
+            if t >= t_stop:
+                tracker.t_stop = t
                 break
 
         self.tracker.summarize()

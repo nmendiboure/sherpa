@@ -86,6 +86,7 @@ PARAM_LABELS: dict[str, str] = {
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
     # extension / commitment
     "r_dext":               "$k_\\mathrm{dext}$",
+    "r_stop":               "$k_\\mathrm{stop}$",
     "l_half":               "$L_{1/2}$",
     "koff2_ref_nt":         "$L_\\mathrm{ref}$",
     "reject_stringency_S":  "$S$",
@@ -102,7 +103,7 @@ PARAM_LABELS: dict[str, str] = {
 # On a tick label it would be noise: the symbol identifies, the axis quantifies.
 PARAM_UNITS: dict[str, str] = {
     "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
-    "r_off2": "min$^{-1}$", "r_dext": "min$^{-1}$",
+    "r_off2": "min$^{-1}$", "r_dext": "min$^{-1}$", "r_stop": "min$^{-1}$",
     "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
     "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
     "tau_open": "min", "t_cut_tau": "min",

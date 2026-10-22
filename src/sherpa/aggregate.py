@@ -386,10 +386,13 @@ def _process_cells(cells_list: list[int], meta: dict):
     )
 
     # ECDF placeholders
+    # {d}_t_recombination is the first extension on donor d: its ECDF is the
+    # DLE, the fraction of broken molecules extended on d (Piazza 2019).
     ecdf_dict = {
         "t_1st_association": np.zeros(timepoints),
         "t_1st_dloop": np.zeros(timepoints),
         "t_recombination": np.zeros(timepoints),
+        "t_stop": np.zeros(timepoints),
     }
     for d in donors:
         ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints)
@@ -773,7 +776,7 @@ def _save_and_plot(
     # the legacy fallback (higher-mean donor auto-placed on top) only runs for
     # two donors: over all pairs it grew as C(N, 2), 552 figures for 24 donors.
     # DLC uses the raw per-cell occupancy (crosslinker == 1); DLE uses the
-    # recombination ECDF (extension = recombination).
+    # ECDF of the first extension on each donor.
     if donor_ratios:
         ratio_pairs, auto_orient = donor_ratios, False
     elif len(donor_names) == 2:
