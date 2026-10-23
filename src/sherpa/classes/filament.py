@@ -75,10 +75,25 @@ class Filament:
 
     In each competition the forward rate is flat and the backward rate carries
     the stability of the paired tract, counted in Rad51 triplets (n_triplets):
-      koff1 = r_off1 * koff1_adj**min(n, n(l_min))       vs  kdloop = r_dloop
+      koff1 = r_off1 * koff1_adj**min(n, n(koff1_clip_nt))  vs  kdloop = r_dloop
       koff2 = r_off2 * 2**(-3 (n - n_ref) / l_half) * S**m  vs  kdext = r_dext
-    l_min is the single length scale of nucleation: koff1 stops decreasing
-    past it, and a fragment or a D-loop shorter than it cannot form a joint.
+    koff1 stops decreasing past koff1_clip_nt matched nt. l_min is the shortest
+    matched length a fragment needs to become a D-loop.
+
+    D-loop extension is not a single event. Before Pol delta can copy the
+    donor, proteins have to be brought to the 3' end of the invading strand,
+    one after the other. For example:
+      1. Rad54 clears Rad51 off the 3' end, so the end is free,
+      2. RFC binds the primer/template junction and loads the PCNA clamp,
+      3. Pol delta binds PCNA and starts synthesis.
+    The synthesis itself is fast (~45 kb/h in BIR, Mendiboure 2026: the 396 nt
+    read by the DLE assay take ~30 s). What takes time is the assembly. So
+    kdext is cut into n_dext steps in a row, each at n_dext * r_dext. The mean
+    time to extension stays 1/r_dext, but the times are less spread out
+    (CV = 1/sqrt(n_dext)), and a D-loop that just formed cannot extend right
+    away. The steps are a model, not one step per protein. If koff2 undoes the
+    D-loop halfway, what was assembled on it is lost. n_dext = 1 is the old
+    single exponential.
 
     How an event becomes an action on one specific entity
     -----------------------------------------------------
@@ -185,6 +200,7 @@ class Filament:
         # koff2 (1/min) of a clean joint, indexed by n_triplets.
         "_koff2_rate_table",
         "_r_dext",
+        "_n_dext",
         "_time_grid",
         # =====================================================================
         # Private per-replicate mutable helpers
@@ -280,6 +296,7 @@ class Filament:
         self._koff1_adj_table: tuple[float, ...] = ()
         self._koff2_rate_table: tuple[float, ...] = ()
         self._r_dext: float = 0.0
+        self._n_dext: int = 1
         self._time_grid: kn.TimeGrid | None = None
         self.l_min: int = -1
         self.rdh54_per_kb: float = -1.0
@@ -513,10 +530,12 @@ class Filament:
             *,
             koff1_adj: float,
             l_min: int,
+            koff1_clip_nt: int | None = None,
             rdh54_per_kb: float,
             rdh54_blocks_elongation: bool = True,
             r_off2: float,
             r_dext: float,
+            n_dext: int = 1,
             l_half: float,
             koff2_ref_nt: int,
             reject_stringency_S: float = 1.0,
@@ -530,21 +549,29 @@ class Filament:
 
         koff1 models disruption of Rad51-bound presynaptic fragments. With a
         3-nt Rad51 footprint, stabilization steps by triplets (koff1_adj=0.7 ->
-        1.0, 0.7, 0.49, ...). Past l_min matched nt the table holds its value:
-        a tract that long is already unique in the yeast genome and the
+        1.0, 0.7, 0.49, ...). Past koff1_clip_nt matched nt the table holds its
+        value: a tract that long is already unique in the yeast genome and the
         per-triplet stabilization plateaus (Qi 2015); without that floor the
         geometric decay runs to ~0 and makes long fragments irreversible.
+        koff1_clip_nt = None takes l_min.
+
+        l_min is the shortest matched length for a fragment to become a D-loop.
 
         koff2 follows the same per-triplet law, on a gentler slope: it halves
         every l_half matched nt and equals r_off2 for a clean joint of
         koff2_ref_nt. Each mismatch multiplies it by reject_stringency_S.
-        kdext = r_dext is flat.
+        kdext is flat: n_dext steps of n_dext * r_dext each, so the mean time
+        to extension is 1/r_dext whatever n_dext.
         """
         koff1_adj = float(koff1_adj)
         l_min = int(l_min)
+        koff1_clip_nt = l_min if koff1_clip_nt is None else int(koff1_clip_nt)
         rdh54_per_kb = float(rdh54_per_kb)
         r_off2 = float(r_off2)
         r_dext = float(r_dext)
+        if n_dext != int(n_dext) or int(n_dext) < 1:
+            raise ValueError(f"n_dext must be an integer >= 1 (got {n_dext}).")
+        n_dext = int(n_dext)
         l_half = float(l_half)
         koff2_ref_nt = int(koff2_ref_nt)
         reject_stringency_S = float(reject_stringency_S)
@@ -553,6 +580,11 @@ class Filament:
             raise ValueError(
                 f"l_min ({l_min}) must be >= ksize ({self.ksize}): below the "
                 "seed length every fragment would already be D-loop ready."
+            )
+        if koff1_clip_nt < self.ksize:
+            raise ValueError(
+                f"koff1_clip_nt ({koff1_clip_nt}) must be >= ksize ({self.ksize}): "
+                "below the seed length koff1 would not depend on length at all."
             )
         if rdh54_per_kb < 0.0:
             raise ValueError("rdh54_per_kb must be >= 0.")
@@ -567,7 +599,7 @@ class Filament:
             )
 
         max_power = (self.size // 3) + 2
-        clip_power = n_triplets(l_min, self.ksize)
+        clip_power = n_triplets(koff1_clip_nt, self.ksize)
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
@@ -576,6 +608,7 @@ class Filament:
             r_off2 * 2.0 ** (-3.0 * (i - n_ref) / l_half) for i in range(max_power)
         )
         self._r_dext = r_dext
+        self._n_dext = n_dext
         self._time_grid = time_grid
         self.l_min = l_min
         self.rdh54_per_kb = rdh54_per_kb
@@ -632,6 +665,7 @@ class Filament:
         new._koff1_adj_table = self._koff1_adj_table
         new._koff2_rate_table = self._koff2_rate_table
         new._r_dext = self._r_dext
+        new._n_dext = self._n_dext
         new._time_grid = self._time_grid
         new.l_min = self.l_min
         new.rdh54_per_kb = self.rdh54_per_kb
@@ -773,7 +807,7 @@ class Filament:
         isolated interspersed mismatch does not count as stabilizing duplex
         (Danilowicz/Prentiss energetics). Returns the per-attempt probability
         that a koff1 firing actually disrupts the fragment -- smaller = more
-        stable. The per-triplet decay is floored past l_min matched nt (the
+        stable. The per-triplet decay is floored past koff1_clip_nt matched nt (the
         table is pre-clipped in bind_dataset_params)."""
         n = n_triplets(fragment.size - fragment.n_mismatches, self.ksize)
         return self._koff1_adj_table[n]
@@ -783,13 +817,18 @@ class Filament:
         once at its creation (its size and mismatches never change after).
 
         koff2 is read from the clean-joint table, then raised by S per tolerated
-        mismatch (heteroduplex rejection). kdext is flat. The two compete
-        exactly: p_off + p_ext = 1 - exp(-(koff2 + kdext) dt)."""
+        mismatch (heteroduplex rejection). p_ext is the chance to pass ONE of
+        the n_dext extension steps (rate n_dext * r_dext). koff2 is the same at
+        every step: we assume a joint is no harder to undo once RFC/PCNA are
+        on it. The
+        two compete exactly:
+        p_off + p_ext = 1 - exp(-(koff2 + n_dext * r_dext) dt)."""
         m = dloop.n_mismatches
         koff2 = self._koff2_rate_table[n_triplets(dloop.size - m, self.ksize)]
         if m:
             koff2 *= self.reject_stringency_S ** m
-        p_off, p_ext = self._time_grid.competing_rates_to_probs(koff2, self._r_dext)
+        p_off, p_ext = self._time_grid.competing_rates_to_probs(
+            koff2, self._n_dext * self._r_dext)
         dloop.p_off = p_off
         dloop.p_any = p_off + p_ext
 
@@ -1312,8 +1351,12 @@ class Filament:
         probabilities set at its creation (_set_fate_probs):
 
             u < p_off          -> koff2 (reversal)
-            p_off <= u < p_any -> kdext (recombination)
+            p_off <= u < p_any -> one more extension step; after the n_dext-th
+                                  the D-loop is extended (kdext)
             otherwise          -> stays nascent
+
+        With n_dext = 3, for instance: step 1 clears the 3' end, step 2 loads
+        PCNA, step 3 brings Pol delta and the D-loop goes to kdext_uids.
 
         One draw can only fall in one interval, so a joint gets at most one fate
         per step. Called on the start-of-step pool, before kdloop adds new joints.
@@ -1323,13 +1366,16 @@ class Filament:
         koff2_uids: list[int] = []
         kdext_uids: list[int] = []
         dloops = self.dloops
+        n_dext = self._n_dext
         for uid in self._dloop_nascent:
             dloop = dloops[uid]
             u = random.random()
             if u < dloop.p_off:
                 koff2_uids.append(uid)
             elif u < dloop.p_any:
-                kdext_uids.append(uid)
+                dloop.dext_step += 1
+                if dloop.dext_step == n_dext:
+                    kdext_uids.append(uid)
         return koff2_uids, kdext_uids
 
     def kmer_sampling(

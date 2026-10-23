@@ -211,12 +211,12 @@ class SimulationsOrchestrator:
             )
 
     def _bind_filament(self, dparams: dict) -> None:
-        old = [k for k in ("dloop_min_size", "koff1_clip_nt", "joint_l_min",
+        old = [k for k in ("dloop_min_size", "joint_l_min",
                            "joint_hill_n", "koff2_l_min", "koff2_hill_n") if k in dparams]
         if old:
             raise ValueError(
-                f"Parameters {old} are gone: dloop_min_size and koff1_clip_nt are "
-                "merged into l_min, and the Hill gate on kdext is replaced by a "
+                f"Parameters {old} are gone: dloop_min_size is now l_min, "
+                "and the Hill gate on kdext is replaced by a "
                 "length-dependent koff2 (l_half, koff2_ref_nt). See yaml/Lys2_LY.yaml."
             )
         # dloop_mean_spacing (nt): name of older batches.
@@ -226,11 +226,13 @@ class SimulationsOrchestrator:
         self.filament.bind_dataset_params(
             koff1_adj=dparams["koff1_adj"],
             l_min=dparams["l_min"],
+            koff1_clip_nt=dparams.get("koff1_clip_nt"),
             rdh54_per_kb=per_kb,
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
             r_off2=dparams["r_off2"],
             r_dext=dparams["r_dext"],
+            n_dext=dparams.get("n_dext", 1),
             l_half=dparams["l_half"],
             koff2_ref_nt=dparams["koff2_ref_nt"],
             reject_stringency_S=dparams.get("reject_stringency_S", 1.0),

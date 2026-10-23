@@ -30,6 +30,9 @@ class Dloop(object):
         # u < p_off -> koff2, p_off <= u < p_any -> kdext.
         'p_off',
         'p_any',
+        # Extension steps already passed (e.g. PCNA loaded), 0..n_dext-1.
+        # Lost with the joint if it reverses (koff2).
+        'dext_step',
     )
 
     def __init__(
@@ -71,6 +74,7 @@ class Dloop(object):
 
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0
+        self.dext_step: int         = 0
 
     # ------------------------------------------------------------------
     # Computed position views — O(1), zero memory

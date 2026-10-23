@@ -66,7 +66,7 @@ PARAM_LABELS: dict[str, str] = {
     "r_off1":               "$k_\\mathrm{off1}$",
     "r_elong":              "$v_\\mathrm{elong}$",
     "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
-    "koff1_clip_nt":        "$L_\\mathrm{clip}$",       # older batches, merged into l_min
+    "koff1_clip_nt":        "$L_\\mathrm{clip}$",
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
     "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
@@ -86,6 +86,7 @@ PARAM_LABELS: dict[str, str] = {
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
     # extension / commitment
     "r_dext":               "$k_\\mathrm{dext}$",
+    "n_dext":               "$n_\\mathrm{dext}$",
     "r_stop":               "$k_\\mathrm{stop}$",
     "l_half":               "$L_{1/2}$",
     "koff2_ref_nt":         "$L_\\mathrm{ref}$",
