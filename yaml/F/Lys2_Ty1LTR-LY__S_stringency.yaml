@@ -12,20 +12,26 @@ parameters:
   r_off1:    0.7
   r_dloop:   0.2
 
-  r_off2:    0.01
+  r_off2:    0.002   # koff2 of a clean joint of koff2_ref_nt
   r_dext:    0.2
+  n_dext:    3       # extension in n_dext steps (e.g. Rad51 off the 3' end, PCNA, Pol delta),
+                     # each at n_dext * r_dext: same mean 1/r_dext, less spread out
+  r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
   r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
-  koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 18
+  koff1_clip_nt: 20   # koff1 stops decreasing past this matched length (Qi 2015)
+  l_min: 20           # min matched length for a fragment to become a D-loop
 
-  joint_l_min: 80
-  joint_hill_n: 4
+  # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
+  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  l_half: 25
+  koff2_ref_nt: 250
   reject_stringency_S:
-      [1.00, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.49, 1.58, 1.68, 1.78, 1.88, 1.99, 2.11, 2.23, 2.36, 2.50]
+    [ 1, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.49, 1.58, 1.68,
+      1.78, 1.88, 1.99, 2.11, 2.23, 2.36, 2.5 ]
 
   # --- Filament cis/trans telegraph -------------------------------------
 

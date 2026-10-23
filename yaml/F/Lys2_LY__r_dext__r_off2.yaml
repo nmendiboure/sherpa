@@ -12,35 +12,32 @@ parameters:
   r_off1:    0.7
   r_dloop:   0.2
 
-  r_off2: [
-    0.0, 0.001, 0.00148, 0.002, 0.00251, 0.00316, 0.00397,
-    0.00498, 0.00626, 0.00787, 0.00989, 0.0124, 0.0156,
-    0.0196, 0.0246, 0.0310, 0.0389, 0.0489, 0.0614, 0.0771,
-    0.0969, 0.122, 0.153, 0.192, 0.242, 0.303, 0.381,
-    0.479, 0.602, 0.756, 0.950, 1.20
-  ]
-
-  r_dext:  [
-    0.002, 0.00251, 0.00316, 0.00397, 0.00498,
-    0.00626, 0.00787, 0.00989, 0.0124, 0.0156,
-    0.0196, 0.0246, 0.0310, 0.0389, 0.0489,
-    0.0614, 0.0771, 0.0969, 0.122, 0.153,
-    0.192, 0.242, 0.303, 0.381, 0.479,
-    0.602, 0.756, 0.950, 1.20, 1.50, 1.9
-  ]
-
-  r_elong:    300
+  r_off2:
+    [ 0, 0.0005, 0.00066, 0.00087, 0.0011, 0.0015, 0.002, 0.0026, 0.0035, 0.0046,
+      0.006, 0.0079, 0.01, 0.014, 0.018, 0.024, 0.032, 0.042, 0.055, 0.072,
+      0.096, 0.13, 0.17, 0.22, 0.29, 0.38, 0.5, 0.66, 0.87, 1.2,
+      1.5, 2 ]
+  r_dext:
+    [ 0.002, 0.00251, 0.00316, 0.00397, 0.00498, 0.00626, 0.00787, 0.00989, 0.0124, 0.0156,
+      0.0196, 0.0246, 0.031, 0.0389, 0.0489, 0.0614, 0.0771, 0.0969, 0.122, 0.153,
+      0.192, 0.242, 0.303, 0.381, 0.479, 0.602, 0.756, 0.95, 1.2, 1.5,
+      1.9 ]
+  n_dext:    3       # extension in n_dext steps (e.g. Rad51 off the 3' end, PCNA, Pol delta),
+                     # each at n_dext * r_dext: same mean 1/r_dext, less spread out
+  r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
+  r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
-  # For SC stability :
   koff1_adj:  0.7
-  koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 18
+  koff1_clip_nt: 20   # koff1 stops decreasing past this matched length (Qi 2015)
+  l_min: 20           # min matched length for a fragment to become a D-loop
 
-  joint_l_min: 80
-  joint_hill_n: 4
-  reject_stringency_S: 1.4
+  # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
+  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  l_half: 25
+  koff2_ref_nt: 250
+  reject_stringency_S: 1.3
 
   # --- Filament cis/trans telegraph -------------------------------------
 
@@ -49,6 +46,7 @@ parameters:
   tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
+
   t_cut_tau: 22
   r_resec:   65
 
