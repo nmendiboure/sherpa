@@ -4,34 +4,38 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 1                   # seconds
-  capture_every_min: 2    # recording stride (min)
+  dt: 2
+  capture_every_min: 2
 
   # --- Kinetic rates ----------------------------------------------------
-
-  r_on: [0.0010, 0.0013, 0.0018, 0.0024, 0.0032, 0.0042, 0.0056, 0.0074, 0.0098, 0.0130,
-         0.0172, 0.0228, 0.0302, 0.0400, 0.0530, 0.0702, 0.0930, 0.1230, 0.1630, 0.2160,
-         0.2860, 0.3790, 0.5020, 0.6650, 0.8810, 1.1670, 1.5470, 2.0500, 2.7160, 3.5000]
-
-  r_off1: [0.0010, 0.0013, 0.0018, 0.0024, 0.0032, 0.0042, 0.0056, 0.0074, 0.0098, 0.0130,
-         0.0172, 0.0228, 0.0302, 0.0400, 0.0530, 0.0702, 0.0930, 0.1230, 0.1630, 0.2160,
-         0.2860, 0.3790, 0.5020, 0.6650, 0.8810, 1.1670, 1.5470, 2.0500, 2.7160, 3.5000]
-
+  r_on:
+    [ 0.001, 0.0013, 0.0018, 0.0024, 0.0032, 0.0042, 0.0056, 0.0074, 0.0098, 0.013,
+      0.0172, 0.0228, 0.0302, 0.04, 0.053, 0.0702, 0.093, 0.123, 0.163, 0.216,
+      0.286, 0.379, 0.502, 0.665, 0.881, 1.167, 1.547, 2.05, 2.716, 3.5 ]
+  r_off1:
+    [ 0.001, 0.0013, 0.0018, 0.0024, 0.0032, 0.0042, 0.0056, 0.0074, 0.0098, 0.013,
+      0.0172, 0.0228, 0.0302, 0.04, 0.053, 0.0702, 0.093, 0.123, 0.163, 0.216,
+      0.286, 0.379, 0.502, 0.665, 0.881, 1.167, 1.547, 2.05, 2.716, 3.5 ]
   r_dloop:   0.2
-  r_off2:    0.01
+
+  r_off2:    0.002   # koff2 of a clean joint of koff2_ref_nt
   r_dext:    0.2
-  r_elong:    300
+  n_dext:    3       # extension in n_dext steps (e.g. Rad51 off the 3' end, PCNA, Pol delta),
+                     # each at n_dext * r_dext: same mean 1/r_dext, less spread out
+  r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
+  r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
-  koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 18
+  koff1_clip_nt: 20   # koff1 stops decreasing past this matched length (Qi 2015)
+  l_min: 20           # min matched length for a fragment to become a D-loop
 
-  # For D-loop stability :
-  joint_l_min: 80
-  joint_hill_n: 4
-  reject_stringency_S: 1.4
+  # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
+  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  l_half: 25
+  koff2_ref_nt: 250
+  reject_stringency_S: 1.3
 
   # --- Filament cis/trans telegraph -------------------------------------
 
@@ -40,6 +44,7 @@ parameters:
   tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
+
   t_cut_tau: 22
   r_resec:   65
 
