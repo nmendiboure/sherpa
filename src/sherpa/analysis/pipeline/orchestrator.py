@@ -58,8 +58,6 @@ def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
                              f"the full simulated duration")
     if np.any(mean < 0):
         raise ValueError(f"{kind} curve {path}: mean must be >= 0")
-    if kind == "DLE" and np.any(np.diff(mean) < -1e-9):
-        raise ValueError(f"DLE curve {path}: mean is a CDF and must be non-decreasing")
     return df
 
 
