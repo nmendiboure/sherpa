@@ -679,6 +679,21 @@ class JointFitStage(Stage):
                 keys = [q for q in cond if q != p]
                 sub = t[np.logical_and.reduce([t[q].between(*cond[q]).to_numpy() for q in keys])] \
                     if keys else t
+                if sub.empty:
+                    # the boxes kept on the other parameters share no sim: a sparse acceptance
+                    # (a handful of accepted sims, each a different corner of a QMC design) gives
+                    # one narrow box per parameter and their conjunction is void. Nothing to
+                    # re-read, so the previous pass's box and verdict stand.
+                    new_box[p] = box[p]
+                    new_contrast[p] = contrast_prev.get(p, 0.0)
+                    screen_rows.append({
+                        "pass": tag, "param": p, "screen_on": screen_on,
+                        "cond_on": "+".join(keys), "n_levels": 0, "n_sims_min": 0,
+                        "level_best": np.nan, "frac_best": np.nan, "frac_worst": np.nan,
+                        "contrast": np.nan, "p_homogeneity": np.nan, "p_rank": np.nan,
+                        "keep_lo": box[p][0], "keep_hi": box[p][1], "n_keep": 0,
+                        "flag": "empty_cond"})
+                    continue
                 g = sub.groupby(p)
                 n = g.size()
                 rate = g[screen_on].mean()
