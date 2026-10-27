@@ -22,7 +22,6 @@ from os.path import join
 import numpy as np
 import yaml
 
-from sherpa.classic.classes.fragment import EdgeReason
 from sherpa.reduced import cache
 from sherpa.reduced.kmerus.store import Kmerus
 from sherpa.reduced.walls.store import Walls
@@ -30,7 +29,12 @@ from sherpa.reduced.walls.store import Walls
 WINDOW = 16          # nt compared per pass on the 3' side
 CHUNK = 1 << 18      # pairs per pass, keeps the (pairs x WINDOW) arrays ~30 MB
 
-# 5' stop codes. The 3' side reuses EdgeReason so stop3 reads like fragment.edge_reason.
+# 3' stop codes, same values as EdgeReason in the SHERPA Fragment
+STOP3_DONOR_END = 2
+STOP3_FILAMENT_END = 3
+STOP3_MISMATCH = 4
+
+# 5' stop codes
 STOP5_FILAMENT = 0
 STOP5_DONOR = 1
 STOP5_MISMATCH = 2
@@ -77,7 +81,7 @@ def walls_3p(F, G, a, b, avail, boundary, gap):
         r = active[hit]
         w3[r] = done + c[hit]
         n_mm[r] += np.cumsum(mm, axis=1)[hit, c[hit]] - 1
-        stop[r] = EdgeReason.MISMATCH
+        stop[r] = STOP3_MISMATCH
 
         # ran out of sequence
         r = active[end]
@@ -156,7 +160,7 @@ def build(kmerus: Kmerus, sequence, mm_gap, l_min_detail):
     avail_don = gsize - (pos + ksize)
     avail = np.minimum(avail_flt, avail_don)
     # same tie rule as _extension_rad51
-    boundary = np.where(avail_don <= avail_flt, EdgeReason.DONOR_END, EdgeReason.FILAMENT_END)
+    boundary = np.where(avail_don <= avail_flt, STOP3_DONOR_END, STOP3_FILAMENT_END)
 
     w3 = np.empty(n, dtype=np.int64)
     stop3 = np.empty(n, dtype=np.uint8)

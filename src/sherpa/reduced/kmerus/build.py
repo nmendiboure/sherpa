@@ -21,9 +21,33 @@ from os.path import basename, join
 
 import numpy as np
 
-import sherpa.classic.classes.genome as gn
 from sherpa.reduced import cache
 from sherpa.reduced.kmerus.store import Kmerus, encode
+
+
+# complement of every IUPAC letter, so a reverse complement never loses a base
+COMPLEMENT = bytes.maketrans(b"acgtrymkbdhvnswACGTRYMKBDHVNSW", b"tgcayrkmvhdbnswTGCAYRKMVHDBNSW")
+
+
+def read_fasta(path):
+    # {chr id: lowercase sequence as bytes}, in file order. Only "chr<int>" records are kept,
+    # the id being the integer (">chr5  (576,874 bp)" -> 5).
+    chroms, name, lines = {}, None, []
+    with open(path) as fh:
+        for line in fh:
+            if line.startswith(">"):
+                if name is not None:
+                    chroms[name] = "".join(lines).lower().encode()
+                head = line[1:].split()[0].lower()
+                name = int(head[3:]) if head.startswith("chr") and head[3:].isdigit() else None
+                if name is None:
+                    print(f"[KMR] [WARN] {head} skipped, not chr<int>", flush=True)
+                lines = []
+            elif name is not None:
+                lines.append(line.strip())
+    if name is not None:
+        chroms[name] = "".join(lines).lower().encode()
+    return chroms
 
 
 def describe(fasta_path, ksize):
@@ -39,15 +63,15 @@ def describe(fasta_path, ksize):
 
 def build(fasta_path, ksize):
     t0 = time.time()
-    genome = gn.Genome(fasta_path=fasta_path, binsize=1)
+    chroms = read_fasta(fasta_path)
 
     # Glue the sequences, chromosomes in fasta order, watson then crick
     parts, chrom, strand, start, size = [], [], [], [], []
     codes, where = [], []
     offset = 0
-    for chr_id, seqs in genome.chr_sequences_bytes.items():
-        for st in (0, 1):
-            seq = seqs[st]
+    for chr_id, watson in chroms.items():
+        crick = watson.translate(COMPLEMENT)[::-1]
+        for st, seq in ((0, watson), (1, crick)):
             c = encode(seq, ksize)
             ok = np.flatnonzero(c >= 0)
             codes.append(c[ok])
@@ -80,7 +104,7 @@ def build(fasta_path, ksize):
     }
     stats = {
         "genome_size": int(offset),
-        "chromosomes": {int(c): int(s) for c, s in genome.chr_sizes.items()},
+        "chromosomes": {int(c): len(s) for c, s in chroms.items()},
         "n_occ": int(len(codes)),
         "n_kmers_seen": int((counts > 0).sum()),
     }
