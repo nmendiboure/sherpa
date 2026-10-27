@@ -13,8 +13,11 @@
     <option name="IS_MODULE_SDK" value="true" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
+    <option name="DEBUG_JUST_MY_CODE" value="true" />
+    <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+    <option name="RUN_TOOL" value="" />
     <option name="SCRIPT_NAME" value="$PROJECT_DIR$/src/sherpa/reduced/hicmap/build.py" />
-    <option name="PARAMETERS" value="-m $USER_HOME$/Documents/projects-data/sherpa/inputs/hic/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -r 5kb -o $USER_HOME$/Documents/projects-data/sherpa/inputs" />
+    <option name="PARAMETERS" value="-m $PROJECT_DIR$/../../projects-data/sherpa/inputs/hicmap/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -r 5kb -o $PROJECT_DIR$/../../projects-data/sherpa/inputs" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="false" />
