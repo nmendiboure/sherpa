@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.sweep import common as C
 
 import figures as FG
 

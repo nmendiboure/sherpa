@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.sweep import common as C
 
 import figures as FG
 

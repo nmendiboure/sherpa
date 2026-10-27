@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import matplotlib
 import matplotlib.colors as mcolors
@@ -10,10 +10,10 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.classic.analysis import (C, CMAP_IMP, TEXT_WIDTH, apply_style, colorbar,
-                                     label_len, log_params, new_figure, param_label, save,
-                                     tidy)
-from sherpa.classic.analysis import axis_scale, pretty_label
+from sherpa.classic.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, apply_style, colorbar,
+                                           label_len, log_params, new_figure, param_label, save,
+                                           tidy)
+from sherpa.classic.analysis.pipeline.metrics import axis_scale, pretty_label
 
 
 # --------------------------------------------------------------------------- #
@@ -30,7 +30,7 @@ def order_params(imp: pd.DataFrame) -> list[str]:
 
 def order_targets(imp: pd.DataFrame) -> list[str]:
     """Observables in KEY_METRICS_FAMILIES order, which is the biological one."""
-    from sherpa.classic.analysis import KEY_METRICS_FAMILIES
+    from sherpa.classic.analysis.pipeline.metrics import KEY_METRICS_FAMILIES
     declared = [m for fam in KEY_METRICS_FAMILIES.values() for m in fam]
     present = list(dict.fromkeys(imp["target"]))
     return [m for m in declared if m in present] + [m for m in present if m not in declared]

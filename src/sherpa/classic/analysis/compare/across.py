@@ -29,9 +29,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from sherpa.classic.analysis import JOINT, log
-from sherpa.classic.analysis import (TEXT_WIDTH, apply_style, new_figure, param_label, save,
-                                     series_colours, tidy)
+from sherpa.classic.analysis.compare.load import JOINT, log
+from sherpa.classic.analysis.figures.style import (TEXT_WIDTH, apply_style, new_figure, param_label, save,
+                                           series_colours, tidy)
 
 # One hue per chain. These collide with the observable colours on purpose-free ground: no figure
 # in this module draws an observable, so the collision cannot be misread here the way it could on

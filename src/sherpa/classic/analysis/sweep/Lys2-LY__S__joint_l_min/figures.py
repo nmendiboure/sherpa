@@ -3,10 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 
-from sherpa.classic.analysis import style as S
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.figures import style as S
+from sherpa.classic.analysis.sweep import common as C
 
 X, Y = "reject_stringency_S", "joint_l_min"
 KNOB_TITLE = {X: "Divergence rejection", Y: "Size gate"}

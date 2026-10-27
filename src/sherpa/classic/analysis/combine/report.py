@@ -36,15 +36,15 @@ import pandas as pd
 import yaml
 from scipy.stats import chi2
 
-import sherpa.utils as utils
+import sherpa.classic.utils as utils
 from sherpa.classic.analysis import figures as FIG
-from sherpa.classic.analysis import figures as CF
-from sherpa.classic.analysis import join, load_all, log
-from sherpa.classic.analysis import calibration as FCAL, posterior as FPOST
-from sherpa.classic.analysis import set_label
-from sherpa.classic.analysis import sensitivity as S
-from sherpa.classic.analysis import AnalysisConfig
-from sherpa.classic.analysis import _emit_posterior
+from sherpa.classic.analysis.combine import figures as CF
+from sherpa.classic.analysis.combine.load import join, load_all, log
+from sherpa.classic.analysis.figures import calibration as FCAL, posterior as FPOST
+from sherpa.classic.analysis.figures.style import set_label
+from sherpa.classic.analysis.pipeline import sensitivity as S
+from sherpa.classic.analysis.pipeline.config import AnalysisConfig
+from sherpa.classic.analysis.pipeline.stages import _emit_posterior
 
 COMBINE_FILE = "combination.yaml"
 

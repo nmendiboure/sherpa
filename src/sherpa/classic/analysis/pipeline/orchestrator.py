@@ -16,9 +16,9 @@ import pandas as pd
 import yaml
 
 import sherpa.classic.analysis.io.batch as io_batch
-from sherpa.classic.analysis import read_exp_curve
-from sherpa.classic.analysis import fourc as FC
-from sherpa.classic.analysis import AnalysisConfig, DLC_SMOOTHING_K
+from sherpa.classic.analysis.io.experiment import read_exp_curve
+from sherpa.classic.analysis.pipeline import fourc as FC
+from sherpa.classic.analysis.pipeline.config import AnalysisConfig, DLC_SMOOTHING_K
 
 CALIB_FILE = "calibration.yaml"
 

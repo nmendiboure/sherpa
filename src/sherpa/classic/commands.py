@@ -18,14 +18,14 @@ from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
-import sherpa.aggregate as ag
-import sherpa.classes.donor as dn
-import sherpa.classes.filament as fl
-import sherpa.classes.genome as ge
-import sherpa.classes.kinetics as kn
-import sherpa.classes.orchestrator as orc
-import sherpa.kmerization as km
-import sherpa.utils as ut
+import sherpa.classic.aggregate as ag
+import sherpa.classic.classes.donor as dn
+import sherpa.classic.classes.filament as fl
+import sherpa.classic.classes.genome as ge
+import sherpa.classic.classes.kinetics as kn
+import sherpa.classic.classes.orchestrator as orc
+import sherpa.classic.kmerization as km
+import sherpa.classic.utils as ut
 
 # MPI
 COMM = MPI.COMM_WORLD
@@ -1352,8 +1352,8 @@ class Compare(AbstractCommand):
     """
 
     def execute(self):
-        from sherpa.classic.analysis import CompareConfig
-        from sherpa.classic.analysis import report
+        from sherpa.classic.analysis.compare.config import CompareConfig
+        from sherpa.classic.analysis.compare import report
 
         calibs = self.args["--calib"]
         if len(calibs) < 2:
@@ -1433,7 +1433,7 @@ class Combine(AbstractCommand):
 
     def execute(self):
         import re
-        from sherpa.classic.analysis import CombineConfig, run
+        from sherpa.classic.analysis.combine import CombineConfig, run
 
         calibs = self.args["--calib"]
         if len(calibs) < 2:
@@ -1465,7 +1465,7 @@ def _opt(args, key):
 
 def _run_analysis(cfg, registry, sel, recompute):
     """Pick the stages named in -s (or all of them, in order) and run them on one analysis."""
-    from sherpa.classic.analysis import AnalysisOrchestrator
+    from sherpa.classic.analysis.pipeline.orchestrator import AnalysisOrchestrator
 
     classes = {c.name: c for c in registry}
     sel = (sel or "all").strip().lower()
@@ -1518,8 +1518,8 @@ class Importance(AbstractCommand):
     """
 
     def execute(self):
-        from sherpa.classic.analysis import AnalysisConfig
-        from sherpa.classic.analysis import stages as st
+        from sherpa.classic.analysis.pipeline.config import AnalysisConfig
+        from sherpa.classic.analysis.pipeline import stages as st
 
         batch = self.args["--batch"]
         ut.check_if_exists(batch)
@@ -1596,8 +1596,8 @@ class Calibrate(AbstractCommand):
 
     def execute(self):
         import re
-        from sherpa.classic.analysis import AnalysisConfig, CALIB_PREFIX
-        from sherpa.classic.analysis import stages as st
+        from sherpa.classic.analysis.pipeline.config import AnalysisConfig, CALIB_PREFIX
+        from sherpa.classic.analysis.pipeline import stages as st
 
         batch = self.args["--batch"]
         ut.check_if_exists(batch)

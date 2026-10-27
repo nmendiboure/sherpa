@@ -2,7 +2,7 @@
 # Homology length: three filaments (LY 2.1 kb, L 1.0 kb, L500 0.5 kb) searching the same allelic
 # donor LYS2, nothing else varying (Fig. 7).
 #
-#   python src/sherpa/analysis/sweep/Lys2-L500-L-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
+#   python src/sherpa/classic/analysis/sweep/Lys2-L500-L-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
 #       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>] [--sem]
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
 import figures as FG                                                    # noqa: E402
-from sherpa.classic.analysis import common as C                           # noqa: E402
-from sherpa.classic.analysis import read_exp_curve                # noqa: E402
+from sherpa.classic.analysis.sweep import common as C                           # noqa: E402
+from sherpa.classic.analysis.io.experiment import read_exp_curve                # noqa: E402
 
 
 def summary(data, n_hours):

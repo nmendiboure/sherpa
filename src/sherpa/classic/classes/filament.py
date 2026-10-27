@@ -9,14 +9,14 @@ import numpy as np
 from numpy.lib.npyio import NpzFile
 from numpy.typing import NDArray
 
-import sherpa.classes.dloop as dl
-import sherpa.classes.donor as dn
-import sherpa.classes.fragment as fg
-import sherpa.classes.genome as gn
-import sherpa.classes.kinetics as kn
-import sherpa.classes.occupancy as oc
-import sherpa.classes.tracker as tr
-from sherpa.classes.indexset import IndexedSet
+import sherpa.classic.classes.dloop as dl
+import sherpa.classic.classes.donor as dn
+import sherpa.classic.classes.fragment as fg
+import sherpa.classic.classes.genome as gn
+import sherpa.classic.classes.kinetics as kn
+import sherpa.classic.classes.occupancy as oc
+import sherpa.classic.classes.tracker as tr
+from sherpa.classic.classes.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080

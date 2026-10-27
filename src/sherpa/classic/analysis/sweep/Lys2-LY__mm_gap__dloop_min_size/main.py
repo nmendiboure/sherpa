@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # Discrimination at the synaptic complex, before D-loop formation: gmm x Lmin (Fig. 5B, C).
 #
-#   python src/sherpa/analysis/sweep/Lys2-LY__mm_gap__dloop_min_size/main.py -b <batch> [-o OUT]
+#   python src/sherpa/classic/analysis/sweep/Lys2-LY__mm_gap__dloop_min_size/main.py -b <batch> [-o OUT]
 
 from __future__ import annotations
 

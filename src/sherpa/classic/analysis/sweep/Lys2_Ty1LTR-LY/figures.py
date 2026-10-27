@@ -3,9 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import matplotlib.pyplot as plt
 
-from sherpa.classic.analysis import style as S
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.figures import style as S
+from sherpa.classic.analysis.sweep import common as C
 
 # Colour is categorical inside a panel: LYS2 green vs the dispersed LTR copies crimson (the
 # substrate colours of Fig. 6A), or fidelity green vs yield blue.

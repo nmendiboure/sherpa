@@ -6,9 +6,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-import sherpa.utils as utils
-from sherpa.classic.analysis import JOINT, BatchView, log
-from sherpa.classic.analysis import to_unit_scale
+import sherpa.classic.utils as utils
+from sherpa.classic.analysis.compare.load import JOINT, BatchView, log
+from sherpa.classic.analysis.pipeline.sensitivity import to_unit_scale
 
 
 # --------------------------------------------------------------------------- #

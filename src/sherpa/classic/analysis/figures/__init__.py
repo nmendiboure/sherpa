@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping
 
-from sherpa.classic.analysis import behaviour, calibration, posterior
-from sherpa.classic.analysis import PARAM_LABELS, TEXT_WIDTH, apply_style, save
+from sherpa.classic.analysis.figures import behaviour, calibration, posterior
+from sherpa.classic.analysis.figures.style import PARAM_LABELS, TEXT_WIDTH, apply_style, save
 
 __all__ = ["behaviour", "calibration", "posterior", "IMPORTANCE_LAYOUT", "CALIBRATION_LAYOUT",
            "render_all", "TEXT_WIDTH", "PARAM_LABELS", "apply_style", "save"]

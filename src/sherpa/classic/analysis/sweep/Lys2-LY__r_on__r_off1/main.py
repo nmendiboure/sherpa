@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-#   python src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
+#   python src/sherpa/classic/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
 #     [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
 
 from __future__ import annotations

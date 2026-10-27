@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.sweep import common as C
 
 # One row per number a figure or the text uses. `best` = the k best-fitting theta when a pareto
 # table was supplied; quantities "at the best" are read at the single smallest summed chi^2.

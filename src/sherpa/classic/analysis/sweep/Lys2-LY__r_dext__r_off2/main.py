@@ -2,7 +2,7 @@
 #
 # Canonical launch: -b the batch that holds the RECORDS, --pareto the calibrated batch's fit table.
 #
-#   PYTHONPATH=src python src/sherpa/analysis/sweep/Lys2-LY__r_dext__r_off2/main.py \
+#   PYTHONPATH=src python src/sherpa/classic/analysis/sweep/Lys2-LY__r_dext__r_off2/main.py \
 #     -b   .../factors/Lys2-LY__r_dext__r_off2 \
 #     --pareto .../factors/Lys2-LY__r_dext__r_off2M/calib-<name>/jointfit/pareto_LYS2.tsv
 #

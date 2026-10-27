@@ -14,8 +14,8 @@ import pandas as pd
 import yaml
 
 import sherpa.classic.plot as plot
-import sherpa.position as position
-import sherpa.utils as utils
+import sherpa.classic.position as position
+import sherpa.classic.utils as utils
 
 
 def _4c_profile(

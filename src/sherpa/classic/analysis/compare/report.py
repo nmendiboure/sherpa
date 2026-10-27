@@ -7,9 +7,9 @@ from typing import Dict, List
 
 import pandas as pd
 
-from sherpa.classic.analysis import figures as F
-from sherpa.classic.analysis import metrics as M
-from sherpa.classic.analysis import common_channels, load_all, log
+from sherpa.classic.analysis.compare import figures as F
+from sherpa.classic.analysis.compare import metrics as M
+from sherpa.classic.analysis.compare.load import common_channels, load_all, log
 
 
 def _write(df: pd.DataFrame, path: Path) -> str:

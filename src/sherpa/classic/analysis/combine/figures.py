@@ -10,11 +10,11 @@ import numpy as np
 import pandas as pd
 
 import sherpa.classic.analysis.io.loader as L
-from sherpa.classic.analysis import CalibView, log
-from sherpa.classic.analysis import _exp_x
-from sherpa.classic.analysis import C, apply_style, save, series_colours, set_label, tidy
-from sherpa.classic.analysis import read_exp_curve
-from sherpa.classic.analysis import score as SC
+from sherpa.classic.analysis.combine.load import CalibView, log
+from sherpa.classic.analysis.figures.calibration import _exp_x
+from sherpa.classic.analysis.figures.style import C, apply_style, save, series_colours, set_label, tidy
+from sherpa.classic.analysis.io.experiment import read_exp_curve
+from sherpa.classic.analysis.pipeline import score as SC
 
 _YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
 _BEST = "#C1272D"     # the construct the theta are ranked on; lightness carries the rank (best = darkest)

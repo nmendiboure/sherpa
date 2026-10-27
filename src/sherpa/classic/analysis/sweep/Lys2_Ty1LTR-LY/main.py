@@ -10,7 +10,7 @@
 # The question the figures answer: how badly do the repeats bias repair, and which knob discriminates
 # them best -- at what cost in correct-donor yield, and at which step.
 #
-#   python src/sherpa/analysis/sweep/Lys2_Ty1LTR-LY/main.py \
+#   python src/sherpa/classic/analysis/sweep/Lys2_Ty1LTR-LY/main.py \
 #       -b /path/to/HPC/factors/Lys2_Ty1LTR-LY [-o OUTDIR] [--fmt pdf]
 
 from __future__ import annotations
