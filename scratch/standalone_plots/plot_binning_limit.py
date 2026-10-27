@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from sherpa.classic.analysis import style as ST  # noqa: E402
+from sherpa.classic.analysis.figures import style as ST  # noqa: E402
 
 # Read-depth classes for panel B, shallow to deep.
 DEPTH_BINS = [(1, 1, "1"), (2, 3, "2-3"), (4, 10, "4-10"), (11, 10 ** 9, ">10")]
