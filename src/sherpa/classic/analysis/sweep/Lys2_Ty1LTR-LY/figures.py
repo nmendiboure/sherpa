@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from sherpa.classic.analysis import style as S
+from sherpa.classic.analysis import common as C
+
+# Colour is categorical inside a panel: LYS2 green vs the dispersed LTR copies crimson (the
+# substrate colours of Fig. 6A), or fidelity green vs yield blue.
+ALLELIC, ECTOPIC = C.C_ALLELIC, C.C_ECTOPIC
+BASE = "#4d4d4d"
+
+# Each gate keeps one hue across the figures, distinct from the fidelity/yield pair.
+KNOB_COLOUR = {"dloop_min_size": S.C["abc"], "joint_l_min": "#0072B2", "reject_stringency_S": S.C["4c4h"]}
+KNOB_STAGE = {"dloop_min_size": "D-loop formation size gate",
+              "joint_l_min": "D-loop extension size gate",
+              "reject_stringency_S": "Divergence rejection"}
+KNOB_LOG = {"dloop_min_size": True, "joint_l_min": True, "reject_stringency_S": False}
+PANEL = 1.95
+
+
+def marginal(df, p, m):
+    g = df.dropna(subset=[m]).groupby(p)[m].mean()
+    return g.index.values.astype(float), g.values
+
+
+def _legend_above(ax, **kw):
+    return C.legend(ax, loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=2, columnspacing=1.0,
+                    handlelength=1.2, borderaxespad=0.0, **kw)
+
+
+# =======================================================================================
+# bias -- at the baseline, the repeats take over D-loop formation (Fig. 6B)
+# =======================================================================================
+def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
+    fig, (axA, axB) = C.sheet(2, side=PANEL)
+    sizes, is_hom = dl["sizes"], dl["is_hom"]
+
+    # --- size spectrum: the repeats make short D-loops, LYS2 long ones ---------------------
+    bins = np.arange(0, size_xmax + 1, 10)
+    tr = axA.get_xaxis_transform()
+    for mask, col, lab, yfrac in ((is_hom, ALLELIC, "LYS2", 0.66),
+                                  (~is_hom, ECTOPIC, "Dispersed LTRs", 0.86)):
+        m = sizes[mask]
+        axA.hist(m, bins=bins, density=True, histtype="stepfilled", color=col, alpha=0.35, lw=0)
+        axA.hist(m, bins=bins, density=True, histtype="step", color=col, lw=1.4,
+                 label=f"{lab} (n = {mask.sum():,})")
+        mu = float(m.mean())
+        axA.axvline(mu, color=col, ls="--", lw=1.0)
+        axA.text(mu + 10, yfrac, f"$\\mu$ = {mu:.0f} bp", color=col, transform=tr,
+                 fontsize=C.FS["text"], va="center")
+    axA.set_xlim(0, size_xmax)
+    axA.set_xlabel("D-loop size (bp)")
+    axA.set_ylabel("density")
+    axA.set_title("D-loop size spectrum", pad=16)
+    _legend_above(axA)
+
+    # --- outcome funnel: reached / D-loop / extended, off-target against LYS2 -------------
+    stages = [("reached", row["P_assoc"], row["P_assoc_any"]),
+              ("D-loop", row["yield_dloop"], row["yield_dloop_any"]),
+              ("extended", row["yield_recomb"], row["leak_recomb"])]
+    x = np.arange(len(stages))
+    w = 0.38
+    allelic = [s[1] for s in stages]
+    ectopic = [s[2] for s in stages]
+    axB.bar(x - w / 2, ectopic, w, color=ECTOPIC, label="Dispersed LTRs")
+    axB.bar(x + w / 2, allelic, w, color=ALLELIC, label="LYS2")
+    for xi, v, col in list(zip(x - w / 2, ectopic, [ECTOPIC] * 3)) + list(zip(x + w / 2, allelic, [ALLELIC] * 3)):
+        axB.text(xi, v + 0.02, f"{v * 100:.0f}%", ha="center", va="bottom", fontsize=C.FS["text"], color=col)
+    axB.set_xticks(x)
+    axB.set_xticklabels([s[0] for s in stages])
+    axB.set_ylim(0, 1.08)
+    axB.set_ylabel(C.CELLS)
+    axB.set_title("Outcome funnel", pad=16)
+    _legend_above(axB)
+    return C.save(fig, Path(outdir) / f"bias.{fmt}")
+
+
+# =======================================================================================
+# knobs -- the three gates, each on its own dose-response (Fig. 6C)
+# =======================================================================================
+def fig_knobs(batches, outdir, fmt, ref=None):
+    keys = list(batches)
+    fig, axes = C.sheet(len(keys), side=PANEL, sharey=True)
+    for ax, p in zip(axes, keys):
+        df = batches[p][0]
+        xf, fid = marginal(df, p, "fidelity_recomb")
+        xy, yld = marginal(df, p, "yield_recomb")
+        ax.plot(xf, fid, "-o", ms=3.0, color=C.C_FID, label=C.FID_LEG)
+        ax.plot(xy, yld, "-s", ms=3.0, color=C.C_YLD, label=C.EXT_LEG)
+        if KNOB_LOG.get(p):
+            ax.set_xscale("log")
+            C.log_ticks(ax.xaxis)
+        base = _base_val(p, ref)
+        if np.isfinite(base):
+            ax.axvline(float(np.clip(base, xf.min(), xf.max())), color=BASE, ls=":", lw=1.0, zorder=0)
+        ax.set_ylim(0, 1.03)
+        ax.set_xlabel(C.label(p))
+        ax.set_title(KNOB_STAGE[p])
+        ax.grid(alpha=0.15)
+    axes[0].set_ylabel(C.FRACTION)
+    C.legend(axes[-1], loc="lower right")
+    return C.save(fig, Path(outdir) / f"knobs.{fmt}")
+
+
+def _base_val(p, ref=None):
+    from loader import BASELINE
+    return {**BASELINE, **(ref or {})}.get(p, np.nan)
+
+
+# =======================================================================================
+# tradeoff -- the fidelity-fraction frontier, and the step each gate acts at (Fig. 6D)
+# =======================================================================================
+def fig_tradeoff(batches, base_row, outdir, fmt):
+    fig, (axA, axB) = C.sheet(2, side=PANEL)
+
+    for p in batches:
+        df = batches[p][0].dropna(subset=["fidelity_recomb", "yield_recomb"]).sort_values("fidelity_recomb")
+        axA.plot(df["fidelity_recomb"], df["yield_recomb"], "-o", ms=2.8, lw=1.3,
+                 color=KNOB_COLOUR[p], label=C.symbol(p))
+    axA.plot(base_row["fidelity_recomb"], base_row["yield_recomb"], marker="*", ms=11,
+             color=BASE, mec="white", mew=0.6, ls="", zorder=6, label="baseline")
+    axA.set_xlim(0, 1.02)
+    axA.set_ylim(0, None)
+    axA.set_xlabel("Extension fidelity (on LYS2)")
+    axA.set_ylabel("Extension fraction (fraction of cells)")
+    axA.set_title("D-loop extension with LYS2\nfidelity–fraction frontier")
+    C.legend(axA, loc="upper left")
+    axA.grid(alpha=0.15)
+
+    # only the formation gate lifts the share of D-loops made on LYS2
+    for p in batches:
+        x, fd = marginal(batches[p][0], p, "fidelity_dloop")
+        pos = (x - x.min()) / (x.max() - x.min()) if x.max() > x.min() else x * 0
+        axB.plot(pos, fd, "-o", ms=2.8, lw=1.3, color=KNOB_COLOUR[p], label=C.symbol(p))
+    axB.set_ylim(0, 1.03)
+    axB.set_xlabel("position in tested range\n(normalized for each parameter)")
+    axB.set_ylabel("fraction of D-loops formed on LYS2")
+    axB.set_title("D-loop formation fidelity (on LYS2)")
+    C.legend(axB, loc="upper left")
+    axB.grid(alpha=0.15)
+    return C.save(fig, Path(outdir) / f"tradeoff.{fmt}")
