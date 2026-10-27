@@ -24,7 +24,7 @@ plt.rcParams.update({
     "ytick.major.width":  0.8,
 })
 
-# Same palette / Roman conventions as src/sherpa/plot.py
+# Same palette / Roman conventions as src/sherpa/classic/plot.py
 CHR_COLORS_HEX = [
     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
     "#e377c2", "#7f7f7f", "#bcbd22", "#17becf", "#aec7e8", "#ffbb78",
