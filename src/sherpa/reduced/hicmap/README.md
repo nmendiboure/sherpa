@@ -1,7 +1,7 @@
 # hicmap
 
-One resolution of a .mcool, as measured. Same reader as `kmerize` (mitochondrion and
-2 micron dropped), so same bins and matrix as the SHERPA npz. No floor, no landing: see qmap.
+One resolution of a .mcool, as measured. Nuclear chromosomes only (chr<int> or chr<roman>),
+same bins and matrix as the SHERPA npz. No floor, no landing: see qmap.
 
 `python -m sherpa.reduced.hicmap.build -m MCOOL -r 5kb [--balanced] -o CACHES`
 -> `hicmap/<mcool>__<res>_<raw|balanced>/`

@@ -1,31 +1,69 @@
 """
 Hi-C map at one resolution, as measured: bins and contacts, nothing modelled yet.
-Mitochondrion and 2 micron are dropped, as in kmerize. The floor (hic_epsilon),
-the landing rule and anything filament or donor related belong to qmap.
+Only the nuclear chromosomes are kept (chr<int> or chr<roman>), mitochondrion and
+2 micron go. The floor (hic_epsilon), the landing rule and anything filament or
+donor related belong to qmap.
 
 usage:
     python -m sherpa.reduced.hicmap.build -m MCOOL -r 5kb [--balanced] -o CACHES
 """
 
 import argparse
+import re
 import time
 from os.path import basename, join
 
 import cooler
 import numpy as np
 
-import sherpa.classic.kmerization as km
 from sherpa.reduced import cache
 from sherpa.reduced.hicmap.store import HicMap
+
+EXCLUDE = {"mitochondrion", "2_micron", "chrm", "chrmt", "mt"}
+ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+
+
+def parse_resolution(text) -> int:
+    # 5000, 5000bp, 5kb, 1mb -> bp
+    m = re.fullmatch(r"(\d+)\s*(bp|kb|mb)?", str(text).strip().lower())
+    if m is None:
+        raise ValueError(f"cannot read resolution {text!r}, expected 5000, 5kb, 1mb ...")
+    return int(m.group(1)) * {"bp": 1, "kb": 1000, "mb": 1_000_000, None: 1}[m.group(2)]
+
+
+def resolution_label(bp: int) -> str:
+    if bp % 1_000_000 == 0:
+        return f"{bp // 1_000_000}mb"
+    if bp % 1000 == 0:
+        return f"{bp // 1000}kb"
+    return f"{bp}bp"
+
+
+def chr_id(name: str):
+    # "chr5" -> 5, "chrV" -> 5, anything else (mitochondrion, 2_micron ...) -> None
+    n = str(name).strip().lower()
+    if n in EXCLUDE:
+        return None
+    m = re.search(r"(\d+)$", n)
+    if m:
+        return int(m.group(1))
+    r = n.removeprefix("chr")
+    if not r or not set(r) <= set(ROMAN):
+        return None
+    total, prev = 0, 0
+    for ch in reversed(r):
+        v = ROMAN[ch]
+        total += -v if v < prev else v
+        prev = v
+    return total
 
 
 def describe(mcool_path, resolution, balanced):
     stem = basename(mcool_path).removesuffix(".mcool")
-    label = km.format_bp_label(resolution)
     return cache.stamp({
         "block": HicMap.BLOCK,
         "version": HicMap.VERSION,
-        "key": f"{stem}__{label}_{'balanced' if balanced else 'raw'}",
+        "key": f"{stem}__{resolution_label(resolution)}_{'balanced' if balanced else 'raw'}",
         "inputs": {"mcool": {"file": basename(mcool_path), "sha1": cache.sha1_file(mcool_path)}},
         "params": {"resolution": int(resolution), "balanced": bool(balanced)},
     })
@@ -33,29 +71,38 @@ def describe(mcool_path, resolution, balanced):
 
 def build(mcool_path, resolution, balanced):
     t0 = time.time()
-    # Same reader as kmerize, so the bins and the matrix are the SHERPA ones
-    H, chr_bins, is_balanced = km.load_hic_matrix_from_mcool(mcool_path, resolution,
-                                                              use_balanced=balanced)
-    if balanced and not is_balanced:
+    available = sorted(int(u.rsplit("/", 1)[-1]) for u in cooler.fileops.list_coolers(mcool_path))
+    if resolution not in available:
+        raise ValueError(f"{resolution} bp not in {mcool_path}, available: {available}")
+    clr = cooler.Cooler(f"{mcool_path}::/resolutions/{resolution}")
+
+    bins = clr.bins()[:]
+    if balanced and "weight" not in bins.columns:
         raise ValueError(f"no balancing weights in {mcool_path} at {resolution} bp")
 
-    bin_chr = np.array([int(b.split(":")[0]) for b in chr_bins], dtype=np.uint8)
-    bin_start = np.array([int(b.split(":")[1]) for b in chr_bins], dtype=np.int64)
+    # Dense matrix, then keep the rows / columns of the nuclear chromosomes
+    H = np.asarray(clr.matrix(balance=balanced, sparse=False)[:], dtype=np.float64)
+    np.nan_to_num(H, nan=0.0, copy=False)
+    ids = np.array([chr_id(c) or 0 for c in bins["chrom"].astype(str)])
+    keep = np.flatnonzero(ids > 0)
+    H = H[np.ix_(keep, keep)]
+
+    bin_chr = ids[keep].astype(np.uint8)
+    bin_start = bins["start"].to_numpy()[keep].astype(np.int64)
 
     # Chromosome sizes of the genome the cooler was built on (can differ a bit
     # from the fasta of a construction: qmap checks that)
-    clr = cooler.Cooler(f"{mcool_path}::/resolutions/{resolution}")
     chr_size = np.zeros(int(bin_chr.max()) + 1, dtype=np.int64)
     for name, size in clr.chromsizes.items():
-        c = name.lower().removeprefix("chr")
-        if c.isdigit() and int(c) < len(chr_size):
-            chr_size[int(c)] = size
+        c = chr_id(name)
+        if c:
+            chr_size[c] = size
 
     empty = np.all(H == 0, axis=0)
-    print(f"[HIC] {len(chr_bins):,} bins, {empty.sum()} empty ({time.time() - t0:.1f} s)", flush=True)
+    print(f"[HIC] {len(keep):,} bins, {empty.sum()} empty ({time.time() - t0:.1f} s)", flush=True)
 
     cols = {"bin_chr": bin_chr, "bin_start": bin_start, "contacts": H, "chr_size": chr_size}
-    stats = {"n_bins": len(chr_bins), "n_empty": int(empty.sum()), "total": float(H.sum())}
+    stats = {"n_bins": int(len(keep)), "n_empty": int(empty.sum()), "total": float(H.sum())}
     return cols, stats
 
 
@@ -68,7 +115,7 @@ def main():
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
 
-    resolution = km.parse_binning_to_bp(args.resolution)
+    resolution = parse_resolution(args.resolution)
     meta = describe(args.mcool, resolution, args.balanced)
     out_dir = join(args.out, HicMap.BLOCK, meta["key"])
     if cache.is_built(out_dir, meta) and not args.force:
