@@ -1,0 +1,25 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="compare X0200-X3300" type="PythonConfigurationType" factoryName="Python" folderName="classic">
+    <module name="sherpa" />
+    <option name="ENV_FILES" value="" />
+    <option name="INTERPRETER_OPTIONS" value="" />
+    <option name="PARENT_ENVS" value="true" />
+    <envs>
+      <env name="PYTHONUNBUFFERED" value="1" />
+      <env name="PYTHONPATH" value="$PROJECT_DIR$/src" />
+    </envs>
+    <option name="SDK_HOME" value="" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="IS_MODULE_SDK" value="true" />
+    <option name="ADD_CONTENT_ROOTS" value="true" />
+    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/src/sherpa/main.py" />
+    <option name="PARAMETERS" value="compare -o $USER_HOME$/Documents/projects-data/sherpa/HPC/cmp-x300 -c $USER_HOME$/Documents/projects-data/sherpa/HPC/in2p3_batch_qmc_X0200M/calib-DLC_DLE_AP-4C_AD404 -c $USER_HOME$/Documents/projects-data/sherpa/HPC/in2p3_batch_qmc_X1300M/calib-DLC_DLE_AP-4C_AD404 -c $USER_HOME$/Documents/projects-data/sherpa/HPC/in2p3_batch_qmc_X2300M/calib-DLC_DLE_AP-4C_AD404 -c $USER_HOME$/Documents/projects-data/sherpa/HPC/in2p3_batch_qmc_X3300M/calib-DLC_DLE_AP-4C_AD404 --p_point 5" />
+    <option name="SHOW_COMMAND_LINE" value="false" />
+    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="MODULE_MODE" value="false" />
+    <option name="REDIRECT_INPUT" value="false" />
+    <option name="INPUT_FILE" value="" />
+    <method v="2" />
+  </configuration>
+</component>
