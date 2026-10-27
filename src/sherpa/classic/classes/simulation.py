@@ -9,11 +9,11 @@ from typing import List
 import numpy as np
 import yaml
 
-import sherpa.classes.donor as dn
-import sherpa.classes.filament as fl
-import sherpa.classes.genome as gn
-import sherpa.classes.kinetics as kn
-import sherpa.classes.tracker as tr
+import sherpa.classic.classes.donor as dn
+import sherpa.classic.classes.filament as fl
+import sherpa.classic.classes.genome as gn
+import sherpa.classic.classes.kinetics as kn
+import sherpa.classic.classes.tracker as tr
 import sherpa.classic.plot as plot
 
 
@@ -381,7 +381,7 @@ class Simu:
         if "force_seed" in parameters:
             self.seed = parameters["force_seed"]
         else:
-            import sherpa.utils as _ut
+            import sherpa.classic.utils as _ut
             seed0 = int(parameters["seed_zero"])
             uid_int = _ut.uid_to_seed_int(self.uid)
             # Hash the positional key (seed0, uid, cell_id) with SeedSequence:

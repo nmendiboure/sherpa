@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 
-from sherpa.classic.analysis import style as S
+from sherpa.classic.analysis.figures import style as S
 
 # A4, 25 mm margins: a 160 mm text block. Nothing is drawn wider, so a figure goes in at 1:1.
 PAGE_W = S.TEXT_WIDTH

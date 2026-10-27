@@ -56,7 +56,7 @@ import importlib.metadata
 
 from docopt import DocoptExit, docopt
 
-import sherpa.commands as cmd
+import sherpa.classic.commands as cmd
 
 __version__ = importlib.metadata.version("sherpa")
 

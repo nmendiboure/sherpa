@@ -5,10 +5,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.patheffects as pe
+import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 
-from sherpa.classic.analysis import style as S
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.figures import style as S
+from sherpa.classic.analysis.sweep import common as C
 
 import loader as LD
 

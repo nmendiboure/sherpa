@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-import sherpa.utils as utils
+import sherpa.classic.utils as utils
 
 # The four observables, in the order every table and every figure uses them.
 CHANNELS = ("dlc", "dle", "4c2h", "4c4h")

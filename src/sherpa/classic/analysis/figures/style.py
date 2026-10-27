@@ -123,7 +123,7 @@ SET_ORDER = ("dlc", "dle", "4c2h", "4c4h", "dlc+dle", "4c2h+4c4h", "all")
 
 
 def apply_style() -> None:
-    import sherpa.utils as utils
+    import sherpa.classic.utils as utils
     matplotlib.rcParams.update(getattr(utils, "MPL_CARLITO_FONT", {}))
     matplotlib.rcParams.update(_RC)
 
@@ -213,7 +213,7 @@ def set_label(tag: str) -> str:
 
 
 def log_params() -> set:
-    import sherpa.utils as utils
+    import sherpa.classic.utils as utils
     return set(getattr(utils, "LOG_PARAMS", set()))
 
 

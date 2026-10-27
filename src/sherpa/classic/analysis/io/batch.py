@@ -7,7 +7,7 @@ import pandas as pd
 import yaml
 
 import sherpa.classic.analysis.io.loader as loader
-import sherpa.utils as utils
+import sherpa.classic.utils as utils
 
 
 def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:

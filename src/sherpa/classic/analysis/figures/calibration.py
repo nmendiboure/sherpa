@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Mapping, Sequence
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
@@ -9,8 +10,8 @@ from matplotlib.legend_handler import HandlerTuple
 import numpy as np
 import pandas as pd
 
-from sherpa.classic.analysis import (C, TEXT_WIDTH, channel_colour, new_figure, new_sheet,
-                                     param_label, save, set_label, tidy)
+from sherpa.classic.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, new_sheet,
+                                           param_label, save, set_label, tidy)
 
 
 def _exp_x(exp: pd.DataFrame):
@@ -353,7 +354,7 @@ def fit_sensitivity(D, out) -> list[Path]:
     imp = D.get("fit_imp")
     if imp is None or not len(imp):
         return []
-    from sherpa.classic.analysis import order_params
+    from sherpa.classic.analysis.figures.behaviour import order_params
     params = order_params(imp.assign(trusted=True))
     labels = {c: str(c).replace("log_d_", "") for c in imp["target"].unique()}
     chans = list(dict.fromkeys(imp["target"]))

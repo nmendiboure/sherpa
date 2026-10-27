@@ -9,11 +9,11 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.classic.analysis import JOINT
-from sherpa.classic.analysis import top_p_values
-from sherpa.classic.analysis import (C, TEXT_WIDTH, channel_colour, new_figure, param_label,
-                                     save, series_colours, series_shades, set_label, shade,
-                                     tidy)
+from sherpa.classic.analysis.compare.load import JOINT
+from sherpa.classic.analysis.compare.metrics import top_p_values
+from sherpa.classic.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, param_label,
+                                           save, series_colours, series_shades, set_label, shade,
+                                           tidy)
 
 # The one hue the batch series is allowed to spend, and only on the PCA figures (see the module
 # docstring). A carmine, deliberately NOT the palette's vermillion: that one is DLE, and on the

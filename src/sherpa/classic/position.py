@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr
 
-from sherpa.utils import MPL_CARLITO_FONT
+from sherpa.classic.utils import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
 

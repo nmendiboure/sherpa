@@ -11,13 +11,13 @@ import numpy as np
 import pandas as pd
 from mpi4py import MPI
 
-import sherpa.aggregate as ag
-import sherpa.classes.donor as dn
-import sherpa.classes.filament as fl
-import sherpa.classes.genome as ge
-import sherpa.classes.kinetics as kn
-import sherpa.classes.simulation as sm
-import sherpa.utils as ut
+import sherpa.classic.aggregate as ag
+import sherpa.classic.classes.donor as dn
+import sherpa.classic.classes.filament as fl
+import sherpa.classic.classes.genome as ge
+import sherpa.classic.classes.kinetics as kn
+import sherpa.classic.classes.simulation as sm
+import sherpa.classic.utils as ut
 
 # ============================================================================
 # MPI globals

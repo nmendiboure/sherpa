@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.sweep import common as C
 
 X, Y = "mm_gap_rad51", "dloop_min_size"
 C_REF = "#e41a1c"      # the baseline used for the analysis, marked on the maps

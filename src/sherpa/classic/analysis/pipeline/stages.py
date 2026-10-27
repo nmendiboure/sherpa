@@ -8,13 +8,13 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 
-import sherpa.utils as utils
+import sherpa.classic.utils as utils
 import sherpa.classic.analysis.io.loader as L
-from sherpa.classic.analysis import stream_map_reduce
+from sherpa.classic.analysis.io.mapreduce import stream_map_reduce
 from sherpa.classic.analysis import figures as FIG
-from sherpa.classic.analysis import order_params, order_targets
-from sherpa.classic.analysis import set_label
-from sherpa.classic.analysis import metrics as M, score as SC, sensitivity as S, fourc as FC
+from sherpa.classic.analysis.figures.behaviour import order_params, order_targets
+from sherpa.classic.analysis.figures.style import set_label
+from sherpa.classic.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
 
 
 

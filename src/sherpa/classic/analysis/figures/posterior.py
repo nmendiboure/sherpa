@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Mapping
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
-from sherpa.classic.analysis import (AXIS_PRIOR_POS, C, CMAP_PIN, SET_ORDER, TEXT_WIDTH,
-                                     colorbar, log_params, new_figure, param_label, save,
-                                     set_label, slug, tidy)
-from sherpa.classic.analysis import to_unit_scale
+from sherpa.classic.analysis.figures.style import (AXIS_PRIOR_POS, C, CMAP_PIN, SET_ORDER, TEXT_WIDTH,
+                                           colorbar, log_params, new_figure, param_label, save,
+                                           set_label, slug, tidy)
+from sherpa.classic.analysis.pipeline.sensitivity import to_unit_scale
 
 
 def parameter_shrinkage(D, out) -> list[Path]:

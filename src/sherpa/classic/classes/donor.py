@@ -1,6 +1,6 @@
-import sherpa.classes.dloop as d
-import sherpa.classes.fragment as f
-import sherpa.classes.genome as g
+import sherpa.classic.classes.dloop as d
+import sherpa.classic.classes.fragment as f
+import sherpa.classic.classes.genome as g
 
 
 class Donor:

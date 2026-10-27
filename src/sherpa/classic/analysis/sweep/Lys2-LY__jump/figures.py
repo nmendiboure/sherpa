@@ -7,8 +7,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm, Normalize
 
-from sherpa.classic.analysis import style as S
-from sherpa.classic.analysis import common as C
+from sherpa.classic.analysis.figures import style as S
+from sherpa.classic.analysis.sweep import common as C
 
 # Every ratio names its denominator. "time away" is a share of the cell's lifetime up to
 # D-loop extension, not of the 8 h window (loader). The dwell time in trans is 1/kjump2 by
