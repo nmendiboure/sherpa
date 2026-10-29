@@ -147,6 +147,16 @@ def test_mismatch_list_agrees_with_3p_count(data):
         assert ((mm >= cols["site"][i] + K)).sum() == cols["n_mm3"][i]
 
 
+def test_long_filament_widens_dtypes(data):
+    # past 65535 nt every column bounded by the filament length goes uint32
+    rng = np.random.default_rng(4)
+    seq = "".join(rng.choice(list("acgt"), 70_000))
+    cols, _ = wb.build(data["kmerus"], seq, GAP, l_min_detail=12)
+    assert cols["site"].max() > 0xFFFF
+    for k in ("site", "w3", "n_mm3", "w5", "mm_pos"):
+        assert cols[k].dtype == np.uint32, k
+
+
 def test_cache_roundtrip(data):
     meta = wb.describe(data["kmerus"], "test", data["sequence"], GAP, K)
     out = str(data["dir"] / "walls" / meta["key"])

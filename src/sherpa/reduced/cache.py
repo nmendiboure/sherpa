@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 from os.path import dirname, exists, join
 
@@ -52,8 +53,9 @@ def is_built(out_dir, meta):
 
 
 def _git_head():
+    # short commit, "-dirty" if tracked files were modified when the cache was built
     try:
-        out = subprocess.run(["git", "-C", dirname(__file__), "rev-parse", "--short", "HEAD"],
+        out = subprocess.run(["git", "-C", dirname(__file__), "describe", "--always", "--dirty"],
                              capture_output=True, text=True, timeout=5)
         return out.stdout.strip() or "unknown"
     except (OSError, subprocess.SubprocessError):
@@ -61,18 +63,32 @@ def _git_head():
 
 
 def save(out_dir, cols, meta):
-    # Written in a .tmp folder then renamed: a crash never leaves half a cache behind
+    # Written in a .tmp folder then renamed: a crash never leaves half a cache behind.
+    # tmp and old are named after host and pid, so two tasks building the same key
+    # at once (cluster nodes on a shared disk) never write in the same folder.
     meta = dict(meta, sherpa=_git_head())
-    tmp = out_dir + ".tmp"
+    tag = f"{socket.gethostname()}.{os.getpid()}"
+    tmp, old = f"{out_dir}.tmp.{tag}", f"{out_dir}.old.{tag}"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     for k, v in cols.items():
         np.save(join(tmp, f"{k}.npy"), v)
     with open(join(tmp, "meta.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
-    if exists(out_dir):
-        shutil.rmtree(out_dir)
-    os.rename(tmp, out_dir)
+
+    # Previous cache moved aside, not deleted, so out_dir is missing for two renames only
+    try:
+        os.rename(out_dir, old)
+    except FileNotFoundError:
+        pass
+    try:
+        os.rename(tmp, out_dir)
+    except OSError:
+        # another task put its cache there between our two renames: keep it if it is the same
+        shutil.rmtree(tmp, ignore_errors=True)
+        if not is_built(out_dir, meta):
+            raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 class Cache:

@@ -7,11 +7,12 @@ mismatch pair. Rdh54, obstacles and resection stay in the simulation.
 `python -m sherpa.reduced.walls.build -K KMERUS -n LY -s SEQUENCES.yaml -o CACHES`
 -> `walls/<filament>__<kmerus>__mm<gap>/`
 
-Dense, one row per pair, sorted by site then genome order (no bins, see qmap):
+Dense, one row per pair, sorted by site then genome order (no bins, see qmap).
+Every uint16 below becomes uint32 if the filament is longer than 65535 nt.
 
 | column | dtype | |
 |---|---|---|
-| site | uint16 | seed start on the filament (uint32 if filament > 65535 nt) |
+| site | uint16 | seed start on the filament |
 | chrom, strand | uint8 | locus chr id, strand |
 | pos | uint32 | seed start, strand-local |
 | w3 | uint16 | nt added on the 3' side before the wall |

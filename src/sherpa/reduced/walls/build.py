@@ -189,19 +189,21 @@ def build(kmerus: Kmerus, sequence, mm_gap, l_min_detail):
     print(f"[WAL] 5' walls on {nd:,} pairs (k + w3 - n_mm3 >= {l_min_detail}) "
           f"({time.time() - t0:.1f} s)", flush=True)
 
+    # site, w3, n_mm3, w5 and mm_pos are all bounded by the filament length
+    nt = np.uint16 if L <= 0xFFFF else np.uint32
     cols = {
-        "site": site.astype(np.uint16 if L <= 0xFFFF else np.uint32),
+        "site": site.astype(nt),
         "chrom": chrom.astype(np.uint8),
         "strand": strand.astype(np.uint8),
         "pos": pos.astype(np.uint32),
-        "w3": w3.astype(np.uint16),
+        "w3": w3.astype(nt),
         "stop3": stop3,
-        "n_mm3": n_mm3.astype(np.uint16),
+        "n_mm3": n_mm3.astype(nt),
         "detail_idx": detail_idx,
-        "w5": w5.astype(np.uint16),
+        "w5": w5.astype(nt),
         "stop5": stop5,
         "mm_ptr": mm_ptr,
-        "mm_pos": mm_pos.astype(np.uint16 if L <= 0xFFFF else np.uint32),
+        "mm_pos": mm_pos.astype(nt),
     }
     stats = {"ksize": ksize, "filament_size": L, "n_pairs": int(n), "n_detail": int(nd)}
     return cols, stats
