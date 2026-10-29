@@ -1,0 +1,44 @@
+# Every parameter of the reduced model, and of the SHERPA classic yaml it is validated against.
+#
+# module   visit = theta_M (what a filament does inside one bin: the visit block)
+#          fate, nucleus = theta_N (D-loop fate, onset, jumps, stop)
+#          obs = theta_Obs (observation model)
+#          walls, qmap = fixed when that cache is built; run = numerics and seeds; classic = classic only
+# scale    log or lin: how the prior is sampled and how theta is worked with
+# lo, hi   uniform prior on that scale; "-" = fixed at ref
+# ref      Lys2_LY.yaml
+# sherpa   key in the SHERPA yaml, "-" if the classic has no such parameter
+name	module	type	unit	scale	ref	lo	hi	sherpa	source	doc
+r_on	visit	float	1/min	log	1.2	0.05	3	r_on	X1000	kon, one homology trial
+r_off1	visit	float	1/min	log	0.7	0.04	3	r_off1	X1000	koff1 of an unstabilised fragment
+r_dloop	visit	float	1/min	log	0.2	0.03	5	r_dloop	X1000	fragment of at least l_min to D-loop (Rad54)
+r_elong	visit	float	nt/min	log	300	50	800	r_elong	X1000	fragment elongation by pairing
+l_min	visit	int	nt	lin	20	12	36	l_min	X1000	shortest matched length for a D-loop
+rdh54_per_kb	visit	float	1/kb	log	5	0.36	10	rdh54_per_kb	X1000	Rdh54 density, sets D-loop length; rdh54 deletion = 0, set by the construction
+koff1_adj	visit	float	-	lin	0.7	-	-	koff1_adj	X1000	koff1 factor per matched triplet
+koff1_clip_nt	visit	int	nt	lin	20	-	-	koff1_clip_nt	Qi 2015	koff1 stops decreasing past this length
+kmer_spacing	visit	int	nt	lin	1	-	-	kmer_spacing	X1000	spacing of the filament seeds
+rdh54_blocks_elongation	visit	bool	-	-	true	-	-	rdh54_blocks_elongation	X1000	Rdh54 stops fragment elongation
+mm_gap_rad51	walls	int	nt	lin	4	-	-	mm_gap_rad51	X1000	shortest gap between two tolerated mismatches
+hic_epsilon	qmap	float	-	lin	0.01	-	-	hic_epsilon	X1000	floor of the empty Hi-C contacts
+r_off2	fate	float	1/min	log	0.002	0.0005	2	r_off2	X1000	koff2 of a clean joint of koff2_ref_nt
+l_half	fate	float	nt	log	25	10	150	l_half	X1000	koff2 halves every l_half matched nt
+koff2_ref_nt	fate	int	nt	lin	250	-	-	koff2_ref_nt	X1000	length at which koff2 = r_off2
+reject_stringency_S	fate	float	-	lin	1.3	1	3	reject_stringency_S	F S x l_half	koff2 factor per mismatch, flat on LY (no mismatch)
+r_dext	fate	float	1/min	log	0.2	0.005	0.5	r_dext	X1000	D-loop extension, mean 1/r_dext
+n_dext	fate	int	-	lin	3	1	6	n_dext	X1000	extension steps, each at n_dext * r_dext
+r_stop	nucleus	float	1/min	log	0.01	0.002	0.5	r_stop	X1000	search stops after the first extension (Srs2); srs2 deletion = 0
+r_jump1_max	nucleus	float	1/min	log	0.16	0.02	2.5	r_jump1_max	X1000	jump to a random bin, gate open
+r_jump2	nucleus	float	1/min	log	0.05	0.001	0.2	r_jump2	X1000	jump back to the DSB bin
+tau_open	nucleus	float	min	log	180	60	300	tau_open	X1000	time scale of the jump1 gate, clock from onset
+onset_mean	nucleus	float	min	log	22	10	120	t_cut_tau	a priori	mean delay from HO induction to search, cut + resection
+onset_k	nucleus	int	-	lin	1	1	6	-	a priori	Erlang stages of the onset delay; the classic draws one (exponential cut)
+shed_frags	nucleus	bool	-	-	true	-	-	shed_frags	reduced	fragments cleared on a jump, required by the visit block
+anchor_dloops	nucleus	bool	-	-	true	-	-	anchor_dloops	reduced	no jump while a D-loop holds the filament
+xc	obs	float	nt	log	500	250	2000	-	score.py	psoralen crosslink spacing of the DLC capture, 1 - exp(-bp / xc)
+r_resec	classic	float	nt/min	lin	65	-	-	r_resec	X1000	resection speed; the reduced filament is fully resected at onset
+n_hours	run	float	h	lin	8	-	-	n_hours	yaml	simulated time
+dt	run	float	s	lin	2	-	-	dt	yaml	time step of the classic
+capture_every_min	run	float	min	lin	2	-	-	capture_every_min	yaml	recording stride
+n_cells	run	int	-	lin	6000	-	-	n_cells	yaml	cells per classic run
+seed_zero	run	int	-	lin	1999	-	-	seed_zero	yaml	seed offset of the classic
