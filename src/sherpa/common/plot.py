@@ -15,7 +15,7 @@ from matplotlib.ticker import MultipleLocator, FormatStrFormatter
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
 
-from sherpa.classic.utils import MPL_CARLITO_FONT
+from sherpa.common.style import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
 mpl.use('agg')

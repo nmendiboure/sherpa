@@ -14,7 +14,7 @@ import sherpa.classic.classes.filament as fl
 import sherpa.classic.classes.genome as gn
 import sherpa.classic.classes.kinetics as kn
 import sherpa.classic.classes.tracker as tr
-import sherpa.classic.plot as plot
+import sherpa.common.plot as plot
 
 
 

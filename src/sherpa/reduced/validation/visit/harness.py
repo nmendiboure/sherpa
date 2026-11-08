@@ -5,7 +5,7 @@ n_minutes, no jump. Same step loop as Simu._run without the telegraph.
 D-loops never leave (koff2 = kdext = 0): their births and sizes are the visit block (theta_M),
 what becomes of them is the fate formulas (theta_N). Up to its first D-loop the visit is the
 plain one, so S(tau | Q) comes out of the same run. On Lys2_LY at the reference, births + fate
-give back the full visit within 4 % (scratch/anchored_phase.py).
+give back the full visit within 4 %.
 
 Kept raw (one row per D-loop, per visit) so the kernel can be redone without running again;
 the per-step state only as mean and mean square over the visits.
@@ -26,7 +26,7 @@ import sherpa.classic.classes.kinetics as kn
 import sherpa.classic.classes.simulation as sm
 import sherpa.classic.classes.tracker as tr
 from sherpa.reduced.params.registry import Registry
-from sherpa.reduced.visit.store import DLOOP, ROADBLOCK, STATE, VISIT
+from sherpa.reduced.validation.visit.store import DLOOP, ROADBLOCK, STATE, VISIT
 
 # Fate switched off: what is measured is the births
 FROZEN = {"r_off2": 0.0, "r_dext": 0.0}

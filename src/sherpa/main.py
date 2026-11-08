@@ -49,7 +49,13 @@ The subcommands are:
 
     profile                 Profile one simulation of the homology search process.
 
+    reduced                 Run the two-layer reduced model on one construction: same records and
+                            figures as a run, from the walls, qmap and hicmap caches.
+
     run                     Run the main homology search process simulation.
+
+    sweep                   Sweep the reduced model on one construction by the master equation:
+                            a plan of parameters from the lists of a yaml, resumable.
 """
 
 import importlib.metadata

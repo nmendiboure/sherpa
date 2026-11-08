@@ -9,7 +9,7 @@ and sizes are theta_M, what becomes of them is the fate formulas (theta_N).
 qmap + hicmap --design--> visit_design --fill (classic Filament)--> visit/<design>/<row>__<bin>/
 ```
 
-`python -m sherpa.reduced.visit.design -Q QMAP -H HICMAP -o CACHES [-n 1024] [--check 32] [--seeds 4]`
+`python -m sherpa.reduced.validation.visit.design -Q QMAP -H HICMAP -o CACHES [-n 1024] [--check 32] [--seeds 4]`
 -> `visit_design/<qmap key>__n<n>_c<check>x<seeds>_s<seed>/`
 
 | column | | |
@@ -21,7 +21,7 @@ qmap + hicmap --design--> visit_design --fill (classic Filament)--> visit/<desig
 Twin: same q (within 20 %) on another chromosome, else on the same one more than 2 bins away.
 Every row runs in the main bins, the first seed of the check thetas in the twins as well.
 
-`python -m sherpa.reduced.visit.fill -d DESIGN -Q QMAP -y CONSTRUCTION.yaml -f FASTA -z NPZ -o CACHES [--part i/n]`
+`python -m sherpa.reduced.validation.visit.fill -d DESIGN -Q QMAP -y CONSTRUCTION.yaml -f FASTA -z NPZ -o CACHES [--part i/n]`
 -> `visit/<design key>/<row>__<bin label>/`, one cache per task, skipped if built.
 `--part` defaults to the SLURM array (`SLURM_ARRAY_TASK_ID`, `SLURM_ARRAY_TASK_COUNT`), the visits
 of a task go to the cores of the node (`SLURM_CPUS_PER_TASK`).

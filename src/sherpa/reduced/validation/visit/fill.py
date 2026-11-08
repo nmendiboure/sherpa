@@ -5,7 +5,7 @@ skipped, so a crashed or cut job just runs again. Tasks are dealt round robin to
 (--part i/n, or the SLURM array index), the visits of a task to the cores of its node.
 
 usage:
-    python -m sherpa.reduced.visit.fill -d DESIGN -Q QMAP -y CONSTRUCTION.yaml -f FASTA -z NPZ -o CACHES
+    python -m sherpa.reduced.validation.visit.fill -d DESIGN -Q QMAP -y CONSTRUCTION.yaml -f FASTA -z NPZ -o CACHES
            [--part i/n] [--workers N]
 """
 
@@ -21,8 +21,8 @@ import yaml
 from sherpa.reduced import cache
 from sherpa.reduced.params.theta import ThetaM
 from sherpa.reduced.qmap.store import Qmap
-from sherpa.reduced.visit import harness
-from sherpa.reduced.visit.store import Design, Visit
+from sherpa.reduced.validation.visit import harness
+from sherpa.reduced.validation.visit.store import Design, Visit
 
 
 def construction_sha1(path):
