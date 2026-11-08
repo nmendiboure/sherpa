@@ -20,6 +20,9 @@ import pandas as pd
 import yaml
 from mpi4py import MPI
 
+from sherpa.common.aggr import apply_crosslinks, crosslink_capture  # noqa: F401
+from sherpa.common.style import MPL_CARLITO_FONT  # noqa: F401
+
 _UID_DIR_RE = re.compile(r'^[0-9a-f]+$')
 
 def _is_uid_dir(name: str) -> bool:
@@ -107,49 +110,6 @@ LOG_PARAMS = frozenset({
     "rdh54_per_kb",
 })
 
-MPL_CARLITO_FONT = {
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Carlito"],
-    "font.cursive": ["Carlito"],
-    "mathtext.fontset": "custom",
-    "mathtext.rm": "Carlito",
-    "mathtext.it": "Carlito:italic",
-    "mathtext.bf": "Carlito:bold",
-
-    "axes.titlesize": 12,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 9,
-    "ytick.labelsize": 9,
-    "legend.fontsize": 9,
-    "figure.titlesize": 13,
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-}
-
-
-def crosslink_capture(bp, xc: int):
-    """Probability that a cell with `bp` nt of heteroduplex at the donor is captured by the DLC
-    assay: psoralen crosslinks fall as a Poisson process of density 1/xc along the DNA, and one
-    crosslink in any of the cell's joints links the two molecules, so P = 1 - exp(-bp/xc).
-    xc <= 1 is the reference channel: the raw bp, no capture model."""
-    bp = np.asarray(bp, dtype=np.float64)
-    return bp if xc <= 1 else -np.expm1(-bp / float(xc))
-
-
-def apply_crosslinks(arr2d: np.ndarray, crosslinkers, n_cells) -> np.ndarray:
-    """DLC curve per crosslinker density: (len(crosslinkers), timepoints), each the mean over
-    `n_cells` of crosslink_capture(bp of that cell at that time).
-
-    arr2d is [cells x timepoints] engaged bp, almost all zeros (a few % of cells hold a joint at
-    any time) and capture(0) = 0, so only the non-zero entries are visited -- once, for every
-    density. No dense float copy of the matrix is ever made."""
-    rows, cols = np.nonzero(arr2d)
-    vals = arr2d[rows, cols]
-    out = np.zeros((len(crosslinkers), arr2d.shape[1]), dtype=np.float32)
-    for i, xc in enumerate(crosslinkers):
-        out[i] = np.bincount(cols, weights=crosslink_capture(vals, xc), minlength=arr2d.shape[1])
-    out /= n_cells
-    return out
 
 
 def apply_crosslink(arr2d: np.ndarray, xc: int, n_cells) -> np.ndarray:

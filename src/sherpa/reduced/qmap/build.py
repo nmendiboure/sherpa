@@ -45,15 +45,18 @@ def read_construction(path):
     }
 
 
+def spatial_sha1(cons):
+    # what a qmap depends on in a construction, beside the filament
+    return cache.sha1(json.dumps({"dsb": cons["dsb"], "donors": cons["donors"]}, sort_keys=True).encode())
+
+
 def describe(walls: Walls, hicmap: HicMap, cons, epsilon):
-    spatial = {"dsb": cons["dsb"], "donors": cons["donors"]}
     return cache.stamp({
         "block": Qmap.BLOCK,
         "version": Qmap.VERSION,
         "key": f"{cons['name']}__{hicmap.meta['key']}__eps{epsilon:g}",
         "inputs": {"walls": walls.id, "hicmap": hicmap.id,
-                   "construction": {"name": cons["name"],
-                                    "sha1": cache.sha1(json.dumps(spatial, sort_keys=True).encode())}},
+                   "construction": {"name": cons["name"], "sha1": spatial_sha1(cons)}},
         "params": {"hic_epsilon": float(epsilon)},
     })
 

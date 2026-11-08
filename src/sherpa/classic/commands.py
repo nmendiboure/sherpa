@@ -958,6 +958,77 @@ class Profile(AbstractCommand):
         print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
         print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
 
+class Reduced(AbstractCommand):
+    """
+    Run the two-layer reduced model on one construction.
+
+    usage:
+        reduced -y=YAML -W=WALLS -Q=QMAP -H=HICMAP -o=OUT [-n=CELLS] [--seed=SEED] [--format=FORMAT] [--no-plots]
+                [--equations] [--force] [--point=POINT] [--set=NAME_VALUE]...
+
+    options:
+        -y, --yaml=YAML         SHERPA yaml: parameters, plots
+        -W, --walls=WALLS       walls cache folder
+        -Q, --qmap=QMAP         qmap cache folder
+        -H, --hicmap=HICMAP     hicmap cache folder
+        -o, --out=OUT           folder of this run
+        -n, --cells=CELLS       number of cells [default: 20000]
+        --seed=SEED             random seed [default: 0]
+        --format=FORMAT         format of the figures [default: png]
+        --set=NAME_VALUE        NAME=VALUE, registry name, can repeat
+        --no-plots              records only
+        --equations             curves from the master equation: no cells, no noise, -n and --seed unused
+        --force                 write over a folder that is not empty
+        --point=POINT           SWEEP/UID, parameters of one point of a sweep, before any --set
+    """
+
+    def execute(self):
+        from sherpa.reduced import run
+
+        a = self.args
+        argv = ["-y", a["--yaml"], "-W", a["--walls"], "-Q", a["--qmap"], "-H", a["--hicmap"], "-o", a["--out"],
+                "-n", a["--cells"], "--seed", a["--seed"], "--format", a["--format"]]
+        for item in a["--set"]:
+            argv += ["--set", item]
+        if a["--point"]:
+            argv += ["--point", a["--point"]]
+        run.main(argv + [flag for flag in ("--no-plots", "--equations", "--force") if a[flag]])
+
+
+class Sweep(AbstractCommand):
+    """
+    Sweep the reduced model on one construction, by the master equation. A point solved is kept: the
+    same command carries on, a bigger budget extends the plan.
+
+    usage:
+        sweep -y=YAML -W=WALLS -Q=QMAP -H=HICMAP -o=OUT -m=MODE [-B=BUDGET] [-j=JOBS] [--format=FORMAT]
+              [--no-plots] [--set=NAME_VALUE]...
+
+    options:
+        -y, --yaml=YAML         SHERPA yaml: parameters, lists on what varies
+        -W, --walls=WALLS       walls cache folder
+        -Q, --qmap=QMAP         qmap cache folder
+        -H, --hicmap=HICMAP     hicmap cache folder
+        -o, --out=OUT           folder of this sweep
+        -m, --mode=MODE         sequential, factorial or qmc, as in `sherpa run`
+        -B, --budget=BUDGET     points of a qmc plan, most of a factorial one [default: 4000]
+        -j, --jobs=JOBS         processes [default: 1]
+        --format=FORMAT         format of the figure [default: png]
+        --set=NAME_VALUE        NAME=VALUE[,VALUE...], registry name, can repeat; several values make it vary
+        --no-plots              no figure
+    """
+
+    def execute(self):
+        from sherpa.reduced import sweep
+
+        a = self.args
+        argv = ["-y", a["--yaml"], "-W", a["--walls"], "-Q", a["--qmap"], "-H", a["--hicmap"], "-o", a["--out"],
+                "-m", a["--mode"], "-B", a["--budget"], "-j", a["--jobs"], "--format", a["--format"]]
+        for item in a["--set"]:
+            argv += ["--set", item]
+        sweep.main(argv + (["--no-plots"] if a["--no-plots"] else []))
+
+
 class Run(AbstractCommand):
     """
     Run the simulations with MPI on the number of cells.

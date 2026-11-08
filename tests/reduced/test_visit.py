@@ -12,8 +12,8 @@ import pytest
 
 from sherpa.reduced import cache
 from sherpa.reduced.params.theta import ThetaM
-from sherpa.reduced.visit import design as vd
-from sherpa.reduced.visit.store import DLOOP, STATE, Design, Visit
+from sherpa.reduced.validation.visit import design as vd
+from sherpa.reduced.validation.visit.store import DLOOP, STATE, Design, Visit
 
 INPUTS = os.environ.get("SHERPA_INPUTS", "/home/nicolas/Documents/projects-data/sherpa/inputs")
 QMAP = f"{INPUTS}/qmap/Lys2_LY__AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb__5kb_raw__eps0.01"
@@ -69,7 +69,7 @@ needs_data = pytest.mark.skipif(not all(exists(p) for p in (QMAP, FASTA, NPZ)), 
 @pytest.fixture(scope="module")
 def visits():
     from sherpa.reduced.qmap.store import Qmap
-    from sherpa.reduced.visit import harness
+    from sherpa.reduced.validation.visit import harness
     harness.setup("yaml/Lys2_LY.yaml", FASTA, NPZ, Qmap(QMAP), n_minutes=10)
     m = ThetaM()
     harness.bind(m.full(m.ref))

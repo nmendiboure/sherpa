@@ -7,7 +7,7 @@ chromosome: they measure the Monte-Carlo noise and check that a bin acts through
 Bins: the closest in log to each target q on the qmap, plus the bin of largest q of each donor.
 
 usage:
-    python -m sherpa.reduced.visit.design -Q QMAP -H HICMAP -o CACHES [-n 1024] [--check 32] [--seeds 4]
+    python -m sherpa.reduced.validation.visit.design -Q QMAP -H HICMAP -o CACHES [-n 1024] [--check 32] [--seeds 4]
 """
 
 import argparse
@@ -21,7 +21,7 @@ from sherpa.reduced.hicmap.store import HicMap
 from sherpa.reduced.params.registry import Registry
 from sherpa.reduced.params.theta import ThetaM
 from sherpa.reduced.qmap.store import Qmap
-from sherpa.reduced.visit.store import Design
+from sherpa.reduced.validation.visit.store import Design
 
 TARGETS = (1e-3, 3e-3, 1e-2, 3e-2, 0.1)
 

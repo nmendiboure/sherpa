@@ -13,7 +13,7 @@ import numpy as np
 from tqdm import tqdm
 
 import sherpa.classic.classes.genome as gn
-from sherpa.classic.plot import plot_hic_map
+from sherpa.common.plot import plot_hic_map
 
 EXCLUDE_CHR: List[str] = ["mitochondrion", "2_micron"]
 

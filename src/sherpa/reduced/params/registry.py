@@ -85,6 +85,12 @@ class Registry:
     def ref(self):
         return {n: typed(t, v) for n, t, v in zip(self.df.index, self.df.type, self.df.ref)}
 
+    def outside(self, values):
+        # names of `values` out of their prior, with the prior. Fixed parameters have none
+        free = self.free.df
+        return {k: (float(free.lo[k]), float(free.hi[k])) for k, v in values.items()
+                if k in free.index and not free.lo[k] <= float(v) <= free.hi[k]}
+
     # --- SHERPA classic yaml ----------------------------------------------------------------
 
     def unknown(self, params):
@@ -93,12 +99,11 @@ class Registry:
         return sorted(k for k in params if k not in known)
 
     def from_sherpa(self, params):
-        # SHERPA parameters -> registry names; what the classic does not have stays at ref
-        out = self.ref
-        for name, key in self.df.sherpa.items():
-            if key in params:
-                out[name] = params[key]
-        return out
+        # SHERPA parameters -> registry names, in the order of the yaml (it numbers the axes of a
+        # Sobol plan); what the classic does not have stays at ref
+        names = {key: name for name, key in self.df.sherpa.items()}
+        out = {names[k]: v for k, v in params.items() if k in names}
+        return out | {k: v for k, v in self.ref.items() if k not in out}
 
     def to_sherpa(self, values, base):
         # base yaml (path or dict) with values, by registry name, written in its parameters block.
