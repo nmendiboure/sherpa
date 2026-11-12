@@ -1,5 +1,6 @@
 """ Filament class"""
 
+import math
 import random
 from array import array
 from bisect import bisect_left, bisect_right
@@ -44,6 +45,16 @@ def n_triplets(matched: int, ksize: int) -> int:
     return n if n > 0 else 0
 
 
+def koff2_midpoint_factor(n_dext: int) -> float:
+    """c such that a clean joint of l_mid nt extends with probability 1/2.
+
+    Extension takes n_dext steps of rate n_dext * r_dext, and koff2 competes at
+    each one, so P(extension) = (n_dext / (n_dext + x))**n_dext with
+    x = koff2 / r_dext. Solving P = 1/2 gives x = n_dext * (2**(1/n_dext) - 1):
+    1 for one step, 0.78 for three, ln 2 in the limit."""
+    return n_dext * (2.0 ** (1.0 / n_dext) - 1.0)
+
+
 class Filament:
     """The resected 3' ssDNA tail, Rad51-coated, searching the genome for homology.
 
@@ -74,11 +85,15 @@ class Filament:
     (extend_all_processively).
 
     In each competition the forward rate is flat and the backward rate carries
-    the stability of the paired tract, counted in Rad51 triplets (n_triplets):
-      koff1 = r_off1 * koff1_adj**min(n, n(koff1_clip_nt))  vs  kdloop = r_dloop
-      koff2 = r_off2 * 2**(-3 (n - n_ref) / l_half) * S**m  vs  kdext = r_dext
-    koff1 stops decreasing past koff1_clip_nt matched nt. l_min is the shortest
-    matched length a fragment needs to become a D-loop.
+    the stability of the paired tract:
+      koff1 = r_off1 * koff1_adj**min(n, n(koff1_clip_nt))     vs  kdloop = r_dloop
+      koff2 = c * r_dext * 2**(-(L - l_mid) / l_half) * S**m   vs  kdext = r_dext
+    koff1 counts Rad51 triplets n (n_triplets) and stops decreasing past
+    koff1_clip_nt matched nt. l_min is the shortest matched length a fragment
+    needs to become a D-loop. koff2 uses the matched length L in nt: a clean
+    joint of l_mid nt extends with probability 1/2 (c, koff2_midpoint_factor,
+    corrects for n_dext), koff2 halves every l_half nt, and each of the m
+    tolerated mismatches multiplies it by S.
 
     D-loop extension is not a single event. Before Pol delta can copy the
     donor, proteins have to be brought to the 3' end of the invading strand,
@@ -197,7 +212,7 @@ class Filament:
         "_n_timepoints",
         "_capture_every",
         "_koff1_adj_table",
-        # koff2 (1/min) of a clean joint, indexed by n_triplets.
+        # koff2 (1/min) of a clean joint, indexed by matched length (nt).
         "_koff2_rate_table",
         "_r_dext",
         "_n_dext",
@@ -533,11 +548,10 @@ class Filament:
             koff1_clip_nt: int | None = None,
             rdh54_per_kb: float,
             rdh54_blocks_elongation: bool = True,
-            r_off2: float,
             r_dext: float,
             n_dext: int = 1,
+            l_mid: float,
             l_half: float,
-            koff2_ref_nt: int,
             reject_stringency_S: float = 1.0,
             time_grid: kn.TimeGrid,
     ) -> None:
@@ -557,23 +571,26 @@ class Filament:
 
         l_min is the shortest matched length for a fragment to become a D-loop.
 
-        koff2 follows the same per-triplet law, on a gentler slope: it halves
-        every l_half matched nt and equals r_off2 for a clean joint of
-        koff2_ref_nt. Each mismatch multiplies it by reject_stringency_S.
-        kdext is flat: n_dext steps of n_dext * r_dext each, so the mean time
-        to extension is 1/r_dext whatever n_dext.
+        koff2 is set relative to extension, so that its two parameters each do
+        one thing: l_mid is the matched length at which a clean joint extends
+        with probability 1/2, whatever r_dext and n_dext, and koff2 halves every
+        l_half nt around it (the width of the threshold):
+            koff2(L) = c * r_dext * 2**(-(L - l_mid) / l_half)
+        with c = koff2_midpoint_factor(n_dext). Each mismatch multiplies it by
+        reject_stringency_S. kdext is flat: n_dext steps of n_dext * r_dext
+        each, so the mean time to extension is 1/r_dext whatever n_dext, and
+        r_dext only sets the pace.
         """
         koff1_adj = float(koff1_adj)
         l_min = int(l_min)
         koff1_clip_nt = l_min if koff1_clip_nt is None else int(koff1_clip_nt)
         rdh54_per_kb = float(rdh54_per_kb)
-        r_off2 = float(r_off2)
         r_dext = float(r_dext)
         if n_dext != int(n_dext) or int(n_dext) < 1:
             raise ValueError(f"n_dext must be an integer >= 1 (got {n_dext}).")
         n_dext = int(n_dext)
+        l_mid = float(l_mid)
         l_half = float(l_half)
-        koff2_ref_nt = int(koff2_ref_nt)
         reject_stringency_S = float(reject_stringency_S)
 
         if l_min < self.ksize:
@@ -588,8 +605,13 @@ class Filament:
             )
         if rdh54_per_kb < 0.0:
             raise ValueError("rdh54_per_kb must be >= 0.")
-        if r_off2 < 0.0 or r_dext < 0.0:
-            raise ValueError("r_off2 and r_dext must be >= 0.")
+        if r_dext <= 0.0:
+            raise ValueError(
+                f"r_dext must be > 0 (got {r_dext}): koff2 is set relative to "
+                "it, so with r_dext = 0 nascent D-loops would never resolve."
+            )
+        if not math.isfinite(l_mid):
+            raise ValueError(f"l_mid must be finite (got {l_mid}).")
         if l_half <= 0.0:
             raise ValueError(f"l_half must be > 0 (got {l_half}).")
         if reject_stringency_S < 1.0:
@@ -603,9 +625,9 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        n_ref = n_triplets(koff2_ref_nt, self.ksize)
+        k_mid = koff2_midpoint_factor(n_dext) * r_dext
         self._koff2_rate_table = tuple(
-            r_off2 * 2.0 ** (-3.0 * (i - n_ref) / l_half) for i in range(max_power)
+            k_mid * 2.0 ** (-(L - l_mid) / l_half) for L in range(self.size + 1)
         )
         self._r_dext = r_dext
         self._n_dext = n_dext
@@ -824,7 +846,7 @@ class Filament:
         two compete exactly:
         p_off + p_ext = 1 - exp(-(koff2 + n_dext * r_dext) dt)."""
         m = dloop.n_mismatches
-        koff2 = self._koff2_rate_table[n_triplets(dloop.size - m, self.ksize)]
+        koff2 = self._koff2_rate_table[dloop.size - m]
         if m:
             koff2 *= self.reject_stringency_S ** m
         p_off, p_ext = self._time_grid.competing_rates_to_probs(

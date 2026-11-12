@@ -217,7 +217,16 @@ class SimulationsOrchestrator:
             raise ValueError(
                 f"Parameters {old} are gone: dloop_min_size is now l_min, "
                 "and the Hill gate on kdext is replaced by a "
-                "length-dependent koff2 (l_half, koff2_ref_nt). See yaml/Lys2_LY.yaml."
+                "length-dependent koff2 (l_mid, l_half). See yaml/Lys2_LY.yaml."
+            )
+        old = [k for k in ("r_off2", "koff2_ref_nt") if k in dparams]
+        if old:
+            raise ValueError(
+                f"Parameters {old} are gone: koff2 is now set by l_mid, the "
+                "matched length at which a clean joint extends with probability "
+                "1/2, and l_half. r_off2 at koff2_ref_nt converts as "
+                "l_mid = koff2_ref_nt + l_half * log2(r_off2 / (c * r_dext)), "
+                "c = n_dext * (2**(1/n_dext) - 1). See yaml/Lys2_LY.yaml."
             )
         # dloop_mean_spacing (nt): name of older batches.
         per_kb = dparams.get("rdh54_per_kb")
@@ -230,11 +239,10 @@ class SimulationsOrchestrator:
             rdh54_per_kb=per_kb,
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
-            r_off2=dparams["r_off2"],
             r_dext=dparams["r_dext"],
             n_dext=dparams.get("n_dext", 1),
+            l_mid=dparams["l_mid"],
             l_half=dparams["l_half"],
-            koff2_ref_nt=dparams["koff2_ref_nt"],
             reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
             time_grid=kn.build_time_grid(dparams),
         )

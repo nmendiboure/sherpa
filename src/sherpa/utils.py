@@ -58,8 +58,9 @@ DF_PARAMS = (
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),
-            ("koff2_ref_nt",                 "int",      "discrete"),
+            ("koff2_ref_nt",                 "int",      "discrete"),     # older batches
             ("l_half",                       "float",    "continuous"),
+            ("l_mid",                        "float",    "continuous"),
             ("l_min",                        "int",      "discrete"),
             ("mm_gap_rad51",                 "int",      "discrete"),
             ("reject_stringency_S",          "float",    "continuous"),
@@ -72,7 +73,7 @@ DF_PARAMS = (
             ("r_on",                         "float",    "continuous"),
             ("r_off1",                       "float",    "continuous"),
             ("r_dloop",                      "float",    "continuous"),
-            ("r_off2",                       "float",    "continuous"),
+            ("r_off2",                       "float",    "continuous"),   # older batches
             ("r_dext",                       "float",    "continuous"),
             ("n_dext",                       "int",      "discrete"),
             ("r_stop",                       "float",    "continuous"),

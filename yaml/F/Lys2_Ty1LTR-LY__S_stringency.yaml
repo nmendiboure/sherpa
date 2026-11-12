@@ -12,7 +12,6 @@ parameters:
   r_off1:    0.7
   r_dloop:   0.2
 
-  r_off2:    0.002   # koff2 of a clean joint of koff2_ref_nt
   r_dext:    0.2
   n_dext:    3       # extension in n_dext steps (e.g. Rad51 off the 3' end, PCNA, Pol delta),
                      # each at n_dext * r_dext: same mean 1/r_dext, less spread out
@@ -25,10 +24,12 @@ parameters:
   koff1_clip_nt: 20   # koff1 stops decreasing past this matched length (Qi 2015)
   l_min: 20           # min matched length for a fragment to become a D-loop
 
-  # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
-  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  # koff2 = c * r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
+  # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
+  # probability 1/2, and koff2 halves every l_half nt around it.
+  # c = n_dext * (2**(1/n_dext) - 1) keeps l_mid at 1/2 whatever n_dext.
+  l_mid: 93          # same curve as the former r_off2 0.002 at 250 nt (r_dext 0.2, n_dext 3)
   l_half: 25
-  koff2_ref_nt: 250
   reject_stringency_S:
     [ 1, 1.06, 1.12, 1.19, 1.26, 1.33, 1.41, 1.49, 1.58, 1.68,
       1.78, 1.88, 1.99, 2.11, 2.23, 2.36, 2.5 ]
