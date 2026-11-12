@@ -88,8 +88,9 @@ PARAM_LABELS: dict[str, str] = {
     "r_dext":               "$k_\\mathrm{dext}$",
     "n_dext":               "$n_\\mathrm{dext}$",
     "r_stop":               "$k_\\mathrm{stop}$",
+    "l_mid":                "$L_\\mathrm{mid}$",
     "l_half":               "$L_{1/2}$",
-    "koff2_ref_nt":         "$L_\\mathrm{ref}$",
+    "koff2_ref_nt":         "$L_\\mathrm{ref}$",     # older batches
     "reject_stringency_S":  "$S$",
     # older batches: Hill gate on kdext
     "joint_l_min":          "$L_{1/2}$",
@@ -108,7 +109,7 @@ PARAM_UNITS: dict[str, str] = {
     "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
     "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
     "tau_open": "min", "t_cut_tau": "min",
-    "l_min": "nt", "l_half": "nt", "koff2_ref_nt": "nt",
+    "l_min": "nt", "l_mid": "nt", "l_half": "nt", "koff2_ref_nt": "nt",
     "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
     "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
     "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",

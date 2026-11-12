@@ -104,7 +104,7 @@ class Tracker(object):
         #   n_kon    -- k-mer association            (r_on)
         #   n_koff1  -- fragment dissociation        (r_off1)
         #   n_kdloop -- nascent D-loop formation     (r_dloop)
-        #   n_koff2  -- nascent D-loop reversal      (r_off2)
+        #   n_koff2  -- nascent D-loop reversal      (l_mid, l_half)
         #   n_kext   -- processive-elongation steps that added >= 1 nt
         #   n_recomb -- D-loop extensions (kdext); several per cell until r_stop
         self.counter: dict[str, int] = {

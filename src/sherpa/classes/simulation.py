@@ -89,8 +89,8 @@ class Simu:
         "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-        "r_off2",      # 1/min   nascent D-loop reversal of a clean koff2_ref_nt joint
-                       #         (per-joint koff2 lives in Filament._set_fate_probs)
+                       # koff2 has no rate of its own: it is set from r_dext,
+                       # l_mid and l_half per joint (Filament._set_fate_probs)
         "r_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "r_stop",      # 1/min   search stop after the first extension -> kstop (0 = never)
         "r_elong",     # nt/min  Rad51 processive elongation velocity
@@ -206,7 +206,6 @@ class Simu:
         self.r_on: float            = float(params["r_on"])
         self.r_off1: float          = float(params["r_off1"])
         self.r_dloop: float         = float(params["r_dloop"])
-        self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
         self.r_stop: float          = float(params["r_stop"])
         self.r_jump1_max: float     = float(params["r_jump1_max"])
