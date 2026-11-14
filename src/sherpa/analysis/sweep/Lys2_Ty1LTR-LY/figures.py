@@ -84,13 +84,16 @@ def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
 # =======================================================================================
 def fig_knobs(batches, outdir, fmt, ref=None):
     keys = list(batches)
+    t_end = float(np.nanmedian(np.concatenate([batches[p][0]["t_end_h"].to_numpy() for p in keys])))
+    fid_leg = "among cells extending a D-loop,\nfraction on LYS2"
+    ext_leg = f"D-loop extension on LYS2\nat {t_end:g} h (fraction of cells)"
     fig, axes = C.sheet(len(keys), side=PANEL, sharey=True)
     for ax, p in zip(axes, keys):
         df = batches[p][0]
         xf, fid = marginal(df, p, "fidelity_recomb")
         xy, yld = marginal(df, p, "yield_recomb")
-        ax.plot(xf, fid, "-o", ms=3.0, color=C.C_FID, label=C.FID_LEG)
-        ax.plot(xy, yld, "-s", ms=3.0, color=C.C_YLD, label=C.EXT_LEG)
+        ax.plot(xf, fid, "-o", ms=3.0, color=C.C_FID, label=fid_leg)
+        ax.plot(xy, yld, "-s", ms=3.0, color=C.C_YLD, label=ext_leg)
         if KNOB_LOG.get(p):
             ax.set_xscale("log")
             C.log_ticks(ax.xaxis)
@@ -102,7 +105,7 @@ def fig_knobs(batches, outdir, fmt, ref=None):
         ax.set_title(KNOB_STAGE[p])
         ax.grid(alpha=0.15)
     axes[0].set_ylabel(C.FRACTION)
-    C.legend(axes[-1], loc="lower right")
+    C.legend(axes[0], loc="upper left")
     return C.save(fig, Path(outdir) / f"knobs.{fmt}")
 
 
