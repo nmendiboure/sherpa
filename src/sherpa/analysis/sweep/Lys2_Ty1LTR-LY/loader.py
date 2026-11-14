@@ -131,6 +131,8 @@ def reduce_sim(uid_dir, fil, donor, dt):
         "n_dloops_per_cell": np.nansum(stat("n_dloops")) / n,
         "th_dloop": th(f"{donor}_t_1st_dloop"),
         "th_recomb": th(f"{donor}_t_recombination"),
+        # the horizon the plateaus are read at (end of the simulated window)
+        "t_end_h": len(ecdf[f"{donor}_t_recombination"]) * dt / 3600.0,
     }
 
 
