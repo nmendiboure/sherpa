@@ -200,6 +200,14 @@ def legend(ax, *, loc="best", **kw):
     return ax.legend(loc=loc, **kw)
 
 
+def row_major(handles, labels, ncol):
+    """Matplotlib fills a legend column by column; reorder so it READS row by row (left to right,
+    then down). Column j holds items j, j + ncol, ...: exactly the column sizes matplotlib gives."""
+    order = [r * ncol + j for j in range(ncol) for r in range(-(-len(handles) // ncol))
+             if r * ncol + j < len(handles)]
+    return [handles[k] for k in order], [labels[k] for k in order]
+
+
 def log_ticks(axis, subs=(1, 2, 3, 5)):
     # a gate or a size spans about a decade, where the default locator labels a single tick
     axis.set_major_locator(mticker.LogLocator(subs=subs))

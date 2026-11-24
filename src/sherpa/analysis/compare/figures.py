@@ -27,10 +27,16 @@ def _shades(views) -> List[float]:
     return series_shades(len(views))
 
 
+def _tone(colour, shades, i):
+    """Member i of a batch series in `colour`: the shared light-to-dark ladder (series_colours),
+    which also drifts in hue so neighbouring batches stay apart. `shades` only sets its length."""
+    return series_colours(colour, len(shades))[i]
+
+
 def _batch_legend(ax, views, shades, *, base=None, **kw):
     """The one legend a standalone figure needs when its columns are not already the batches."""
     base = C["neutral"] if base is None else base
-    return ax.legend(handles=[mpatches.Patch(color=shade(base, s)) for s in shades],
+    return ax.legend(handles=[mpatches.Patch(color=_tone(base, shades, i)) for i in range(len(shades))],
                      labels=[v.label for v in views], fontsize=8, handlelength=1.0,
                      labelspacing=0.25, **kw)
 
@@ -128,7 +134,7 @@ def chi2_top_p_swarm(views, channels: Sequence[str], cfg, out: Path) -> List[Pat
         for bi, v in enumerate(views):
             vals = top_p_values(v, ch, cfg.p_point) / float(v.thresholds[ch])
             seen += [float(vals.min()), float(vals.max())]
-            _swarm_column(ax, ci * width + bi, vals, shade(col, shades[bi]), half_width=0.38,
+            _swarm_column(ax, ci * width + bi, vals, _tone(col, shades, bi), half_width=0.38,
                           rng=rng, max_points=cfg.swarm_max_points)
     ax.set_yscale("log")
     # Limits from the data plus the acceptance line, not from matplotlib's padding: on a log axis
@@ -168,7 +174,7 @@ def joint_chi2_top_p(views, cfg, out: Path) -> List[Path]:
     ax.axhline(1.0, color=C["exp"], lw=1.1, ls=(0, (4, 2)), zorder=4)
     for bi, v in enumerate(views):
         vals = top_p_values(v, JOINT, cfg.p_point) / float(v.thresholds[JOINT])
-        _swarm_column(ax, bi, vals, shade(C["exp"], shades[bi]), half_width=0.30, rng=rng,
+        _swarm_column(ax, bi, vals, _tone(C["exp"], shades, bi), half_width=0.30, rng=rng,
                       max_points=cfg.swarm_max_points, block_lw=7.0)
     ax.set_yscale("log")
     ax.set_xticks(range(len(views)))
@@ -195,7 +201,7 @@ def chi2_distribution_full_design(views, channels: Sequence[str], out: Path) -> 
         for bi, v in enumerate(views):
             d = np.sort(v.scores[f"d_{ch}"].to_numpy(float))
             d = d[np.isfinite(d)]
-            ax.plot(d, np.arange(1, d.size + 1) / d.size, color=shade(col, shades[bi]), lw=1.3,
+            ax.plot(d, np.arange(1, d.size + 1) / d.size, color=_tone(col, shades, bi), lw=1.3,
                     label=v.label)
         ax.axvline(views[0].thresholds[ch], color=C["exp"], lw=1.0, ls=(0, (4, 2)))
         ax.set_xscale("log")
@@ -235,7 +241,7 @@ def acceptance_yield(views, channels: Sequence[str], acc: pd.DataFrame, out: Pat
                 continue
             frac = 100.0 * float(sub["frac_accept"].iloc[0])
             x = si + (bi - (len(views) - 1) / 2) * w
-            ax.bar(x, frac, width=w * 0.92, color=shade(base, shades[bi]), zorder=2)
+            ax.bar(x, frac, width=w * 0.92, color=_tone(base, shades, bi), zorder=2)
             if bi == len(views) - 1:            # only the last of a group, or the labels collide
                 ax.annotate(f"{frac:.0f}%", xy=(x, frac), xytext=(0, 2),
                             textcoords="offset points", ha="center", va="bottom", fontsize=7,
@@ -297,7 +303,7 @@ def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Pat
             pri = float(g.loc["prior", "remaining"]) if "prior" in g.index else np.nan
             post = (float(g.loc[posterior_stage, "remaining"])
                    if posterior_stage in g.index else np.nan)
-            col = shade(base, shades[bi])
+            col = _tone(base, shades, bi)
             if np.isfinite(pri):
                 ax.plot([post if np.isfinite(post) else pri, pri], [y, y], color=col, lw=2.0,
                         solid_capstyle="butt", zorder=2)
@@ -356,7 +362,7 @@ def prior_narrowing(views, chain: pd.DataFrame, params: Sequence[str], out: Path
                 continue
             r = g.iloc[0]
             y = pi + (bi - (len(views) - 1) / 2) * step
-            c = shade(C["dlc"], shades[bi])
+            c = _tone(C["dlc"], shades, bi)
             if float(r["u_span"]) < 0.01:
                 # A parameter the batch FROZE has a zero-width range, and a zero-width bar is an
                 # invisible one: the strongest decision the chain made would be the only thing
@@ -416,7 +422,7 @@ def constraint_by_acceptance_set(views, chains: Dict[str, pd.DataFrame], params:
                 if not np.isfinite(gain):
                     continue
                 ax.barh(pi + (bi - (len(views) - 1) / 2) * w, max(gain, 0.0), height=w * 0.9,
-                        color=shade(C["exp"], shades[bi]), zorder=2)
+                        color=_tone(C["exp"], shades, bi), zorder=2)
         ax.set_title(set_label(tag), fontsize=8.5)
         ax.tick_params(labelsize=7)
         tidy(ax, grid_axis="x")

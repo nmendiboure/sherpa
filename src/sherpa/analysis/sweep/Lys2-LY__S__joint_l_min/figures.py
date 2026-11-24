@@ -84,13 +84,13 @@ def fig_nascent_dlc(curves, dt, outdir, fmt, exp=None):
     for c, v in zip(C.ladder(lv), lv):
         y = np.asarray(curves[v], float)
         ax.plot(np.arange(y.size) * float(dt) / 3600.0, smooth(y, dt), color=c, lw=1.2, label=f"{v:g}")
-    first = C.legend(ax, title=C.label(Y), loc="upper left", ncol=3, columnspacing=0.8,
-                     bbox_to_anchor=(0.0, 1.0))
     if exp is not None and len(exp):
-        wt = ax.errorbar(exp["time_hour"], exp["mean"], yerr=exp["sd"], fmt="o", ms=3, lw=0.9,
-                         capsize=1.8, color=S.C["exp"], zorder=5, label="WT")
-        ax.add_artist(first)
-        C.legend(ax, handles=[wt], loc="center right")
+        ax.errorbar(exp["time_hour"], exp["mean"], yerr=exp["sd"], fmt="o", ms=3, lw=0.9,
+                    capsize=1.8, color=S.C["exp"], zorder=5, label="WT")
+    # WT joins the level legend (a key inside the panel reads as a data point), read row by row
+    h, l = C.row_major(*ax.get_legend_handles_labels(), 3)
+    C.legend(ax, handles=h, labels=l, title=C.label(Y), loc="upper left", ncol=3,
+             columnspacing=0.8, bbox_to_anchor=(0.0, 1.0))
     ax.set_xlabel(C.TIME)
     ax.set_ylabel(C.DLC_Y)
     ax.set_title("DLC on LYS2")
