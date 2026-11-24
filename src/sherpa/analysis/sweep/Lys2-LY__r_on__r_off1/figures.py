@@ -34,8 +34,8 @@ def fig_sampling(df, x, y, outdir, fmt):
         ax1.plot(s.index, s.values, "-", lw=1.2, color=c)
     ax1.set_xscale("log")
     ax1.set_yscale("log")
+    _log_axis(ax1, SAMPLES_H)
     ax1.set_xlabel(C.label(x))
-    ax1.set_ylabel(SAMPLES_H)
     ax1.set_title("Sampling rate\nsaturation")
     ax1.grid(alpha=0.15)
     C.cbar(fig, C.ladder_mappable(keep), ax1, C.label(y))
@@ -190,20 +190,27 @@ def fig_tradeoff(df, x, y, outdir, fmt):
 # =======================================================================================
 # turnover -- where a sample goes, and what koff1 buys (Fig. 4C, D)
 # =======================================================================================
-def _sci_axis(ax):
-    # log y ticks on the 1-2-5 ladder, labelled: whole decades alone leave one number on the axis
-    ax.yaxis.set_major_locator(plt.matplotlib.ticker.LogLocator(subs=(1.0, 2.0, 5.0)))
-    ax.yaxis.set_minor_locator(plt.matplotlib.ticker.NullLocator())
-
-    def fmt(v, _):
-        if not np.isfinite(v) or v <= 0:
-            return ""
-        e = int(np.floor(np.log10(v)))
-        m = v / 10.0 ** e
-        ms = f"{m:.0f}" if abs(m - round(m)) < 0.05 else f"{m:.1f}"
-        return f"$10^{{{e}}}$" if ms == "1" else f"${ms}\\times10^{{{e}}}$"
-
-    ax.yaxis.set_major_formatter(plt.matplotlib.ticker.FuncFormatter(fmt))
+def _log_axis(ax, label):
+    """A log y axis that reads within the decade. Labelled ticks as dense as the span allows
+    (1-2-3-4-5-6-8 within about a decade, 1-2-5 over two, decades only beyond), unlabelled minors
+    at every integer, and the common power of ten pulled into the axis label so the ticks are plain
+    numbers ("2", "0.5") instead of one 10^e per decade."""
+    tk = plt.matplotlib.ticker
+    lo, hi = ax.get_ylim()
+    span = np.log10(hi / lo)
+    ax.yaxis.set_minor_locator(tk.LogLocator(subs=np.arange(1.0, 10.0), numticks=40))
+    ax.yaxis.set_minor_formatter(tk.NullFormatter())
+    ax.grid(alpha=0.15, which="major", axis="y")
+    if span > 2.5:                                         # several decades: label the decades
+        ax.yaxis.set_major_locator(tk.LogLocator(numticks=40))
+        ax.yaxis.set_major_formatter(tk.LogFormatterSciNotation())
+        ax.set_ylabel(label)
+        return
+    subs = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0) if span <= 1.3 else (1.0, 2.0, 5.0)
+    e = int(np.floor(np.log10(np.sqrt(lo * hi))))         # the decade the data sits in
+    ax.yaxis.set_major_locator(tk.LogLocator(subs=subs, numticks=40))
+    ax.yaxis.set_major_formatter(tk.FuncFormatter(lambda v, _: f"{v / 10.0 ** e:.3g}"))
+    ax.set_ylabel(label if e == 0 else f"{label} ($\\times10^{{{e}}}$)")
 
 
 def _accepted_span(ax, best, y, label=None):
@@ -249,8 +256,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
             ax.plot(v.index, v.values, "-", lw=1.1, color=sm.to_rgba(lvx))
 
     ax1.set_yscale("log")
-    _sci_axis(ax1)
-    ax1.set_ylabel("Nascent D-loops per sample")
+    _log_axis(ax1, "Nascent D-loops per sample")
     ax1.set_title("Nascent D-loop per sample")
     ax2.set_ylim(0, None)
     ax2.set_ylabel("Nascent D-loops on LYS2 per cell")
