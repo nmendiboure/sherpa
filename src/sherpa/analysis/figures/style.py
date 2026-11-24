@@ -172,26 +172,40 @@ def series_shades(n: int, *, floor: float = 0.42) -> list:
     return [floor + (1.0 - floor) * i / (int(n) - 1) for i in range(int(n))]
 
 
-def series_colours(colour: str, n: int, *, light: float = 0.45, dark: float = 0.40) -> list:
-    """n colours along ONE hue, light first, dark last -- the same job as `shade` + `series_shades`
-    over a wider range.
+# The ColorBrewer sequential family an ordered series takes, by the hue (degrees) of its base
+# colour: the nearest anchor wins. Each runs light -> dark with EVEN steps in perceived lightness
+# and drifts in hue on the way (teal -> blue -> navy, yellow -> orange -> brown), which keeps the
+# neighbours of a 7-level series apart where a one-hue ladder blurs them.
+SERIES_CMAPS = ((0.0, "YlOrRd"), (25.0, "YlOrBr"), (45.0, "YlOrBr"), (100.0, "YlGn"),
+                (160.0, "YlGn"), (205.0, "YlGnBu"), (265.0, "BuPu"), (325.0, "RdPu"),
+                (360.0, "YlOrRd"))
+SERIES_SPAN = (0.35, 1.0)     # the pale end of every map is cut: too faint for a line on white
 
-    `shade` can only lighten toward white, so its darkest member IS the base colour and a series of
-    four spans only the pale half of the hue: on 1.5 pt lines the middle two are hard to tell
-    apart. This runs from a tint (`light` of the way to white) to a shade (`dark` of the way to
-    black), which roughly doubles the usable range.
 
-    Luminance is monotone along the series, so the order survives greyscale printing and every
-    colour-vision deficiency -- the hue is decoration, the lightness carries the reading. That is
-    what makes it safe to spend a hue on an ordered series at all.
+def series_cmap(colour: str) -> str:
+    """The SERIES_CMAPS family of `colour`; a grey (no hue) takes Greys."""
+    import colorsys
+    h, _l, sat = colorsys.rgb_to_hls(*mcolors.to_rgb(colour))
+    if sat < 0.08:
+        return "Greys"
+    deg = h * 360.0
+    return min(SERIES_CMAPS, key=lambda a: abs(a[0] - deg))[1]
+
+
+def series_colours(colour: str, n: int, *, span: tuple = SERIES_SPAN) -> list:
+    """n colours for an ORDERED series in the colour family of `colour`, light first, dark last.
+
+    Not one hue lightened and darkened -- that only varies lightness, and the middle members of a
+    long series blur on thin lines -- but the ColorBrewer sequential of that family (series_cmap):
+    DLC blue runs YlGnBu, DLE vermillion YlOrBr, a red YlOrRd, a green YlGn, a pink RdPu. Lightness
+    falls in even perceptual steps, so the order survives greyscale printing and every colour-vision
+    deficiency; the hue drift is what keeps neighbours apart in colour.
     """
-    r, g, b = mcolors.to_rgb(colour)
-    lo = tuple(1.0 - (1.0 - c) * (1.0 - float(light)) for c in (r, g, b))
-    hi = tuple(c * (1.0 - float(dark)) for c in (r, g, b))
+    cmap = plt.get_cmap(series_cmap(colour))
+    lo, hi = (float(x) for x in span)
     if int(n) <= 1:
-        return [tuple(hi)]
-    return [tuple(lo[k] + (hi[k] - lo[k]) * i / (int(n) - 1) for k in range(3))
-            for i in range(int(n))]
+        return [tuple(cmap(hi)[:3])]
+    return [tuple(cmap(lo + (hi - lo) * i / (int(n) - 1))[:3]) for i in range(int(n))]
 
 
 def set_label(tag: str) -> str:

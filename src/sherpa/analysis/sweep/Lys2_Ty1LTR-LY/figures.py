@@ -168,39 +168,20 @@ def _wt(ax, exp):
                        capsize=1.8, color=S.C["exp"], zorder=5, label="WT")
 
 
-# One sequential map per channel, light to dark AND drifting in hue, so neighbouring levels stay
-# apart: DLC in the blue family, DLE in the orange one. The light end is cut off (unreadable on white).
-LEVEL_CMAP = {0: "YlGnBu", 1: "YlOrBr"}
-CMAP_SPAN = (0.35, 1.0)
-
-
-def level_colours(n, channel):
-    cmap = plt.get_cmap(LEVEL_CMAP[channel])
-    return [cmap(x) for x in np.linspace(*CMAP_SPAN, n)] if n > 1 else [cmap(CMAP_SPAN[1])]
-
-
-def _row_major(handles, labels, ncol):
-    """Matplotlib fills a legend column by column; reorder so it READS row by row (left to right,
-    then down). Column j holds items j, j + ncol, ...: exactly the column sizes matplotlib gives."""
-    order = [r * ncol + j for j in range(ncol) for r in range(-(-len(handles) // ncol))
-             if r * ncol + j < len(handles)]
-    return [handles[k] for k in order], [labels[k] for k in order]
-
-
 def fig_assays(p, by_level, dt, outdir, fmt, *, exp_dlc=None, exp_dle=None, n=N_LEVELS):
     """DLC (left) and DLE (right) on LYS2, one curve per level of knob `p`, light to dark."""
     lv = C.levels(list(by_level), n)
     fig, (axL, axE) = C.sheet(2, side=PANEL)
-    for ax, i, ttl, ylab, exp in ((axL, 0, "DLC on LYS2", C.DLC_Y, exp_dlc),
-                                  (axE, 1, "DLE on LYS2", C.DLE_Y, exp_dle)):
-        for c, v in zip(level_colours(len(lv), i), lv):
+    for ax, i, colour, ttl, ylab, exp in ((axL, 0, S.C["dlc"], "DLC on LYS2", C.DLC_Y, exp_dlc),
+                                          (axE, 1, S.C["dle"], "DLE on LYS2", C.DLE_Y, exp_dle)):
+        for c, v in zip(C.ladder(lv, colour), lv):
             y = np.asarray(by_level[v][i], float)
             t = np.arange(y.size) * float(dt) / 3600.0
             ax.plot(t, smooth(y, dt) if i == 0 else y, color=c, lw=1.2, label=f"{v:g}")
         _wt(ax, exp)            # WT joins the level legend above the panel, not a key inside it
         h, l = ax.get_legend_handles_labels()
         ncol = 3 if len(h) <= 6 else 4
-        h, l = _row_major(h, l, ncol)
+        h, l = C.row_major(h, l, ncol)
         C.legend(ax, handles=h, labels=l, title=C.label(p), loc="lower left",
                  bbox_to_anchor=(0.0, 1.0), ncol=ncol, columnspacing=0.8, handlelength=1.2,
                  borderaxespad=0.0)
