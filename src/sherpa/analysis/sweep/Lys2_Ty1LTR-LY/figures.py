@@ -146,3 +146,83 @@ def fig_tradeoff(batches, base_row, outdir, fmt):
     C.legend(axB, loc="upper left")
     axB.grid(alpha=0.15)
     return C.save(fig, Path(outdir) / f"tradeoff.{fmt}")
+
+
+# =======================================================================================
+# assays -- the DLC and DLE curves on LYS2 per level of one knob, WT overlaid
+# =======================================================================================
+SMOOTH_HALF_MIN = 5.0     # a per-2 s curve of 6000 cells, read through a +/-5 min mean
+N_LEVELS = 5
+
+
+def smooth(y, dt):
+    k = int(SMOOTH_HALF_MIN * 60.0 / float(dt))
+    ker = np.ones(2 * k + 1)
+    return np.convolve(y, ker, "same") / np.convolve(np.ones_like(y), ker, "same")
+
+
+def _wt(ax, exp):
+    if exp is None or not len(exp):
+        return None
+    return ax.errorbar(exp["time_hour"], exp["mean"], yerr=exp["sd"], fmt="o", ms=3, lw=0.9,
+                       capsize=1.8, color=S.C["exp"], zorder=5, label="WT")
+
+
+def fig_assays(p, by_level, dt, outdir, fmt, *, exp_dlc=None, exp_dle=None, n=N_LEVELS):
+    """DLC (left) and DLE (right) on LYS2, one curve per level of knob `p`, light to dark."""
+    lv = C.levels(list(by_level), n)
+    fig, (axL, axE) = C.sheet(2, side=PANEL)
+    for ax, i, colour, ttl, ylab, exp in ((axL, 0, S.C["dlc"], "DLC on LYS2", C.DLC_Y, exp_dlc),
+                                          (axE, 1, S.C["dle"], "DLE on LYS2", C.DLE_Y, exp_dle)):
+        for c, v in zip(C.ladder(lv, colour), lv):
+            y = np.asarray(by_level[v][i], float)
+            t = np.arange(y.size) * float(dt) / 3600.0
+            ax.plot(t, smooth(y, dt) if i == 0 else y, color=c, lw=1.2, label=f"{v:g}")
+        _wt(ax, exp)            # WT joins the level legend above the panel, not a key inside it
+        C.legend(ax, title=C.label(p), loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=3,
+                 columnspacing=0.8, handlelength=1.2, borderaxespad=0.0)
+        C.hour_ticks(ax)
+        ax.set_ylim(0, None)
+        ax.set_xlabel(C.TIME)
+        ax.set_ylabel(ylab)
+        ax.set_title(ttl, pad=34)
+        ax.grid(alpha=0.15)
+    return C.save(fig, Path(outdir) / f"assays__{p}.{fmt}")
+
+
+# =======================================================================================
+# fit -- the chi^2 of each level to the WT, one panel per knob
+# =======================================================================================
+def fig_fit(scores, outdir, fmt, *, acc=None, ref=None):
+    """`scores` = {knob: DataFrame(level, d_dlc, d_dle)}; `acc` = {"dlc": chi2_n,95%, ...}."""
+    chans = [(m, col, lab) for m, col, lab in (("d_dlc", S.C["dlc"], "DLC"), ("d_dle", S.C["dle"], "DLE"))
+             if any(np.isfinite(df[m]).any() for df in scores.values())]
+    keys = list(scores)
+    fig, axes = C.sheet(len(keys), side=PANEL, sharey=True)
+    for ax, p in zip(axes, keys):
+        df = scores[p].sort_values(p)
+        for m, col, lab in chans:
+            ax.plot(df[p], df[m], "-o", ms=3.0, color=col, label=f"{lab} to WT")
+            a = (acc or {}).get(m[2:])
+            if a is not None:
+                ax.axhline(a, color=col, ls="--", lw=0.9, alpha=0.7, zorder=0)
+        if KNOB_LOG.get(p):
+            ax.set_xscale("log")
+            C.log_ticks(ax.xaxis)
+        base = _base_val(p, ref)
+        x = df[p].to_numpy(float)
+        if np.isfinite(base):
+            ax.axvline(float(np.clip(base, x.min(), x.max())), color=BASE, ls=":", lw=1.0, zorder=0)
+        ax.set_yscale("log")
+        C.log_ticks(ax.yaxis)
+        ax.set_xlabel(C.label(p))
+        ax.set_title(KNOB_STAGE[p])
+        ax.grid(alpha=0.15)
+    axes[0].set_ylabel("$\\chi^2$ to WT")
+    h, l = axes[0].get_legend_handles_labels()
+    if acc:
+        from matplotlib.lines import Line2D
+        h.append(Line2D([], [], color="0.4", ls="--", lw=0.9))
+        l.append("acceptance (95%)")
+    C.legend(axes[0], handles=h, labels=l, loc="lower left")
+    return C.save(fig, Path(outdir) / f"fit.{fmt}")

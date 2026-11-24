@@ -251,3 +251,70 @@ def baseline_state(parent, ref=None, source=None):
     dl = load_dloops(uid_dir, fil)
     row = reduce_sim(uid_dir, fil, donor, dt)
     return dl, row, trip, swept
+
+
+# =======================================================================================
+# the assay curves -- DLC and DLE on LYS2, per level of the swept knob
+# =======================================================================================
+# DLC: <fil>_<donor>_dlc_crosslinked_aggr.npz, arr500 = fraction of cells whose LYS2 joint is
+# captured at 1 crosslink per 500 bp (the density the pipeline scores with). Occupancy is cropped at
+# extension, so it is the nascent joint only. DLE: the ECDF of the first extension on LYS2, the
+# curve the pipeline scores the WT DLE against (stages.FitStage, score.score_dle).
+_XC = 500
+
+
+def dlc_curve(uid_dir, fil, donor, xc=_XC):
+    p = Path(uid_dir) / "records" / "aggregated" / f"{fil}_{donor}_dlc_crosslinked_aggr.npz"
+    with np.load(p) as z:
+        return np.asarray(z[f"arr{int(xc)}"], float)
+
+
+def dle_curve(uid_dir, fil, donor):
+    with np.load(Path(uid_dir) / "records" / "aggregated" / f"{fil}_ecdf_aggr.npz") as z:
+        return np.asarray(z[f"{donor}_t_recombination"], float)
+
+
+def curves_by_level(batch_dir, param, values=None):
+    """{level of `param`: (DLC curve, DLE curve)} and dt. One sim per level in these one-knob
+    batches; several sims at one level are averaged."""
+    dfp, uid2dir, fil, donor, _n, dt = resolve_batch(batch_dir)
+    if values is None:
+        values = sorted(set(dfp[param].astype(float)))
+    out = {}
+    for v in values:
+        uids = [u for u, x in zip(dfp["uid"], dfp[param]) if float(x) == float(v) and u in uid2dir]
+        if uids:
+            out[float(v)] = (np.mean([dlc_curve(uid2dir[u], fil, donor) for u in uids], axis=0),
+                             np.mean([dle_curve(uid2dir[u], fil, donor) for u in uids], axis=0))
+    return out, float(dt)
+
+
+def all_curves(parent):
+    """{swept_param: ({level: (dlc, dle)}, dt)} for every batch, in PARAM_ORDER."""
+    out = {}
+    for sub in discover_batches(parent):
+        dfp = resolve_batch(sub)[0]
+        chg = changing_params(dfp)
+        if chg:
+            out[chg[0]] = curves_by_level(sub, chg[0])
+    order = {p: i for i, p in enumerate(PARAM_ORDER)}
+    return dict(sorted(out.items(), key=lambda kv: (order.get(kv[0], 99), kv[0])))
+
+
+def fit_scores(curves, n_cells, exp_dlc=None, exp_dle=None):
+    """{swept_param: DataFrame(level, d_dlc, d_dle)}: chi^2 of each level's curve to the WT, scored
+    exactly as the pipeline does (score.chi2_curve, its default band and DLC smoothing, the sim's
+    own binomial noise over n_cells). A channel without a WT curve is NaN."""
+    from sherpa.analysis.pipeline import score as SC
+    from sherpa.analysis.pipeline.config import DLC_SMOOTHING_K
+    out = {}
+    for p, (by_level, _dt) in curves.items():
+        rows = []
+        for v, (dlc, dle) in sorted(by_level.items()):
+            rows.append({p: v,
+                         "d_dlc": SC.chi2_curve(dlc, exp_dlc, k_smoothing=DLC_SMOOTHING_K,
+                                                n_cells=n_cells) if exp_dlc is not None else np.nan,
+                         "d_dle": SC.score_dle(dle, exp_dle, n_cells=n_cells)
+                         if exp_dle is not None else np.nan})
+        out[p] = pd.DataFrame(rows)
+    return out

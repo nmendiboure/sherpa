@@ -16,7 +16,7 @@ def _yield_at_fidelity(df, thr):
     return float(d["yield_recomb"].max()) if len(d) else np.nan
 
 
-def table(batches, dl, base_row, base_trip, base_swept):
+def table(batches, dl, base_row, base_trip, base_swept, fit=None):
     sm = C.Summary(*batches)
     add = sm.add
 
@@ -55,8 +55,24 @@ def table(batches, dl, base_row, base_trip, base_swept):
             f"best yield still reachable at fidelity>=0.9 along {p}")
         add(f"{p}__dloop_fidelity_min", np.nanmin(fdl), f"share of D-loops on LYS2, min over {p}")
         add(f"{p}__dloop_fidelity_max", np.nanmax(fdl), f"share of D-loops on LYS2, max over {p}")
+
+    # --- the assays: chi^2 of each level's DLC / DLE on LYS2 to the WT ----------------------
+    scores, acc = fit or ({}, {})
+    for ch, a in acc.items():
+        add(f"accept_{ch}", a, f"chi2 of {ch.upper()} a correct model stays under (q95, 1 dof per timepoint)")
+    for p, d in scores.items():
+        for ch in acc:
+            m = d[f"d_{ch}"].to_numpy(float)
+            if not np.isfinite(m).any():
+                continue
+            i = int(np.nanargmin(m))
+            ok = d.loc[m <= acc[ch], p]
+            add(f"{p}__{ch}_chi2_min", m[i], f"best {ch.upper()} chi2 to WT over the {p} sweep")
+            add(f"{p}__{ch}_chi2_argmin", f"{d[p].iloc[i]:g}", f"{p} at the best {ch.upper()} chi2")
+            add(f"{p}__{ch}_accepted", f"{ok.min():g}-{ok.max():g}" if len(ok) else "none",
+                f"{p} levels whose {ch.upper()} chi2 is under accept_{ch}")
     return sm
 
 
-def write(batches, dl, base_row, base_trip, base_swept, outdir):
-    return table(batches, dl, base_row, base_trip, base_swept).write(outdir)
+def write(batches, dl, base_row, base_trip, base_swept, outdir, fit=None):
+    return table(batches, dl, base_row, base_trip, base_swept, fit=fit).write(outdir)
