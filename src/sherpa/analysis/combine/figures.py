@@ -65,7 +65,8 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
                     c = (sim.ecdf or {}).get(f"{v.donor}_t_recombination")
                     if c is not None:
                         drawn[u] = np.asarray(c, float)
-            panels.append({"tag": v.tag(k), "obs": k, "exp": exp, "curves": drawn})
+            panels.append({"tag": v.tag(k), "obs": k, "exp": exp, "curves": drawn,
+                           "construct": v.label})
     return panels
 
 
@@ -77,12 +78,12 @@ def _draw_panel(ax, pnl, uids, cols, ok, *, picked: bool) -> None:
         c = pnl["curves"].get(u)
         if c is None:
             continue
-        ax.plot(np.linspace(0, xmax, c.size), c, color=cols[u], lw=1.1,
+        ax.plot(np.linspace(0, xmax, c.size), c, color=cols[u], lw=0.8,
                 ls="-" if ok.get((u, pnl["tag"]), False) else (0, (3, 2)), zorder=2)
     m = pnl["exp"]["mean"].to_numpy(float)
     sd = np.nan_to_num(pnl["exp"]["sd"].to_numpy(float))
-    ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.6, marker="o", ms=3.8, capsize=2.2,
-                elinewidth=1.1, zorder=5)
+    ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.3, marker="o", ms=3.2, capsize=2.0,
+                elinewidth=0.9, zorder=5)
     ax.set_title(set_label(pnl["tag"]) + ("  (ranked here)" if picked else ""), fontsize=9.5,
                  fontweight="bold" if picked else "normal")
     ax.set_xlabel(xlab, fontsize=8.5)
@@ -121,16 +122,23 @@ def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataF
               for t in owner if f"in_{t}" in top.columns}
         red = dict(zip(uids, series_colours(_BEST, len(uids))[::-1]))
         blue = dict(zip(uids, series_colours(_OTHER, len(uids))[::-1]))
-        ncols = min(4, len(panels))
-        nrows = -(-len(panels) // ncols)
-        fig, axes = plt.subplots(nrows, ncols, figsize=(2.9 * ncols, 2.4 * nrows), squeeze=False,
-                                 layout="constrained")
-        axes = [a for row in axes for a in row]
-        for ax, pnl in zip(axes, panels):
-            picked = owner.get(pnl["tag"]) == lab
-            _draw_panel(ax, pnl, uids, red if picked else blue, ok, picked=picked)
-        for ax in axes[len(panels):]:
-            ax.axis("off")
+        # one row per observable (all DLC on top, all DLE below, ...), one column per construct;
+        # panels sized to come out near square once the axis labels and titles take their room
+        constructs = list(dict.fromkeys(p["construct"] for p in panels))
+        observables = [k for k in ("dlc", "dle") if any(p["obs"] == k for p in panels)]
+        cell = {(p["obs"], p["construct"]): p for p in panels}
+        nrows, ncols = len(observables), len(constructs)
+        fig, axes = plt.subplots(nrows, ncols, figsize=(2.75 * ncols, 2.7 * nrows + 0.75),
+                                 squeeze=False, layout="constrained")
+        for i, k in enumerate(observables):
+            for j, c in enumerate(constructs):
+                ax = axes[i][j]
+                pnl = cell.get((k, c))
+                if pnl is None:
+                    ax.axis("off")
+                    continue
+                picked = owner.get(pnl["tag"]) == lab
+                _draw_panel(ax, pnl, uids, red if picked else blue, ok, picked=picked)
         others = [v.label for v in views if v.label != lab]
         handles = [plt.Line2D([], [], color=red[uids[0]], lw=1.4, label=f"#1 on {lab} ({uids[0][:8]})"),
                    plt.Line2D([], [], color=red[uids[-1]], lw=1.4, label=f"#{len(uids)} on {lab}"),
@@ -139,7 +147,8 @@ def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataF
                    plt.Line2D([], [], color="0.4", lw=1.1, label="accepted on that observable"),
                    plt.Line2D([], [], color="0.4", lw=1.1, ls=(0, (3, 2)), label="not accepted"),
                    plt.Line2D([], [], color=C["exp"], marker="o", ms=3.8, lw=1.4, label="WT")]
-        fig.legend(handles=handles, loc="outside lower center", ncol=3, fontsize=8, frameon=False)
+        fig.legend(handles=handles, loc="outside lower center", ncol=2 if ncols <= 2 else 3,
+                   fontsize=7.5, frameon=False)
         fig.suptitle(f"top {len(uids)} $\\theta$ on {lab} alone (red), the same $\\theta$ on "
                      f"{', '.join(others)} (blue)", fontsize=10)
         made.append(save(fig, out / f"top{len(uids)}_on_{lab}_curves.pdf"))
@@ -186,11 +195,17 @@ def _density_rows(views: Sequence[CalibView], acc: Dict, *, per_observable: bool
         if per_observable or len(tags) == 1:
             for k, t in zip(v.observables, tags):
                 rows.append({"tag": t, "colour": hue, "fill": len(tags) == 1,
-                             "ls": _OBS_DASH.get(k, "-"), "group": v.label})
+                             "ls": _OBS_DASH.get(k, "-"), "group": v.label, "k": 1})
         if len(tags) > 1:
-            rows.append({"tag": v.label, "colour": hue, "fill": True, "ls": "-", "group": v.label})
-    rows.append({"tag": "all", "colour": C["exp"], "fill": True, "ls": "-", "group": "all"})
-    return [r for r in rows if acc.get(r["tag"]) is not None and len(acc[r["tag"]])]
+            rows.append({"tag": v.label, "colour": hue, "fill": True, "ls": "-", "group": v.label,
+                         "k": len(tags)})
+    rows.append({"tag": "all", "colour": C["exp"], "fill": True, "ls": "-", "group": "all",
+                 "k": sum(len(v.observables) for v in views)})
+    # an empty set keeps its row (labelled n = 0, nothing drawn): a set that vanished would read
+    # as "not computed" rather than "nothing passed"
+    for r in rows:
+        r["n"] = int(len(acc[r["tag"]])) if acc.get(r["tag"]) is not None else 0
+    return rows
 
 
 def _draw_density_panel(ax, p, rows, ys, D) -> None:
@@ -200,16 +215,21 @@ def _draw_density_panel(ax, p, rows, ys, D) -> None:
     acc, logp, lo, hi = D["accepted_by_set"], D["logp"], D["lo"], D["hi"]
     tested = _density(to_unit_scale(D["design"][p].to_numpy(float), p, logp, lo, hi))
     dens = [_density(to_unit_scale(acc[r["tag"]][p].to_numpy(float), p, logp, lo, hi))
-            for r in rows]
-    scale = 0.88 / max(float(np.max(tested)), max(float(np.max(d)) for d in dens), 1e-12)
+            if r["n"] else None for r in rows]
+    scale = 0.88 / max(float(np.max(tested)),
+                       max((float(np.max(d)) for d in dens if d is not None), default=0.0), 1e-12)
     for r, y, d in zip(rows, ys, dens):
+        ax.axhline(y, color="0.55", lw=0.5, zorder=2)
+        if d is None:
+            ax.text(0.5, y - 0.12, "none accepted", ha="center", va="bottom", fontsize=6.5,
+                    color=C["neutral"], style="italic")
+            continue
         ax.fill_between(_GRID, y, y - scale * tested, color=_TESTED, lw=0, zorder=1)
         if r["fill"]:
             ax.fill_between(_GRID, y, y - scale * d, color=shade(r["colour"], 0.45), lw=0,
                             zorder=2)
         ax.plot(_GRID, y - scale * d, color=r["colour"], lw=1.5 if r["fill"] else 1.2,
                 ls=r["ls"], zorder=3)
-        ax.axhline(y, color="0.55", lw=0.5, zorder=2)
 
 
 def _density_legend(views, rows, *, per_observable: bool) -> list:
@@ -253,9 +273,12 @@ def _density_sheet(views, D, out, *, per_observable: bool, name: str) -> List[Pa
     if D.get("design") is None:
         return []
     rows = _density_rows(views, acc, per_observable=per_observable)
-    if len(rows) < 2:
+    if not any(r["n"] for r in rows):
         return []
-    head = ents.get("all") if ents.get("all") is not None else ents.get(rows[-1]["tag"])
+    # order as constraint_map: on `all`, else on the set combining the most observables that still
+    # has a posterior (the larger one on a tie)
+    have = [r for r in rows if ents.get(r["tag"]) is not None and len(ents[r["tag"]])]
+    head = ents[max(have, key=lambda r: (r["k"], r["n"]))["tag"]] if have else None
     if head is not None and len(head):
         e = head.sort_values("z")
         params = list(e["param"])
@@ -288,7 +311,7 @@ def _density_sheet(views, D, out, *, per_observable: bool, name: str) -> List[Pa
         ax.tick_params(axis="y", length=0)
     axes[0].set_ylim(ys[-1] + 0.15, 0.0)
     axes[0].set_yticks(ys)
-    axes[0].set_yticklabels([set_label(r["tag"]) for r in rows], fontsize=7.5)
+    axes[0].set_yticklabels([f"{set_label(r['tag'])}  ({r['n']})" for r in rows], fontsize=7.5)
     for ax in axes[len(params):]:
         ax.axis("off")
     fig.supxlabel(AXIS_PRIOR_POS, fontsize=9)
