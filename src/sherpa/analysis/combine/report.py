@@ -168,13 +168,14 @@ def run(cfg) -> Dict:
     hi = {p: float(design[p].max()) for p in changing}
     members = {**{k: [k] for k in obs}, **dict(sets)}
     tags = list(members)
-    ents, n_accept = {}, {}
+    ents, n_accept, accepted = {}, {}, {}
     if changing:
         seed = acfg.stage_seed("combine")
         for tag in tags:
             mask = np.logical_and.reduce([m[f"in_{k}"].to_numpy() for k in members[tag]])
             acc = m.loc[mask, ["uid"] + changing].reset_index(drop=True)
             n_accept[tag] = int(len(acc))
+            accepted[tag] = acc
             ents[tag] = _emit_posterior(pctx, post, tag, acc, logp, lo, hi, seed)
     else:
         log("WARN", "CMB", "no parameter varies among the common theta: no posterior to read")
@@ -182,6 +183,7 @@ def run(cfg) -> Dict:
     # ---- figures ---------------------------------------------------------------------------
     D: Dict = {"logp": logp, "lo": lo, "hi": hi, "set_order": tags,
                "ents": {t: e for t, e in ents.items() if e is not None}, "n_accept": n_accept,
+               "accepted_by_set": accepted, "design": design,
                "cascade": [(f"all {len(m)} common $\\theta$", len(m), None)]
                + [(f"{set_label(k)} alone", counts[k], k.rpartition(".")[2]) for k in obs]
                + [(set_label(n), counts[f"each_{n}"], n) for n, _ in sets]}
@@ -197,6 +199,9 @@ def run(cfg) -> Dict:
                               "post": acc[p].to_numpy(float)}
                              for p in ent[ent["constrained"]]["param"].tolist()]})
     made = FIG.render_all(D, out, {".": [FCAL.acceptance_cascade], "posterior": FPOST.FIGURES})
+    made += [str(Path(p).relative_to(out)) for fn in (CF.accepted_density_by_construct,
+                                                      CF.accepted_density_by_observable)
+             for p in fn(views, D, post)]
     top_dir = out / "top_by_construct"
     tops = _top_by_construct(views, m, thr, changing, int(cfg.top_n), top_dir)
     made += [str(Path(p).relative_to(out)) for p in
