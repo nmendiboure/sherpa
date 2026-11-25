@@ -98,14 +98,15 @@ def _draw_panel(ax, pnl, uids, cols, ok, *, picked: bool) -> None:
 
 
 def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataFrame],
-                            out: Path) -> List[Path]:
+                            out: Path, *, same_y: bool = False) -> List[Path]:
     """One figure per construct L: the top-k theta of L ALONE (ranked on L's own chi^2, red), and
     the same theta on every other construct (blue), each against that construct's WT curve.
     Ranking on the summed chi^2 only ever shows compromises; this shows what fitting L costs on
     the others -- a theta that nails L and misses L500 shows as a red fit over blue misses.
 
     `tops`: label -> its top-k table (uid, in_<tag> per observable), best first. Lightness carries
-    the rank (darkest = #1); solid = accepted on that panel's observable, dashed = not."""
+    the rank (darkest = #1); solid = accepted on that panel's observable, dashed = not.
+    `same_y`: every panel of one observable row shares its y scale (combine --same-y)."""
     tops = {lab: t for lab, t in tops.items() if len(t)}
     if not tops:
         return []
@@ -128,8 +129,10 @@ def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataF
         observables = [k for k in ("dlc", "dle") if any(p["obs"] == k for p in panels)]
         cell = {(p["obs"], p["construct"]): p for p in panels}
         nrows, ncols = len(observables), len(constructs)
+        # same_y: one y scale per observable row, every DLC panel on one axis, every DLE on another
         fig, axes = plt.subplots(nrows, ncols, figsize=(2.75 * ncols, 2.7 * nrows + 0.75),
-                                 squeeze=False, layout="constrained")
+                                 squeeze=False, sharey="row" if same_y else False,
+                                 layout="constrained")
         for i, k in enumerate(observables):
             for j, c in enumerate(constructs):
                 ax = axes[i][j]
@@ -139,6 +142,8 @@ def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataF
                     continue
                 picked = owner.get(pnl["tag"]) == lab
                 _draw_panel(ax, pnl, uids, red if picked else blue, ok, picked=picked)
+                if same_y and j > 0:
+                    ax.set_ylabel("")
         others = [v.label for v in views if v.label != lab]
         handles = [plt.Line2D([], [], color=red[uids[0]], lw=1.4, label=f"#1 on {lab} ({uids[0][:8]})"),
                    plt.Line2D([], [], color=red[uids[-1]], lw=1.4, label=f"#{len(uids)} on {lab}"),

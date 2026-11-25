@@ -1406,10 +1406,12 @@ class Combine(AbstractCommand):
     top_by_construct/ holds, per construct L, top<K>_on_<L>.tsv -- the K theta best on L alone
     (rank_on_<L>), with their chi^2, ratio to threshold and acceptance on every observable of
     every construct -- and top<K>_on_<L>_curves.pdf: those theta on L in red, the same theta
-    on the other constructs in blue.
+    on the other constructs in blue. With --same-y, every panel of one observable shares its y
+    scale (all DLC panels on one axis, all DLE on another).
 
     Usage:
         combine -o OUTPUT -n NAME -c CALIB_DIRS... [--labels LABELS] [--min-common N] [--top K]
+                [--same-y]
 
     Arguments:
         -o OUTPUT, --output OUTPUT              Root of the combinations; writes OUTPUT/combine-NAME/.
@@ -1429,6 +1431,9 @@ class Combine(AbstractCommand):
 
         --top K                                 Per construct, how many of its best theta are
                                                 drawn on every construct. [default: 10]
+
+        --same-y                                In top_by_construct/, one y scale per observable
+                                                across constructs. Default: each panel its own.
     """
 
     def execute(self):
@@ -1454,7 +1459,8 @@ class Combine(AbstractCommand):
             raise ValueError("--min-common and --top must be integers")
         run(CombineConfig(calib_dirs=[os.path.abspath(c) for c in calibs], name=name,
                           output_root=os.path.abspath(self.args["--output"]), labels=labels,
-                          min_common=min_common, top_n=top))
+                          min_common=min_common, top_n=top,
+                          same_y=bool(self.args["--same-y"])))
 
 
 def _opt(args, key):
