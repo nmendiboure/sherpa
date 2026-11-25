@@ -6,15 +6,18 @@ from typing import Dict, List, Sequence
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
+from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
 
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.combine.load import CalibView, log
 from sherpa.analysis.figures.calibration import _exp_x
-from sherpa.analysis.figures.style import C, apply_style, save, series_colours, set_label, tidy
+from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, apply_style, param_label, save,
+                                           series_colours, set_label, shade, tidy)
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import score as SC
+from sherpa.analysis.pipeline.sensitivity import to_unit_scale
 
 _YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
 _BEST = "#C1272D"     # the construct the theta are ranked on; lightness carries the rank (best = darkest)
@@ -141,3 +144,155 @@ def top_on_construct_curves(views: Sequence[CalibView], tops: Dict[str, pd.DataF
                      f"{', '.join(others)} (blue)", fontsize=10)
         made.append(save(fig, out / f"top{len(uids)}_on_{lab}_curves.pdf"))
     return made
+
+
+# --------------------------------------------------------------------------- #
+# accepted-theta density per acceptance set: how the calibrations narrow each parameter
+# --------------------------------------------------------------------------- #
+
+# A construct is a hue; DLC / DLE are line styles inside it. Hues kept off the DLC blue and DLE
+# vermillion so that colour never reads as an observable here.
+_CONSTRUCT_HUES = ["#7B3294", "#008837", "#E69F00", "#56B4E9", "#A6611A", "#CC79A7"]
+_OBS_DASH = {"dlc": "-", "dle": (0, (2.4, 1.2)), "4c2h": (0, (0.8, 1.2)), "4c4h": (0, (3, 1, 1, 1))}
+_TESTED = "#DADADA"
+_GRID = np.linspace(0.0, 1.0, 201)
+_BW_MIN = 0.04      # narrowest kernel on the unit (position-in-tested-range) axis
+
+
+def _density(u: np.ndarray) -> np.ndarray:
+    """Gaussian KDE of positions in [0, 1], reflected at both bounds so that theta piled against
+    an edge of the tested range show as a density AT that edge rather than a fake drop-off.
+    Kernel width by Silverman's rule, floored at _BW_MIN: a set of a few hundred theta is smoothed
+    more than one of thousands, so its sampling wiggles are not read as structure.
+    Integrates to 1 over [0, 1]."""
+    u = np.asarray(u, float)
+    u = u[np.isfinite(u)]
+    if not len(u):
+        return np.zeros_like(_GRID)
+    bw = max(_BW_MIN, 1.06 * float(np.std(u)) * len(u) ** -0.2)
+    pts = np.concatenate([u, -u, 2.0 - u])
+    k = np.exp(-0.5 * ((_GRID[:, None] - pts[None, :]) / bw) ** 2).sum(axis=1)
+    return k / (len(u) * bw * np.sqrt(2 * np.pi))
+
+
+def _density_rows(views: Sequence[CalibView], acc: Dict, *, per_observable: bool) -> list:
+    """The acceptance sets drawn in every panel, top to bottom: per construct its observables
+    (outline only, if `per_observable`) then the construct joint (filled), and `all` last (black).
+    A construct with a single observable has no joint: that observable stands for it."""
+    rows = []
+    for i, v in enumerate(views):
+        hue = _CONSTRUCT_HUES[i % len(_CONSTRUCT_HUES)]
+        tags = [v.tag(k) for k in v.observables]
+        if per_observable or len(tags) == 1:
+            for k, t in zip(v.observables, tags):
+                rows.append({"tag": t, "colour": hue, "fill": len(tags) == 1,
+                             "ls": _OBS_DASH.get(k, "-"), "group": v.label})
+        if len(tags) > 1:
+            rows.append({"tag": v.label, "colour": hue, "fill": True, "ls": "-", "group": v.label})
+    rows.append({"tag": "all", "colour": C["exp"], "fill": True, "ls": "-", "group": "all"})
+    return [r for r in rows if acc.get(r["tag"]) is not None and len(acc[r["tag"]])]
+
+
+def _draw_density_panel(ax, p, rows, ys, D) -> None:
+    """One parameter: per set, the density of its accepted theta as a ridge on its own baseline,
+    over the density of every tested theta (grey). All curves integrate to 1 and share one height
+    scale inside the panel, so a set that does not constrain p draws on top of the grey."""
+    acc, logp, lo, hi = D["accepted_by_set"], D["logp"], D["lo"], D["hi"]
+    tested = _density(to_unit_scale(D["design"][p].to_numpy(float), p, logp, lo, hi))
+    dens = [_density(to_unit_scale(acc[r["tag"]][p].to_numpy(float), p, logp, lo, hi))
+            for r in rows]
+    scale = 0.88 / max(float(np.max(tested)), max(float(np.max(d)) for d in dens), 1e-12)
+    for r, y, d in zip(rows, ys, dens):
+        ax.fill_between(_GRID, y, y - scale * tested, color=_TESTED, lw=0, zorder=1)
+        if r["fill"]:
+            ax.fill_between(_GRID, y, y - scale * d, color=shade(r["colour"], 0.45), lw=0,
+                            zorder=2)
+        ax.plot(_GRID, y - scale * d, color=r["colour"], lw=1.5 if r["fill"] else 1.2,
+                ls=r["ls"], zorder=3)
+        ax.axhline(y, color="0.55", lw=0.5, zorder=2)
+
+
+def _density_legend(views, rows, *, per_observable: bool) -> list:
+    h = []
+    for i, v in enumerate(views):
+        hue = _CONSTRUCT_HUES[i % len(_CONSTRUCT_HUES)]
+        if any(r["group"] == v.label for r in rows):
+            h.append(Patch(facecolor=shade(hue, 0.45), edgecolor=hue, lw=1.2, label=v.label))
+    h.append(Patch(facecolor=shade(C["exp"], 0.45), edgecolor=C["exp"], lw=1.2, label="all"))
+    if per_observable:
+        obs = list(dict.fromkeys(k for v in views for k in v.observables))
+        h += [plt.Line2D([], [], color="0.35", lw=1.2, ls=_OBS_DASH.get(k, "-"),
+                         label=f"{set_label(k)} alone") for k in obs]
+    h.append(Patch(color=_TESTED, lw=0, label="every tested $\\theta$"))
+    return h
+
+
+def accepted_density_by_construct(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
+    """One panel per parameter: where the accepted theta of each construct (its observables
+    jointly) and of all constructs together lie, as a density over the tested range, drawn over the
+    density of every tested theta (grey).
+
+    A ridge that follows the grey: that set leaves the parameter free. A ridge with a bump: the
+    data favour that region. `all` keeps only theta accepted by every observable, so its bump
+    sits where the constructs' ridges overlap -- including in their tails. Panels ordered as
+    constraint_map (z of `all`); a parameter name in black is pinned by `all`, in grey left free.
+    Marginals only: a pair constrained through its ratio can look free here (sloppy_spectrum)."""
+    return _density_sheet(views, D, out, per_observable=False,
+                          name="accepted_density_by_construct.pdf")
+
+
+def accepted_density_by_observable(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
+    """As accepted_density_by_construct, with every observable of every construct alone as an
+    outline (DLC solid, DLE dashed, in the construct's hue) above that construct's joint ridge."""
+    return _density_sheet(views, D, out, per_observable=True,
+                          name="accepted_density_by_observable.pdf")
+
+
+def _density_sheet(views, D, out, *, per_observable: bool, name: str) -> List[Path]:
+    acc, ents = D.get("accepted_by_set") or {}, D.get("ents") or {}
+    if D.get("design") is None:
+        return []
+    rows = _density_rows(views, acc, per_observable=per_observable)
+    if len(rows) < 2:
+        return []
+    head = ents.get("all") if ents.get("all") is not None else ents.get(rows[-1]["tag"])
+    if head is not None and len(head):
+        e = head.sort_values("z")
+        params = list(e["param"])
+        pinned = set(e.loc[e["constrained"].astype(bool), "param"])
+    else:
+        params, pinned = list(D["lo"]), set()
+    # baselines: one row per set, a small gap between groups (constructs, all)
+    ys, y, prev = [], 0.0, None
+    for r in rows:
+        if prev is not None and r["group"] != prev:
+            y += 0.35
+        y += 1.0
+        ys.append(y)
+        prev = r["group"]
+    ncols = min(4, len(params))
+    nrows = -(-len(params) // ncols)
+    apply_style()
+    fig, axes = plt.subplots(nrows, ncols, figsize=(1.6 * ncols, (0.42 + 0.2 * len(rows)) * nrows),
+                             squeeze=False, sharex=True, sharey=True, layout="constrained")
+    axes = [a for row in axes for a in row]
+    for ax, p in zip(axes, params):
+        _draw_density_panel(ax, p, rows, ys, D)
+        ax.set_title(param_label(p), fontsize=9,
+                     color=C["exp"] if p in pinned else C["neutral"])
+        ax.set_xlim(0.0, 1.0)
+        ax.set_xticks([0.0, 0.5, 1.0])
+        ax.set_xticklabels(["0", "0.5", "1"])
+        for s in ("left", "top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    axes[0].set_ylim(ys[-1] + 0.15, 0.0)
+    axes[0].set_yticks(ys)
+    axes[0].set_yticklabels([set_label(r["tag"]) for r in rows], fontsize=7.5)
+    for ax in axes[len(params):]:
+        ax.axis("off")
+    fig.supxlabel(AXIS_PRIOR_POS, fontsize=9)
+    fig.legend(handles=_density_legend(views, rows, per_observable=per_observable),
+               loc="outside upper center", ncol=6 if per_observable else 4, fontsize=8,
+               frameon=False)
+    return [save(fig, out / name)]
