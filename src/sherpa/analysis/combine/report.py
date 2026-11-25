@@ -205,7 +205,7 @@ def run(cfg) -> Dict:
     top_dir = out / "top_by_construct"
     tops = _top_by_construct(views, m, thr, changing, int(cfg.top_n), top_dir)
     made += [str(Path(p).relative_to(out)) for p in
-             CF.top_on_construct_curves(views, tops, top_dir)]
+             CF.top_on_construct_curves(views, tops, top_dir, same_y=cfg.same_y)]
 
     # ---- manifest + summary ----------------------------------------------------------------
     best = m.iloc[0]
