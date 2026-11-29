@@ -80,9 +80,10 @@ class Simu:
 
         # ------------------------------------------------------------------
         # Kinetic parameters.
-        #   r_*       physical rates (1/min, or nt/min for r_elong), dt-independent
+        #   r_*       physical rates (1/min), dt-independent
         #   kon/koff* per-step Bernoulli probabilities derived from r_* in _build
-        #   r_elong   processive extension velocity -- no probability counterpart
+        #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
+        #   after it forms, Filament.extend_to_walls)
         # ------------------------------------------------------------------
         "r_on",        # 1/min   k-mer association              -> kon
         "r_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
@@ -95,7 +96,6 @@ class Simu:
                        # l_mid and l_half per joint (Filament._set_fate_probs)
         "r_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "r_stop",      # 1/min   search stop after the first extension -> kstop (0 = never)
-        "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
         "kstop",
 
@@ -200,7 +200,7 @@ class Simu:
         self.n_hours: float         = float(self.time_grid.n_hours)
         self.n_timepoints: int      = self.time_grid.n_timepoints
 
-        # --- Rates (1/min, or nt/min for r_elong) ---------------------------
+        # --- Rates (1/min) ----------------------------------------------------
         self.r_on: float            = float(params["r_on"])
         self.r_off1: float          = float(params["r_off1"])
         self.r_dloop: float         = float(params["r_dloop"])
@@ -209,11 +209,9 @@ class Simu:
         self.r_jump1_max: float     = float(params["r_jump1_max"])
         self.r_jump2: float         = float(params["r_jump2"])
         self.tau_open: float        = float(params["tau_open"])
-        self.r_elong: float         = float(params["r_elong"])
         self.r_resec: float         = float(params["r_resec"])
 
         # --- Per-step probabilities (filled in _build) ----------------------
-        # No elong counterpart: elongation is processive (r_elong * dt nt/step).
         self.kon: float             = 0.0
         self.kstop: float           = 0.0
         self.kjump2: float          = 0.0
@@ -275,8 +273,6 @@ class Simu:
         # Convert rates (1/min) -> per-step Bernoulli probabilities.
         # Calibration warnings are emitted once on RANK 0 by
         # commands.prepare_simulation_data; here we just do the math.
-        # r_elong (nt/min) bypasses this and is consumed directly by
-        # Filament.extend_all_processively each step.
         # ------------------------------------------------------------------
         self.kon     = self.time_grid.rate_to_prob(self.r_on)
         self.kstop   = self.time_grid.rate_to_prob(self.r_stop)
@@ -392,8 +388,8 @@ class Simu:
           koff1 / kdloop  draw_frag_fates, each fragment against its own law
           koff2 / kdext   draw_dloop_fates, each D-loop against its own law
 
-        Each entity gets at most one fate per step. Elongation (r_elong) is
-        deterministic and applied in extend_all_processively before this method.
+        Each entity gets at most one fate per step. Elongation is instantaneous
+        and applied in extend_to_walls before this method.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon).
         """
@@ -526,12 +522,10 @@ class Simu:
         mismatch_gap     = self.mm_gap_rad51
         capture_every    = self.capture_every
         sample_events    = self._sample_events
-        extend_all       = filament.extend_all_processively
+        extend_all       = filament.extend_to_walls
         advance_resec    = filament.advance_resection
         resec_per_step   = self.r_resec * self.time_grid.dt_minutes   # nt exposed per step
         fil_size         = filament.size
-        r_elong          = self.r_elong
-        dt_minutes       = self.time_grid.dt_minutes
 
         # The search stops a Geometric(kstop) number of steps after the FIRST
         # extension: Srs2, recruited by PCNA, strips Rad51 upstream of the
@@ -572,18 +566,16 @@ class Simu:
 
             tracker_mobility[t] = filament.current_bin_id
 
-            # --- Processive Rad51 extension ---
-            # Deterministic continuous elongation of every extensible fragment
-            # by r_elong * dt nucleotides (with fractional accumulator). Must
-            # run BEFORE _sample_events: it refreshes each grown fragment's
-            # p_off / p_any, so koff1 and kdloop see this step's lengths.
+            # --- Rad51 elongation ---
+            # Every fragment formed last step jumps to its wall, and every one
+            # whose blocking neighbour left resumes. Must run BEFORE
+            # _sample_events: it refreshes each grown fragment's p_off / p_any,
+            # so koff1 and kdloop see this step's lengths.
             extend_all(
                 genome       = genome,
                 tracker      = tracker,
                 t            = t,
                 mismatch_gap = mismatch_gap,
-                r_elong      = r_elong,
-                dt_minutes   = dt_minutes,
             )
 
             # --- sample events ---

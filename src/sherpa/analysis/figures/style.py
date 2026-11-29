@@ -64,7 +64,6 @@ PARAM_LABELS: dict[str, str] = {
     # search / filament
     "r_on":                 "$k_\\mathrm{on}$",
     "r_off1":               "$k_\\mathrm{off1}$",
-    "r_elong":              "$v_\\mathrm{elong}$",
     "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
@@ -107,6 +106,7 @@ PARAM_LABELS: dict[str, str] = {
     "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
     "n_dext":               "$n_\\mathrm{dext}$",  # steps of the extension (X1000), now 1
+    "r_elong":              "$v_\\mathrm{elong}$",  # Rad51 elongation speed (X1000), now instantaneous
 }
 
 # Unit of each parameter, printed ONLY where a value is read off an axis (the sweep dose-responses,
@@ -116,14 +116,14 @@ PARAM_UNITS: dict[str, str] = {
     "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
     "r_dext": "min$^{-1}$", "r_stop": "min$^{-1}$",
     "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
-    "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
+    "r_resec": "nt min$^{-1}$",
     "tau_open": "min", "t_cut_tau": "min",
     "l_commit": "nt", "l_mid": "nt", "l_half": "nt",
     "mm_gap_rad51": "nt", "kmer_spacing": "nt",
     "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
     # older batches
     "r_off2": "min$^{-1}$", "koff2_ref_nt": "nt", "dloop_min_size": "nt",
-    "l_min": "nt", "koff1_clip_nt": "nt",
+    "l_min": "nt", "koff1_clip_nt": "nt", "r_elong": "nt min$^{-1}$",
     "dloop_mean_spacing": "nt", "joint_l_min": "nt",
 }
 

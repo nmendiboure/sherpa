@@ -45,7 +45,7 @@ SIZE = COMM.Get_size()
 #   n_timepoints   = snap(round(n_hours * 3600 / dt), multiple_of=capture_every)
 #   capture_every  = round(capture_every_min * 60 / dt)            # in steps
 #
-# r_* are first-order rates in 1/min (nt/min for r_elong); kinetics.TimeGrid
+# r_* are first-order rates in 1/min; kinetics.TimeGrid
 # converts them to per-step probabilities.
 DF_PARAMS = (
     pd.DataFrame(
@@ -73,7 +73,6 @@ DF_PARAMS = (
             ("r_dloop",                      "float",    "continuous"),
             ("r_dext",                       "float",    "continuous"),
             ("r_stop",                       "float",    "continuous"),
-            ("r_elong",                      "float",    "continuous"),
             ("rdh54_per_kb",                 "float",    "continuous"),
             ("rdh54_blocks_elongation",      "bool",     "categorical"),
             ("r_jump1_max",                  "float",    "continuous"),
@@ -92,7 +91,6 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_elong",
     "r_dloop",
     "r_on",
     "r_off1",

@@ -72,8 +72,8 @@ class Filament:
       kdext   _dloop_nascent    -> extension              dext
 
     Elongation is absent from that list on purpose: it is deterministic, not a
-    stochastic event, and sweeps `_extending` once per step
-    (extend_all_processively).
+    stochastic event: a fragment jumps to its precomputed wall the step
+    after it forms (extend_to_walls).
 
     In each competition the forward rate is flat and the backward rate carries
     the stability of the paired tract:
@@ -693,7 +693,7 @@ class Filament:
     def _set_frag_fate_probs(self, fragment: fg.Fragment) -> None:
         """Read the fragment's (p_off, p_any) from its MATCHED length: an
         isolated tolerated mismatch does not count as stabilizing duplex
-        (Danilowicz/Prentiss energetics). extend_all_processively inlines it."""
+        (Danilowicz/Prentiss energetics). extend_to_walls inlines it."""
         fragment.p_off, fragment.p_any = self._frag_fate_table[
             fragment.size - fragment.n_mismatches]
 
@@ -969,160 +969,107 @@ class Filament:
 
         return best_start, best_type
 
-    def _extension_rad51(
-        self,
-        fragment: fg.Fragment,
-        genome: gn.Genome,
-        tracker: tr.Tracker,
-        t: int,
-        mismatch_gap: int,
-        obstacles,
-        max_nt: int,
-    ) -> None:
-        """Add up to ``max_nt`` nt to the 3' end of ONE fragment.
+    def _set_wall(self, fragment: fg.Fragment, genome: gn.Genome, mismatch_gap: int) -> None:
+        """Fix the permanent 3' wall of a fresh fragment, once for its whole life.
 
-        Rad51 elongates into the donor duplex until it meets a wall, checked in
-        this order: FILAMENT_END / DONOR_END (a sequence runs out), RDH54 (if
-        rdh54_blocks_elongation), OBSTACLE (another entity is in the way),
-        MISMATCH (homology breaks).
+        Everything that can stop Rad51 for good is known as soon as the seed is
+        paired: the end of the filament or of the donor, the next Rdh54 of the
+        cell's map (if rdh54_blocks_elongation), and the homology rule (an
+        isolated mismatch is tolerated, a second one within ``mismatch_gap`` nt
+        of the previous ends the tract). None of them moves afterwards: the
+        sequences and the Rdh54 map are fixed, and the resection front only
+        moves 5' while elongation runs 3'. Only a neighbouring entity can stop
+        the fragment earlier, and that is checked at each extension
+        (_extend_to_wall).
 
-        The reason lands on ``fragment.edge_reason``, and for OBSTACLE the
-        blocking position on ``fragment.edge_position``, so the caller can tell
-        a temporary wall from a permanent one: an obstacle may vanish when its
-        owner dissociates, the others never do.
-
-        Homology rule: an isolated mismatch is tolerated and counted, but a
-        second one within ``mismatch_gap`` nt of the previous ends the
-        extension. Tolerated mismatches stay in the fragment and later feed the
-        koff1 and kdext stability terms.
+        Sets ``wall_end`` (last position the fragment can reach, = end if it
+        cannot grow), ``wall_reason`` and ``mismatch_pos`` (the tolerated
+        mismatches up to the wall, ascending).
         """
+        donor_bytes: bytes = genome.chr_sequences_bytes[fragment.donor_chr][fragment.donor_strand]
+        flt_bytes: bytes = self._seq_bytes
+        frag_start = fragment.end + 1
+        don_start = fragment.donor_end + 1
 
-        # Clear last step's stop state before re-deciding it below.
-        fragment.edge_reason   = fg.EdgeReason.NONE
-        fragment.edge_position = -1
-
-        if max_nt <= 0:
-            return
-
-        donor_bytes        : bytes = genome.chr_sequences_bytes[fragment.donor_chr][fragment.donor_strand]
-        donor_chr_seq_size : int   = len(donor_bytes)
-        flt_bytes          : bytes = self._seq_bytes
-
-        frag_start : int = fragment.end + 1
-        don_start  : int = fragment.donor_end + 1
-        flt_size   : int = self.size
-
-        # Clip the requested budget to whichever runs out first, the filament or
-        # the donor sequence, and remember which one it was.
-        avail_flt = flt_size - frag_start
-        avail_don = donor_chr_seq_size - don_start
-        budget    = min(max_nt, avail_flt, avail_don)
-
-        boundary_reason = fg.EdgeReason.NONE
-        if budget < max_nt:
-            boundary_reason = (
-                fg.EdgeReason.DONOR_END if avail_don <= avail_flt
-                else fg.EdgeReason.FILAMENT_END
-            )
-
-        if budget <= 0:
-            fragment.edge_reason = boundary_reason
-            return
+        # Whichever sequence runs out first.
+        avail_flt = self.size - frag_start
+        avail_don = len(donor_bytes) - don_start
+        budget = min(avail_flt, avail_don)
+        reason = (fg.EdgeReason.DONOR_END if avail_don <= avail_flt
+                  else fg.EdgeReason.FILAMENT_END)
 
         # Rdh54 sits in a Rad51-free gap: pairing cannot run through it.
         if self.rdh54_blocks_elongation:
             j = bisect_left(self._rdh54, frag_start)
             if j < len(self._rdh54) and self._rdh54[j] < frag_start + budget:
                 budget = self._rdh54[j] - frag_start
-                boundary_reason = fg.EdgeReason.RDH54
-                if budget == 0:
-                    fragment.edge_reason = fg.EdgeReason.RDH54
-                    return
+                reason = fg.EdgeReason.RDH54
 
-        # Nearest wall inside the window. Walking the window rather than the
-        # obstacle list costs O(distance to the wall) instead of O(obstacles),
-        # and the window is only a few nt wide. Ascending order means the first
-        # hit is also the closest.
-        first_obs = None
-        for q in range(frag_start, frag_start + budget):
+        # Homology rule, base by base: a scalar byte loop, since an off-target
+        # tract stops after a few nt and only donor tracts run long.
+        mismatches: list[int] = []
+        for i in range(max(budget, 0)):
+            q = frag_start + i
+            if flt_bytes[q] != donor_bytes[don_start + i]:
+                if mismatches and q - mismatches[-1] <= mismatch_gap:
+                    budget = i
+                    reason = fg.EdgeReason.MISMATCH
+                    break
+                mismatches.append(q)
+
+        fragment.wall_end = fragment.end + max(budget, 0)
+        fragment.wall_reason = reason
+        fragment.mismatch_pos = mismatches
+
+    def _extend_to_wall(self, fragment: fg.Fragment, tracker: tr.Tracker, t: int,
+                        obstacles) -> int:
+        """Grow ONE fragment at once up to its wall, or up to the first entity
+        in the way. Returns the nt added.
+
+        ``edge_reason`` is the wall's reason when the wall is reached, OBSTACLE
+        (with ``edge_position``) when a neighbour stops it first: that block is
+        the only transient one, and the fragment is retried when it clears.
+        """
+        stop = fragment.wall_end
+        reason = fragment.wall_reason
+        blocker = -1
+        # Nearest neighbour inside the reachable window, closest first.
+        for q in range(fragment.end + 1, stop + 1):
             if q in obstacles:
-                first_obs = q
+                stop = q - 1
+                reason = fg.EdgeReason.OBSTACLE
+                blocker = q
                 break
 
-        if first_obs is not None:
-            budget = first_obs - frag_start
-            boundary_reason = fg.EdgeReason.OBSTACLE
-            if budget == 0:
-                fragment.edge_reason   = fg.EdgeReason.OBSTACLE
-                fragment.edge_position = first_obs
-                return
-
-        # Walk the window base by base, applying the homology rule: an isolated
-        # mismatch is tolerated and recorded, but a second one within
-        # mismatch_gap nt of the previous mismatch ends the extension. The
-        # previous mismatch may date from an earlier step, hence the carry-over
-        # via fragment.last_mismatch. A scalar byte loop beats numpy here: only
-        # a few nt per step, so dispatch would cost more than the comparison.
-        n_added  = budget
-        last     = fragment.last_mismatch
-        has_prev = fragment.n_mismatches > 0
-        for i in range(budget):
-            p = frag_start + i
-            if flt_bytes[p] != donor_bytes[don_start + i]:
-                if has_prev and p - last <= mismatch_gap:
-                    n_added = i
-                    fragment.edge_reason = fg.EdgeReason.MISMATCH
-                    break
-                last = p
-                has_prev = True
-                fragment.last_mismatch = p
-                fragment.n_mismatches += 1
-
+        fragment.edge_reason = reason
+        fragment.edge_position = blocker
+        n_added = stop - fragment.end
         if n_added > 0:
-            fragment.size      += n_added
-            fragment.end        = frag_start + n_added - 1
-            fragment.donor_end  = don_start  + n_added - 1
+            fragment.size += n_added
+            fragment.donor_end += n_added
+            fragment.end = stop
+            fragment.n_mismatches = bisect_right(fragment.mismatch_pos, stop)
+            tracker.add_bp(t, fragment.donor_id, n_added)
+        return n_added
 
-        # A boundary only really stopped us if the fragment actually reached it.
-        # Falling short means a mismatch ended the run first, and that reason
-        # has already been recorded.
-        if fragment.edge_reason == fg.EdgeReason.NONE and n_added == budget:
-            fragment.edge_reason = boundary_reason
-            if boundary_reason == fg.EdgeReason.OBSTACLE:
-                fragment.edge_position = first_obs
-
-        tracker.add_bp(t, fragment.donor_id, n_added)
-
-    def extend_all_processively(
+    def extend_to_walls(
         self,
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
         mismatch_gap: int,
-        r_elong: float,
-        dt_minutes: float,
     ) -> None:
-        """Advance every still-elongating fragment by r_elong * dt nucleotides.
+        """Elongation: every fragment still able to grow jumps to its wall.
 
-        Unlike the five kinetic events, elongation is DETERMINISTIC: Rad51 pulls
-        at a fixed velocity, so nothing is drawn here.
-
-        The per-step budget r_elong * dt is rarely a whole number of bases, so
-        each fragment carries a fractional accumulator ``ext_acc``: it spends
-        floor(acc) nt now and carries the remainder over. At 1.5 nt/step a
-        fragment grows 1, 2, 1, 2, ..., so the long-run rate matches r_elong
-        instead of being rounded down (too slow) or up (too fast) forever.
-
-        A fragment leaves the pool the step it hits a PERMANENT wall (mismatch,
-        Rdh54, end of either sequence): it will never move again. One stopped by
-        an OBSTACLE stays and is retried, because the blocking entity may
-        dissociate and free the way.
+        Rad51 elongation is instantaneous on the model's time scale (seconds
+        against minutes for koff1 and kdloop), so there is no velocity: a
+        fragment created at step t reaches its wall at step t + 1, and the
+        pool `_extending` only holds the fresh fragments and those blocked by a
+        neighbour. A blocked fragment is skipped while its blocker is there and
+        resumes, again at once, the step after it leaves. A fragment that
+        reached its wall leaves the pool for good.
         """
         if not self._extending:
-            return
-
-        nt_per_step: float = r_elong * dt_minutes
-        if nt_per_step <= 0.0:
             return
 
         # Walls a 3' extension stops against. Usually the live `fragments` dict
@@ -1130,46 +1077,27 @@ class Filament:
         # fragment. See _obstacle_positions.
         obstacles = self._obstacle_positions()
         fate_table = self._frag_fate_table
-        NONE = fg.EdgeReason.NONE
         OBSTACLE = fg.EdgeReason.OBSTACLE
 
-        # Fragments that hit a permanent wall are collected here and removed
+        # Fragments that reached their wall are collected here and removed
         # after the loop, so the IndexedSet can be iterated in place.
         to_remove: list[int] = []
 
         for fragment_id in self._extending:
             fragment = self.fragments[fragment_id]
 
-            # Only an obstacle can still hold a fragment in the pool: the
-            # permanent walls already took it out on the step they were hit.
-            if fragment.edge_reason == OBSTACLE:
-                if fragment.edge_position in obstacles:
-                    # Wall still there. Freeze the accumulator rather than
-                    # letting it buffer nt, otherwise the fragment would
-                    # lurch forward when the wall finally clears.
-                    continue
-                # Wall gone: the blocking entity dissociated. Resume.
-                fragment.edge_reason   = NONE
-                fragment.edge_position = -1
+            if fragment.wall_end < 0:
+                self._set_wall(fragment, genome, mismatch_gap)
+            elif fragment.edge_reason == OBSTACLE and fragment.edge_position in obstacles:
+                continue  # still blocked by the same neighbour
 
-            fragment.ext_acc += nt_per_step
-            max_nt = int(fragment.ext_acc)
-            if max_nt <= 0:
-                continue
-            fragment.ext_acc -= max_nt
-
-            fragment_initial_size = fragment.size
-            self._extension_rad51(
-                fragment, genome, tracker, t, mismatch_gap, obstacles,
-                max_nt=max_nt,
-            )
-            reason = fragment.edge_reason
-            if reason != NONE and reason != OBSTACLE:
+            old_end = fragment.end
+            n_added = self._extend_to_wall(fragment, tracker, t, obstacles)
+            if fragment.edge_reason != OBSTACLE:
                 to_remove.append(fragment_id)
 
-            if fragment.size > fragment_initial_size:
+            if n_added > 0:
                 tracker.counter["n_kext"] += 1
-                old_end = fragment.start + fragment_initial_size - 1
                 self.update_open_sites_on_extension(fragment.start, old_end, fragment.end)
                 # _set_frag_fate_probs, inlined: the matched length only moves here
                 fragment.p_off, fragment.p_any = fate_table[

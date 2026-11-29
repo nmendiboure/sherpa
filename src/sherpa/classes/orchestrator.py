@@ -235,6 +235,12 @@ class SimulationsOrchestrator:
                 "needed to invade (old l_min). Rename l_min to l_commit and drop "
                 "koff1_clip_nt. See yaml/Lys2_LY.yaml."
             )
+        if "r_elong" in dparams:
+            raise ValueError(
+                "Parameter r_elong is gone: Rad51 elongation is instantaneous, a "
+                "fragment jumps to its wall (mismatch rule, Rdh54, end of either "
+                "sequence) the step after it forms. Remove the key."
+            )
         if "n_dext" in dparams:
             raise ValueError(
                 "Parameter n_dext is gone: D-loop extension is one exponential "

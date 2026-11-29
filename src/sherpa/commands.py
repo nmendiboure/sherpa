@@ -515,9 +515,8 @@ def prepare_simulation_data(args):
         )
 
         # Calibration diagnostics: emitted once on RANK 0 (not per Simu)
-        # to keep MPI logs readable. r_elong is excluded because elongation
-        # is deterministic in the new model -- no per-step Bernoulli, no
-        # mu = r * dt / 60 to check. For Sobol sweeps where a rate is a
+        # to keep MPI logs readable. Elongation has no rate (a fragment jumps
+        # to its wall), so there is no per-step Bernoulli to check. For Sobol sweeps where a rate is a
         # list, we diagnose the worst-case value to catch grid boundaries.
         def _worst_case(v):
             if isinstance(v, list):
