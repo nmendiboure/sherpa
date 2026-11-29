@@ -224,8 +224,14 @@ class SimulationsOrchestrator:
                 f"Parameters {old} are gone: koff2 is now set by l_mid, the "
                 "matched length at which a clean joint extends with probability "
                 "1/2, and l_half. r_off2 at koff2_ref_nt converts as "
-                "l_mid = koff2_ref_nt + l_half * log2(r_off2 / (c * r_dext)), "
-                "c = n_dext * (2**(1/n_dext) - 1). See yaml/Lys2_LY.yaml."
+                "l_mid = koff2_ref_nt + l_half * log2(r_off2 / r_dext). "
+                "See yaml/Lys2_LY.yaml."
+            )
+        if "n_dext" in dparams:
+            raise ValueError(
+                "Parameter n_dext is gone: D-loop extension is one exponential "
+                "event at r_dext (DLC and DLE did not constrain the number of "
+                "steps, X1000 posterior = prior). Remove the key."
             )
         self.filament.bind_dataset_params(
             r_off1=dparams["r_off1"],
@@ -237,7 +243,6 @@ class SimulationsOrchestrator:
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
             r_dext=dparams["r_dext"],
-            n_dext=dparams.get("n_dext", 1),
             l_mid=dparams["l_mid"],
             l_half=dparams["l_half"],
             reject_stringency_S=dparams.get("reject_stringency_S", 1.0),

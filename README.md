@@ -159,14 +159,17 @@ same mismatch rule, up to the first roadblock: an Rdh54 of the cell's map (a Poi
 `rdh54_per_kb`, drawn once per cell), another D-loop, the donor start, the resection front or the
 filament start. Several D-loops coexist but never overlap.
 
-**6. D-loop fate.** Reversal and extension compete. An extension takes `n_dext` steps in a row, each at
-`n_dext · r_dext`, so its mean time stays 1/`r_dext`. Reversal depends on length and mismatches:
+**6. D-loop fate.** Extension, one exponential event at `r_dext`, competes with reversal, which depends
+on length and mismatches:
 
-    koff2 = c · r_dext · 2^(−(L − l_mid) / l_half) · S^mm      c = n_dext · (2^(1/n_dext) − 1)
+    koff2 = r_dext · 2^(−(L − l_mid) / l_half) · S^mm
+    P(extension) = r_dext / (r_dext + koff2)
 
 L is the matched length of the joint and mm its number of mismatches. A clean joint of `l_mid` nt
-extends with probability 1/2, and koff2 halves every `l_half` nt. `S = reject_stringency_S`; `S = 1`
-turns divergence rejection off.
+extends with probability 1/2, and the odds of extension double every `l_half` nt (a logistic in L).
+`S = reject_stringency_S`; each mismatch costs `l_half · log2(S)` nt (9.5 nt for Lys2_LY), and `S = 1`
+turns divergence rejection off. The extension is one step: the X1000 batches swept a chain of 1 to 6
+steps and DLC/DLE left it unconstrained (posterior = prior).
 
 **7. After an extension.** The extension is recorded and the joint leaves the filament. The search
 restarts from the DSB bin, keeping the resection front and the Rdh54 map. It stops a Geometric(`r_stop`)
@@ -197,7 +200,6 @@ switch. Parameters of older batches keep their thesis symbols there (`joint_l_mi
 | `rdh54_per_kb` | ρ_Rdh54 | 5 | Rdh54 per kb of filament (Poisson map, one per cell), mean spacing 1000/ρ nt; 0 = *rdh54Δ* |
 | `rdh54_blocks_elongation` | δ_Rdh54 | true | an Rdh54 is also a wall for fragment growth, so a D-loop is never shorter than its fragment |
 | `r_dext` | k_dext | 0.2 | D-loop extension, mean time 1/r_dext |
-| `n_dext` | n_dext | 3 | number of steps in an extension |
 | `l_mid` | L_mid | 93 | joint length extended with probability 1/2 |
 | `l_half` | λ_off2 | 25 | koff2 halves every l_half nt |
 | `reject_stringency_S` | S | 1.3 | koff2 × S per mismatch, 1 = off |
@@ -214,7 +216,7 @@ switch. Parameters of older batches keep their thesis symbols there (`joint_l_mi
 | `n_cells`, `seed_zero`, `force_seed` | – | 6000, 1999, – | cells per set, design seed, fixed per-cell seed (debug) |
 
 A parameter given as a list is swept (see `run -m`). Removed names (`dloop_min_size`, `joint_l_min`,
-`r_off2`, `koff2_ref_nt`, `reset_sc_level`) are refused at start-up, with a message giving the
+`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`) are refused at start-up, with a message giving the
 replacement.
 
 ### What is modelled, what is not
@@ -222,7 +224,7 @@ replacement.
 Modelled: Hi-C-weighted exploration with an opening cis/trans telegraph; exact 8-mer capture weighted by
 copy number and contact; per-triplet stabilisation; deterministic elongation with gap-based mismatch
 arrest; several fragments and D-loops on one filament; a Rad54 sweep bounded by Rdh54; length- and
-mismatch-dependent D-loop reversal; multistep extension; repeated searches until Srs2 stops them.
+mismatch-dependent D-loop reversal; repeated searches until Srs2 stops them.
 
 Not modelled (scope):
 - one DSB end, haploid, no sister chromatid; no second-end capture, SDSA, DSBR or crossovers;
@@ -246,7 +248,7 @@ The thesis Methods describe the model that the B1–B4 calibration ran on. This 
 | Thesis | This branch |
 |---|---|
 | all sites open together, `L / v_resec` after the cut | progressive resection front from the 3′ end |
-| flat `k_off2`, extension gate `Hill(L / L_1/2) · S^(−d)` (`joint_l_min`, `joint_hill_n`) | length- and mismatch-dependent koff2 (`l_mid`, `l_half`, `S^mm`), flat multistep `k_dext` |
+| flat `k_off2`, extension gate `Hill(L / L_1/2) · S^(−d)` (`joint_l_min`, `joint_hill_n`) | length- and mismatch-dependent koff2 (`l_mid`, `l_half`, `S^mm`), flat one-step `k_dext` |
 | `dloop_min_size`, `dloop_mean_spacing` (exponential roadblock) | `l_min`, `rdh54_per_kb` (one Rdh54 map per cell) |
 | the first extension ends the run | the search restarts, stopped by `r_stop` |
 | `reset_sc_level` 0 / 1 / 2 | `shed_frags`, `anchor_dloops` |

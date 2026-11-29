@@ -81,9 +81,8 @@ PARAM_LABELS: dict[str, str] = {
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
-    # extension and D-loop reversal: koff2 = c kdext 2^(-(L - L_mid) / lambda_off2) S^mm
+    # extension and D-loop reversal: koff2 = kdext 2^(-(L - L_mid) / lambda_off2) S^mm
     "r_dext":               "$k_\\mathrm{dext}$",
-    "n_dext":               "$n_\\mathrm{dext}$",
     "r_stop":               "$k_\\mathrm{stop}$",
     "l_mid":                "$L_\\mathrm{mid}$",          # joint length extended with probability 1/2
     "l_half":               "$\\lambda_\\mathrm{off2}$",  # koff2 halves every lambda_off2 nt
@@ -106,11 +105,12 @@ PARAM_LABELS: dict[str, str] = {
     "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # ~ 1000 / rdh54_per_kb
     "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
+    "n_dext":               "$n_\\mathrm{dext}$",  # steps of the extension (X1000), now 1
 }
 
 # Unit of each parameter, printed ONLY where a value is read off an axis (the sweep dose-responses,
 # sweep/common.label and .value). On a tick label it would be noise: the symbol identifies, the
-# axis quantifies. Switches (delta) and pure numbers (n_dext, alpha, epsilon) have none.
+# axis quantifies. Switches (delta) and pure numbers (alpha, epsilon, n) have none.
 PARAM_UNITS: dict[str, str] = {
     "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
     "r_dext": "min$^{-1}$", "r_stop": "min$^{-1}$",

@@ -73,7 +73,6 @@ DF_PARAMS = (
             ("r_off1",                       "float",    "continuous"),
             ("r_dloop",                      "float",    "continuous"),
             ("r_dext",                       "float",    "continuous"),
-            ("n_dext",                       "int",      "discrete"),
             ("r_stop",                       "float",    "continuous"),
             ("r_elong",                      "float",    "continuous"),
             ("rdh54_per_kb",                 "float",    "continuous"),
