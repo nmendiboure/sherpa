@@ -188,6 +188,7 @@ class Genome:
                 bin_counter += 1
 
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     def search_sequence(self, chr: int, strand: int, sequence: str) -> Tuple[int, int] | None:
 
         if chr not in self.chr_sequences:
