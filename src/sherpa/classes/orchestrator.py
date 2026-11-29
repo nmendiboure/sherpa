@@ -233,6 +233,8 @@ class SimulationsOrchestrator:
         if per_kb is None:
             per_kb = 1000.0 / dparams["dloop_mean_spacing"]
         self.filament.bind_dataset_params(
+            r_off1=dparams["r_off1"],
+            r_dloop=dparams["r_dloop"],
             koff1_adj=dparams["koff1_adj"],
             l_min=dparams["l_min"],
             koff1_clip_nt=dparams.get("koff1_clip_nt"),
