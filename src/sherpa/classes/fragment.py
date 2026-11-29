@@ -31,16 +31,15 @@ class Fragment:
         'donor_bin',
         'donor_bin_idx',
         'donor_id',
-        # Tolerated mismatches are summarised by a count + the last position only
-        # (the mm_gap rule and koff1 never need the full list of positions).
+        # Tolerated mismatches inside the fragment (feeds koff1's matched length).
         'n_mismatches',
-        'last_mismatch',
         'is_homologous',
-        # Processive-extension fractional nt accumulator. Updated each step
-        # by Filament.extend_all_processively: nt_added = floor(acc + r_elong*dt),
-        # then acc keeps the fractional remainder. Decouples mean velocity
-        # from the choice of dt.
-        'ext_acc',
+        # The permanent 3' wall, fixed once by Filament._set_wall: last position
+        # reachable (-1 until set), why it stops there, and the tolerated
+        # mismatches up to it (ascending) so n_mismatches follows the real end.
+        'wall_end',
+        'wall_reason',
+        'mismatch_pos',
         # Per-step fate probabilities, read from Filament._frag_fate_table at
         # each change of matched length: u < p_off -> koff1,
         # p_off <= u < p_any -> kdloop (p_any == p_off below l_commit).
@@ -73,13 +72,11 @@ class Fragment:
 
         self.is_homologous: bool    = False
 
-        # Tolerated (interspersed) mismatches: count + most-recent position. The
-        # count feeds koff1's matched length; last_mismatch enforces the mm_gap
-        # rule during extension. last_mismatch is -1 (sentinel) while count == 0.
+        # Tolerated (interspersed) mismatches inside [start, end].
         self.n_mismatches: int      = 0
-        self.last_mismatch: int     = -1
-        # Processive extension: fractional nt carried over to the next step.
-        self.ext_acc: float         = 0.0
+        self.wall_end: int          = -1
+        self.wall_reason: EdgeReason = EdgeReason.NONE
+        self.mismatch_pos: list[int] = []
 
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0
