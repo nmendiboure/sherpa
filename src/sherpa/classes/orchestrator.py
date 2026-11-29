@@ -7,7 +7,6 @@ import traceback
 from datetime import datetime
 from typing import Any, Dict
 
-import numpy as np
 import pandas as pd
 from mpi4py import MPI
 
@@ -228,17 +227,13 @@ class SimulationsOrchestrator:
                 "l_mid = koff2_ref_nt + l_half * log2(r_off2 / (c * r_dext)), "
                 "c = n_dext * (2**(1/n_dext) - 1). See yaml/Lys2_LY.yaml."
             )
-        # dloop_mean_spacing (nt): name of older batches.
-        per_kb = dparams.get("rdh54_per_kb")
-        if per_kb is None:
-            per_kb = 1000.0 / dparams["dloop_mean_spacing"]
         self.filament.bind_dataset_params(
             r_off1=dparams["r_off1"],
             r_dloop=dparams["r_dloop"],
             koff1_adj=dparams["koff1_adj"],
             l_min=dparams["l_min"],
             koff1_clip_nt=dparams.get("koff1_clip_nt"),
-            rdh54_per_kb=per_kb,
+            rdh54_per_kb=dparams["rdh54_per_kb"],
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
             r_dext=dparams["r_dext"],

@@ -78,18 +78,6 @@ def _u_to_index(u: float, m: int) -> int:
     return min(max(idx, 0), m - 1)
 
 
-def _build_balanced_index_stream(m: int, n: int, rng: np.random.Generator) -> np.ndarray:
-    """
-    Create a length-n index stream with near-uniform counts over 0..m-1.
-    Example: if n=1000, m=10 -> each level appears ~100 times.
-    """
-    base = np.repeat(np.arange(m, dtype=int), n // m)
-    rem = rng.permutation(np.arange(m, dtype=int))[: (n - base.size)]
-    idx = np.concatenate([base, rem], axis=0)
-    rng.shuffle(idx)
-    return idx
-
-
 def _next_pow2(n: int) -> int:
     """Smallest power of 2 >= max(n, 1)."""
     return 1 << max(0, (max(int(n), 1) - 1).bit_length())

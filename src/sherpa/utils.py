@@ -5,14 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import shutil
 import subprocess
 import tarfile
 import time
 from os.path import isdir, isfile, join
-from typing import Dict, Tuple, List, Any, Optional, Iterable
+from typing import Dict, Tuple, List, Any, Optional
 
 import re
 import numpy as np
@@ -46,8 +45,8 @@ SIZE = COMM.Get_size()
 #   n_timepoints   = snap(round(n_hours * 3600 / dt), multiple_of=capture_every)
 #   capture_every  = round(capture_every_min * 60 / dt)            # in steps
 #
-# r_* are first-order rates in 1/min (nt/min for r_ext); kinetics.TimeGrid
-# converts them to per-step probabilities (kon, koff1, ...).
+# r_* are first-order rates in 1/min (nt/min for r_elong); kinetics.TimeGrid
+# converts them to per-step probabilities.
 DF_PARAMS = (
     pd.DataFrame(
         [
@@ -58,7 +57,6 @@ DF_PARAMS = (
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),
-            ("koff2_ref_nt",                 "int",      "discrete"),     # older batches
             ("l_half",                       "float",    "continuous"),
             ("l_mid",                        "float",    "continuous"),
             ("l_min",                        "int",      "discrete"),
@@ -73,7 +71,6 @@ DF_PARAMS = (
             ("r_on",                         "float",    "continuous"),
             ("r_off1",                       "float",    "continuous"),
             ("r_dloop",                      "float",    "continuous"),
-            ("r_off2",                       "float",    "continuous"),   # older batches
             ("r_dext",                       "float",    "continuous"),
             ("n_dext",                       "int",      "discrete"),
             ("r_stop",                       "float",    "continuous"),
@@ -101,7 +98,6 @@ LOG_PARAMS = frozenset({
     "r_on",
     "r_off1",
     "r_dext",
-    "r_off2",
     "r_stop",
     "r_jump1_max",
     "r_jump2",
@@ -161,67 +157,6 @@ def check_if_exists(path: str) -> None:
     """Check if the file exists"""
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
-
-def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Ensure parameters in df using DF_PARAMS (global DataFrame with columns:
-    ['type', 'min', 'max', 'step']):
-      - correct dtype,
-      - snapped to nearest 'step',
-      - clamped within [min, max].
-    """
-    df = df.copy()
-
-    for col, row in DF_PARAMS.iterrows():
-        if col not in df.columns:
-            continue
-
-        typ  = row["type"]
-        if typ == "bool":
-            df[col] = df[col].map(lambda v: str(v).strip().lower() in ("true", "1"))
-            continue
-        vmin = row["min"]
-        vmax = row["max"]
-        step = row["step"]
-
-        # --- parse to float first (safe, handles strings/NaN) ---
-        s = pd.to_numeric(df[col], errors="coerce").astype(float)
-
-        # --- snap to step if defined ---
-        if pd.notna(step) and step > 0:
-            arr  = s.to_numpy(copy=True)
-            mask = ~np.isnan(arr)
-            arr[mask] = np.round(arr[mask] / float(step)) * float(step)
-
-            # float display precision consistent with step (inline)
-            if isinstance(typ, str) and typ.lower() == "float":
-                if step >= 1:
-                    decimals = 0
-                else:
-                    with np.errstate(divide="ignore"):
-                        # e.g., 1e-5 -> 5; capped to avoid float artifacts
-                        decimals = int(max(0, min(12, -math.floor(math.log10(float(step))))))
-                arr[mask] = np.round(arr[mask], decimals)
-
-            s = pd.Series(arr, index=s.index)
-
-        # --- final typing ---
-        if isinstance(typ, str) and typ.lower() == "int":
-            s = s.round().astype(int, copy=False)
-        elif isinstance(typ, str) and typ.lower() == "float":
-            s = s.astype(float, copy=False)
-
-        # --- clamp to ranges if defined ---
-        lo = float(vmin) if pd.notna(vmin) else None
-        hi = float(vmax) if pd.notna(vmax) else None
-        if lo is not None or hi is not None:
-            s = s.clip(lower=lo if lo is not None else s.min(),
-                       upper=hi if hi is not None else s.max())
-
-        df[col] = s
-
-    return df
-
 
 def compress(folder: str, rm: bool = False):
     """Bundle the outputs of the simulation into an uncompressed .tar archive.
@@ -830,80 +765,3 @@ echo "Extraction completed."
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(script)
-
-
-def rank_simulations(
-    criteria: List[Tuple[str, str]],
-    records: Optional[Dict[Any, Any] | List[Dict[str, Any]]] = None,
-    df: Optional[pd.DataFrame] = None,
-) -> pd.DataFrame:
-    """
-    Rank simulation results according to given criteria.
-
-    Parameters
-    ----------
-    criteria : list of (column, order)
-        Sorting instructions. Each tuple must be:
-        - column name (str)
-        - order: 'ascending' or 'descending'
-        The list order defines sorting priority (first = highest priority).
-    records : dict[id -> dict] OR list[dict], optional
-        Simulation records. If a dict, values must themselves be dicts (columns).
-        If provided, 'df' must be None.
-    df : pd.DataFrame, optional
-        Prebuilt DataFrame. If provided, 'records' must be None.
-
-    Returns
-    -------
-    pd.DataFrame
-        Sorted DataFrame (stable sort using mergesort).
-
-    Raises
-    ------
-    ValueError
-        - If both 'records' and 'df' are provided, or neither are.
-        - If a sorting order is invalid.
-    KeyError
-        - If a column specified in 'criteria' is missing from the data.
-    """
-    # -- Exclusive input validation
-    if (records is None and df is None) or (records is not None and df is not None):
-        raise ValueError("Provide exactly one of 'records' OR 'df'.")
-
-    # -- Build or normalize DataFrame
-    if df is None:
-        if isinstance(records, dict):
-            if all(isinstance(v, dict) for v in records.values()):
-                df = pd.DataFrame.from_dict(records, orient="index")
-            else:
-                raise ValueError("If 'records' is a dict, its values must be dicts (columns).")
-        elif isinstance(records, list):
-            if not all(isinstance(v, dict) for v in records):
-                raise ValueError("If 'records' is a list, each element must be a dict (columns).")
-            df = pd.DataFrame.from_records(records)
-        else:
-            raise ValueError("'records' must be a dict[id->dict] or a list[dict].")
-    else:
-        df = df.copy()  # avoid mutating caller’s DataFrame
-
-    # -- Validate criteria and prepare sort
-    if not isinstance(criteria, Iterable) or len(criteria) == 0:
-        raise ValueError("'criteria' must be a non-empty list of (col, order).")
-
-    cols: List[str] = []
-    ascend: List[bool] = []
-    for item in criteria:
-        if not (isinstance(item, tuple) and len(item) == 2):
-            raise ValueError("Each criterion must be a tuple (col, order).")
-        col, order = item
-        if order not in ("ascending", "descending"):
-            raise ValueError(f"Invalid order '{order}' for column '{col}'. "
-                             "Use 'ascending' or 'descending'.")
-        if col not in df.columns:
-            raise KeyError(f"Column '{col}' not found in the data.")
-        cols.append(col)
-        ascend.append(order == "ascending")
-
-    # -- Stable sort
-    sorted_df = df.sort_values(by=cols, ascending=ascend, kind="mergesort")
-    return sorted_df
