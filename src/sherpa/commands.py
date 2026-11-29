@@ -611,6 +611,8 @@ def prepare_simulation_data(args):
         new_donor.end       = d["end"]
         new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
         donors.append(new_donor)
+    # Which donor each (site, locus) pair lands in, read once for the whole run
+    filament.bind_donors(donors, genome.bins_names)
 
     print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, ksize, binning, path_to_batch, path_to_tmpdir
