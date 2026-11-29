@@ -153,6 +153,7 @@ class Filament:
         "_pair_site",
         "_pair_pos",
         "_pair_strand",
+        "_pair_donor",
         "_bin_ptr",
         "_bin_pairs",
 
@@ -275,6 +276,8 @@ class Filament:
         self._pair_site: array = array("I")
         self._pair_pos: array = array("I")
         self._pair_strand: array = array("B")
+        # donor id of each pair (-1 = no donor), set by bind_donors
+        self._pair_donor: array = array("b")
         self._bin_ptr: list[int] = [0]
         self._bin_pairs: FloatArray = np.zeros(0, dtype=np.float64)
 
@@ -423,6 +426,33 @@ class Filament:
         self.viewpoint = self.hicmap[self.dsb_bin_id, :]
         self._bin_w = np.zeros(self._n_bins, dtype=np.float64)
         self._rebuild_bin_cdf()
+
+    def bind_donors(self, donors: list[dn.Donor], bins_names: list[str]) -> None:
+        """Which donor each pair of the association table lands in, once.
+
+        Whether a locus belongs to a donor depends only on the pair (chromosome
+        and bin of its locus, strand, start), so it is read here for all pairs
+        rather than at every association. The rule is Donor.is_matched's, and
+        the first matching donor in list order wins, as it did per fragment.
+        Call after _build_pair_table and after every donor's set_positions.
+        """
+        counts = np.diff(np.asarray(self._bin_ptr, dtype=np.int64))
+        pair_bin = np.repeat(np.arange(len(counts)), counts)
+        bin_chr = np.array([int(b[:b.index(":")]) for b in bins_names], dtype=np.int64)
+        bin_start = np.array([int(b[b.index(":") + 1:]) for b in bins_names], dtype=np.int64)
+        chrom = bin_chr[pair_bin]
+        start = bin_start[pair_bin]
+        strand = np.frombuffer(self._pair_strand, dtype=np.uint8)
+        pos = np.frombuffer(self._pair_pos, dtype=np.uint32).astype(np.int64)
+
+        if len(donors) > 127:
+            raise ValueError(f"{len(donors)} donors: the pair table stores donor ids on int8.")
+        donor_of = np.full(len(pos), -1, dtype=np.int8)
+        for donor in donors:
+            hit = ((donor_of < 0) & (chrom == donor.chr) & (strand == donor.strand)
+                   & np.isin(start, donor.bins) & (pos >= donor.start) & (pos <= donor.end))
+            donor_of[hit] = donor.id
+        self._pair_donor = array("b", donor_of.tobytes())
 
     def _build_pair_table(self, kmerus: "km.Kmerus") -> None:
         """Gather the genomic occurrences of every k-mer site of the filament
@@ -617,6 +647,7 @@ class Filament:
         new._pair_site = self._pair_site
         new._pair_pos = self._pair_pos
         new._pair_strand = self._pair_strand
+        new._pair_donor = self._pair_donor
         new._bin_ptr = self._bin_ptr
         new._bin_pairs = self._bin_pairs
 
@@ -1223,7 +1254,6 @@ class Filament:
     def kmer_sampling(
         self,
         t: int,
-        donors: list[dn.Donor],
         bins_parsed: list[tuple[int, int]],
         tracker: tr.Tracker
     ) -> None:
@@ -1298,11 +1328,10 @@ class Filament:
         fragment.donor_start        = donor_start
         fragment.donor_end          = donor_start + self.ksize - 1
 
-        for donor in donors:
-            if donor.is_matched(fragment):
-                fragment.donor_id       = donor.id
-                fragment.is_homologous  = True
-                break
+        donor_id = self._pair_donor[pair]  # precomputed by bind_donors
+        if donor_id >= 0:
+            fragment.donor_id       = donor_id
+            fragment.is_homologous  = True
 
         tracker.counter["n_kon"] += 1
         tracker.add_fragment(t, fragment.donor_id, fragment.size)

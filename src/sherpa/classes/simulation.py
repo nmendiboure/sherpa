@@ -513,7 +513,6 @@ class Simu:
         tracker          = self.tracker
         tracker_mobility = tracker.mobility
         genome           = self.genome
-        donors           = self.donors
         kjump2           = self.kjump2
         shed_frags       = self.shed_frags
         anchor           = self.anchor_dloops
@@ -592,7 +591,6 @@ class Simu:
                 filament.kmer_sampling(
                     t=t,
                     bins_parsed=bins_parsed,
-                    donors=donors,
                     tracker=tracker,
                 )
 
