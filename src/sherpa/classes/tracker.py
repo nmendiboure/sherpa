@@ -12,12 +12,14 @@ from numpy.typing import NDArray
 class Tracker(object):
     """Tracker class.
 
-    Storage layout (per-step deltas during the hot loop, signed int16):
-      - n_bp_total, n_bp_genome_wide, n_bp_homologous, n_fragments : (tp,)
-      - donor_n_bp_total, donor_DLC                                 : (n_donors, tp)
+    Storage layout (per-step deltas during the hot loop, plain Python lists:
+    a scalar += on a list costs ~6x less than on an ndarray, and they take
+    ~1e7 of them per run):
+      - n_bp_total, n_bp_genome_wide, n_bp_homologous, n_fragments : [tp]
+      - donor_n_bp_total, donor_DLC                                 : [n_donors][tp]
 
-    After summarize() these attributes are replaced with their cumsum'd /
-    cropped final form, and save_traj_npz exports them under their legacy
+    After summarize() these attributes are replaced with their int16 deltas
+    cumsum'd / cropped into uint16 ndarrays, and save_traj_npz exports them under their legacy
     string keys (n_bp_total, {donor}_n_bp_total, {donor}_DLC, ...) to keep
     downstream consumers (aggregate.py, ecdf.py, etc.) untouched.
     """
@@ -122,14 +124,14 @@ class Tracker(object):
         self.mobility: NDArray[uint16] = np.zeros(tp, dtype=uint16)
 
         ### TRAJECTORIES (raw per-step deltas; replaced by cumsums in summarize)
-        self.n_bp_total      : NDArray = np.zeros(tp, dtype=int16)
-        self.n_bp_genome_wide: NDArray = np.zeros(tp, dtype=int16)
-        self.n_bp_homologous : NDArray = np.zeros(tp, dtype=int16)
-        self.n_fragments     : NDArray = np.zeros(tp, dtype=int16)
+        self.n_bp_total      : list[int] = [0] * tp
+        self.n_bp_genome_wide: list[int] = [0] * tp
+        self.n_bp_homologous : list[int] = [0] * tp
+        self.n_fragments     : list[int] = [0] * tp
 
         n_donors = len(donors)
-        self.donor_n_bp_total: NDArray = np.zeros((n_donors, tp), dtype=int16)
-        self.donor_DLC       : NDArray = np.zeros((n_donors, tp), dtype=int16)
+        self.donor_n_bp_total: list[list[int]] = [[0] * tp for _ in range(n_donors)]
+        self.donor_DLC       : list[list[int]] = [[0] * tp for _ in range(n_donors)]
 
         ### CONTACTS HEATMAPS
         self.bins_contacts_all   : NDArray = np.zeros((tp // capture, len(bins)), dtype=uint16)
@@ -157,7 +159,7 @@ class Tracker(object):
         self.n_fragments[t] += 1
         self.n_bp_total[t]  += size
         if donor_id >= 0:
-            self.donor_n_bp_total[donor_id, t] += size
+            self.donor_n_bp_total[donor_id][t] += size
             self.n_bp_homologous[t]            += size
         else:
             self.n_bp_genome_wide[t]           += size
@@ -167,7 +169,7 @@ class Tracker(object):
         self.n_fragments[t] -= 1
         self.n_bp_total[t]  -= size
         if donor_id >= 0:
-            self.donor_n_bp_total[donor_id, t] -= size
+            self.donor_n_bp_total[donor_id][t] -= size
             self.n_bp_homologous[t]            -= size
         else:
             self.n_bp_genome_wide[t]           -= size
@@ -178,7 +180,7 @@ class Tracker(object):
             return
         self.n_bp_total[t] += delta
         if donor_id >= 0:
-            self.donor_n_bp_total[donor_id, t] += delta
+            self.donor_n_bp_total[donor_id][t] += delta
             self.n_bp_homologous[t]            += delta
         else:
             self.n_bp_genome_wide[t]           += delta
@@ -188,15 +190,15 @@ class Tracker(object):
         semantics: that field aggregates fragments only)."""
         self.n_bp_total[t] += size
         if donor_id >= 0:
-            self.donor_n_bp_total[donor_id, t] += size
-            self.donor_DLC[donor_id, t]        += size
+            self.donor_n_bp_total[donor_id][t] += size
+            self.donor_DLC[donor_id][t]        += size
 
     def remove_dloop(self, t: int, donor_id: int, size: int) -> None:
         """Record D-loop disruption (koff2 / reset). Symmetric to add_dloop."""
         self.n_bp_total[t] -= size
         if donor_id >= 0:
-            self.donor_n_bp_total[donor_id, t] -= size
-            self.donor_DLC[donor_id, t]        -= size
+            self.donor_n_bp_total[donor_id][t] -= size
+            self.donor_DLC[donor_id][t]        -= size
 
     def donor_name_of(self, donor_id: int) -> str:
         """Map donor_id back to its string name. Boundary helper for the
@@ -226,18 +228,24 @@ class Tracker(object):
         # CUMSUM OF TRAJ
         #################
 
-        cumu_n_bp_total       = np.cumsum(self.n_bp_total,       dtype=uint16)
-        cumu_n_bp_genome_wide = np.cumsum(self.n_bp_genome_wide, dtype=uint16)
-        cumu_n_bp_homologous  = np.cumsum(self.n_bp_homologous,  dtype=uint16)
-        cumu_n_fragments      = np.cumsum(self.n_fragments,      dtype=uint16)
+        # Back to the int16 deltas of the ndarray layout: same cumsum, and an
+        # out-of-range delta now raises instead of wrapping silently.
+        n_donors = len(donors)
+        delta_donor_n_bp_total = np.array(self.donor_n_bp_total, dtype=int16).reshape(n_donors, tp)
+        delta_donor_DLC        = np.array(self.donor_DLC,        dtype=int16).reshape(n_donors, tp)
+
+        cumu_n_bp_total       = np.cumsum(np.array(self.n_bp_total,       dtype=int16), dtype=uint16)
+        cumu_n_bp_genome_wide = np.cumsum(np.array(self.n_bp_genome_wide, dtype=int16), dtype=uint16)
+        cumu_n_bp_homologous  = np.cumsum(np.array(self.n_bp_homologous,  dtype=int16), dtype=uint16)
+        cumu_n_fragments      = np.cumsum(np.array(self.n_fragments,      dtype=int16), dtype=uint16)
 
         # axis=1 cumsum per donor row
-        if self.donor_n_bp_total.size > 0:
-            cumu_donor_n_bp_total = np.cumsum(self.donor_n_bp_total, axis=1, dtype=uint16)
-            cumu_donor_DLC        = np.cumsum(self.donor_DLC,        axis=1, dtype=uint16)
+        if delta_donor_n_bp_total.size > 0:
+            cumu_donor_n_bp_total = np.cumsum(delta_donor_n_bp_total, axis=1, dtype=uint16)
+            cumu_donor_DLC        = np.cumsum(delta_donor_DLC,        axis=1, dtype=uint16)
         else:
-            cumu_donor_n_bp_total = self.donor_n_bp_total.astype(uint16, copy=False)
-            cumu_donor_DLC        = self.donor_DLC.astype(uint16, copy=False)
+            cumu_donor_n_bp_total = delta_donor_n_bp_total.astype(uint16, copy=False)
+            cumu_donor_DLC        = delta_donor_DLC.astype(uint16, copy=False)
 
         def first_nonzero_idx(arr: NDArray) -> float | int:
             """Return first index where arr > 0, or +inf if none."""
@@ -438,7 +446,7 @@ class Tracker(object):
 
         for i, d in enumerate(donors):
             # Total associated bp on donor d: sum of raw per-step deltas.
-            n_bp_total_d = int(self.donor_n_bp_total[i].sum())
+            n_bp_total_d = int(delta_donor_n_bp_total[i].sum())
             summary_stats[f"{d}_n_bp_total"] = n_bp_total_d
 
             # First time we associate on this donor (on the cumulative)
