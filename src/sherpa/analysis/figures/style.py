@@ -66,7 +66,6 @@ PARAM_LABELS: dict[str, str] = {
     "r_off1":               "$k_\\mathrm{off1}$",
     "r_elong":              "$v_\\mathrm{elong}$",
     "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
-    "koff1_clip_nt":        "$L_\\mathrm{clip}$",
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
     "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
@@ -77,7 +76,7 @@ PARAM_LABELS: dict[str, str] = {
     "anchor_dloops":        "$\\delta_\\mathrm{anchor}$",
     # D-loop nucleation and reversal
     "r_dloop":              "$k_\\mathrm{dloop}$",
-    "l_min":                "$L_\\mathrm{min}$",
+    "l_commit":             "$L_\\mathrm{commit}$",   # koff1 plateau and invasion threshold
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
@@ -101,7 +100,9 @@ PARAM_LABELS: dict[str, str] = {
     # that generation is analysed.
     "r_off2":               "$k_\\mathrm{off2}$",
     "koff2_ref_nt":         "$L_\\mathrm{ref}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",     # same role as l_min
+    "dloop_min_size":       "$L_\\mathrm{min}$",     # invasion threshold, now part of l_commit
+    "l_min":                "$L_\\mathrm{min}$",     # same, X1000 name
+    "koff1_clip_nt":        "$L_\\mathrm{clip}$",    # koff1 plateau, now part of l_commit
     "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # ~ 1000 / rdh54_per_kb
     "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
@@ -117,11 +118,12 @@ PARAM_UNITS: dict[str, str] = {
     "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
     "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
     "tau_open": "min", "t_cut_tau": "min",
-    "l_min": "nt", "l_mid": "nt", "l_half": "nt",
-    "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
+    "l_commit": "nt", "l_mid": "nt", "l_half": "nt",
+    "mm_gap_rad51": "nt", "kmer_spacing": "nt",
     "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
     # older batches
     "r_off2": "min$^{-1}$", "koff2_ref_nt": "nt", "dloop_min_size": "nt",
+    "l_min": "nt", "koff1_clip_nt": "nt",
     "dloop_mean_spacing": "nt", "joint_l_min": "nt",
 }
 

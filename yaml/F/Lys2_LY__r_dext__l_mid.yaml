@@ -23,8 +23,7 @@ parameters:
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
   mm_gap_rad51: 4
-  koff1_clip_nt: 20   # koff1 stops decreasing past this matched length (Qi 2015)
-  l_min: 20           # min matched length for a fragment to become a D-loop
+  l_commit: 20      # koff1 plateau and min matched length to invade (Qi 2015: ~15 nt)
 
   # koff2 = r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
   # length (nt) and m the mismatches: a clean joint of l_mid nt extends with

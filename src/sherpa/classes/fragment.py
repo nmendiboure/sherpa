@@ -43,7 +43,7 @@ class Fragment:
         'ext_acc',
         # Per-step fate probabilities, read from Filament._frag_fate_table at
         # each change of matched length: u < p_off -> koff1,
-        # p_off <= u < p_any -> kdloop (p_any == p_off below l_min).
+        # p_off <= u < p_any -> kdloop (p_any == p_off below l_commit).
         'p_off',
         'p_any',
     )

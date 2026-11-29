@@ -530,13 +530,13 @@ def prepare_simulation_data(args):
                       "r_dloop", "r_jump1_max", "r_jump2", "r_dext", "r_stop")
             if k in params
         }
-        # koff2 is fastest on the shortest clean joint (l_min matched nt).
-        if all(k in params for k in ("r_dext", "l_min", "l_mid", "l_half")):
+        # koff2 is fastest on the shortest clean joint (l_commit matched nt).
+        if all(k in params for k in ("r_dext", "l_commit", "l_mid", "l_half")):
             def _lowest(v):
                 return min(float(x) for x in v) if isinstance(v, list) else float(v)
-            bernoulli_rates["koff2(l_min)"] = (
+            bernoulli_rates["koff2(l_commit)"] = (
                 _worst_case(params["r_dext"])
-                * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_min"]))
+                * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_commit"]))
                           / _lowest(params["l_half"]))
             )
         # strict_rates (YAML, default False): when True a "severe" tau-leaping

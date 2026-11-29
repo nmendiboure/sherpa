@@ -33,8 +33,7 @@ parameters:
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
   mm_gap_rad51: 4
-  koff1_clip_nt: 21   # koff1 stops decreasing past this matched length (Qi 2015)
-  l_min:
+  l_commit:
     [ 12, 15, 18, 21, 24, 27, 30, 33, 36 ]
 
   # koff2 = r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
