@@ -748,9 +748,6 @@ class Filament:
         self.fragments[fragment.uid] = fragment
         self._fragment_ids.add(fragment.uid)
 
-    def _add_to_extending(self, uid: int) -> None:
-        self._extending.add(uid)
-
     def _block_interval(self, left: int, right: int) -> None:
         """Mark [left, right) as covered by one more entity.
 
@@ -826,9 +823,6 @@ class Filament:
         frag = self.fragments.pop(uid)
         self._fragment_ids.discard(uid)
         return frag
-
-    def _remove_from_extending(self, uid: int) -> None:
-        self._extending.discard(uid)
 
     def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
         dlp = self.dloops.pop(uid)
@@ -989,7 +983,7 @@ class Filament:
         ]:
             frag = self.fragments[f_uid]
             tracker.remove_fragment(t, frag.donor_id, frag.size)
-            self._remove_from_extending(f_uid)
+            self._extending.discard(f_uid)
             self._remove_fragment(f_uid)
 
         self._add_dloop(new_dloop)
@@ -1260,7 +1254,7 @@ class Filament:
                     fragment.size - fragment.n_mismatches]
 
         for uid in to_remove:
-            self._remove_from_extending(uid)
+            self._extending.discard(uid)
 
     def fragment_disruption(
             self,
@@ -1283,7 +1277,7 @@ class Filament:
         tracker.counter["n_koff1"] += 1
         tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
-        self._remove_from_extending(uid)
+        self._extending.discard(uid)
         self._remove_fragment(uid)
 
         self.update_open_sites_free(fragment.start, fragment.end)
@@ -1316,6 +1310,9 @@ class Filament:
             return [pool[i] for i in range(n)]
         if k <= 0:
             return []
+        if k == 1:
+            # The loop below for k = 1: one draw t in [0, n-1], same stream.
+            return [pool[int(random.random() * n)]]
         chosen: set[int] = set()
         for j in range(n - k, n):
             t = int(random.random() * (j + 1))
@@ -1468,7 +1465,7 @@ class Filament:
         tracker.add_fragment(t, fragment.donor_id, fragment.size)
 
         self._add_fragment(fragment)
-        self._add_to_extending(fragment.uid)
+        self._extending.add(fragment.uid)
         self._set_frag_fate_probs(fragment)
         self.update_open_sites_fill(fragment.start, fragment.end)
 
