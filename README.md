@@ -146,10 +146,12 @@ the site carrying word κ and its genomic copy in bin b are drawn with weight
 where N counts the copies of κ in b, on both strands, and C is the Hi-C contact. A zero contact gets the
 floor `hic_epsilon · s_v · s_b / S` (row sums s, total S). Bins with no contact at all are never visited.
 
-**4. Fragment (synaptic complex).** It grows deterministically along the donor at `r_elong` nt/min. An
-isolated mismatch is tolerated. A second mismatch within `mm_gap_rad51` nt of the previous one stops it
-for good, as does the end of the donor or of the filament, or an Rdh54 if `rdh54_blocks_elongation`. A
-neighbour blocks it until that neighbour leaves. Dissociation and invasion compete:
+**4. Fragment (synaptic complex).** Rad51 elongation is instantaneous on the model's time scale (seconds,
+against minutes for koff1 and kdloop), so it has no speed. When the seed pairs, its permanent wall is
+fixed once: an isolated mismatch is tolerated and a second one within `mm_gap_rad51` nt of the previous
+one stops it, as does the end of the donor or of the filament, or an Rdh54 if `rdh54_blocks_elongation`.
+The step after it forms, the fragment jumps to that wall. A neighbour in the way stops it earlier; it then
+waits and jumps again the step after that neighbour leaves. Dissociation and invasion compete:
 
     koff1  = r_off1 · koff1_adj^n      n = ⌈(min(m, l_commit) − 8) / 3⌉,  m = matched nt
     kdloop = r_dloop                   only for fragments with m ≥ l_commit
@@ -189,14 +191,13 @@ time after the **first** extension (Srs2). `r_stop = 0` lets it run to the end.
 Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths in nt. Symbols are those of the
 figures (`PARAM_LABELS` in `analysis/figures/style.py`, units in `PARAM_UNITS`); δ marks an on/off
 switch. Parameters of older batches keep their thesis symbols there (`joint_l_min` = L_1/2,
-`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2, `l_min` = L_min, `koff1_clip_nt` = L_clip), so no symbol has two meanings.
+`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2, `l_min` = L_min, `koff1_clip_nt` = L_clip, `r_elong` = v_elong), so no symbol has two meanings.
 
 | yaml name | Symbol | Value | What it sets |
 |---|---|---|---|
 | `r_on` | k_on | 1.2 | association attempt per free site |
 | `r_off1` | k_off1 | 0.7 | basal fragment dissociation |
 | `koff1_adj` | α_off1 | 0.7 | koff1 factor per matched triplet past the seed (≈ 0.36 kT) |
-| `r_elong` | v_elong | 300 | fragment growth, nt/min |
 | `mm_gap_rad51` | g_mm | 4 | a second mismatch closer than this stops growth |
 | `l_commit` | L_commit | 20 | commitment length: koff1 plateau and matched length needed to invade |
 | `r_dloop` | k_dloop | 0.2 | invasion of a competent fragment |
@@ -219,14 +220,14 @@ switch. Parameters of older batches keep their thesis symbols there (`joint_l_mi
 | `n_cells`, `seed_zero`, `force_seed` | – | 6000, 1999, – | cells per set, design seed, fixed per-cell seed (debug) |
 
 A parameter given as a list is swept (see `run -m`). Removed names (`dloop_min_size`, `joint_l_min`,
-`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`, `l_min`, `koff1_clip_nt`) are refused at start-up, with a message giving the
+`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`, `l_min`, `koff1_clip_nt`, `r_elong`) are refused at start-up, with a message giving the
 replacement.
 
 ### What is modelled, what is not
 
 Modelled: Hi-C-weighted exploration with an opening cis/trans telegraph; exact 8-mer capture weighted by
-copy number and contact; per-triplet stabilisation; deterministic elongation with gap-based mismatch
-arrest; several fragments and D-loops on one filament; a Rad54 sweep bounded by Rdh54; length- and
+copy number and contact; per-triplet stabilisation; instantaneous elongation to a wall set by the mismatch
+rule; several fragments and D-loops on one filament; a Rad54 sweep bounded by Rdh54; length- and
 mismatch-dependent D-loop reversal; repeated searches until Srs2 stops them.
 
 Not modelled (scope):
@@ -254,6 +255,7 @@ The thesis Methods describe the model that the B1–B4 calibration ran on. This 
 | flat `k_off2`, extension gate `Hill(L / L_1/2) · S^(−d)` (`joint_l_min`, `joint_hill_n`) | length- and mismatch-dependent koff2 (`l_mid`, `l_half`, `S^mm`), flat one-step `k_dext` |
 | `dloop_min_size` and `koff1_clip_nt` (two lengths), `dloop_mean_spacing` (exponential roadblock) | one `l_commit`, `rdh54_per_kb` (one Rdh54 map per cell) |
 | the first extension ends the run | the search restarts, stopped by `r_stop` |
+| elongation at `v_elong` = 300 nt/min | instantaneous jump to a precomputed wall |
 | `reset_sc_level` 0 / 1 / 2 | `shed_frags`, `anchor_dloops` |
 | DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)`, several xc |
 

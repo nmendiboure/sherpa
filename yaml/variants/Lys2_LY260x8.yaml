@@ -14,7 +14,6 @@ parameters:
 
   r_dext:    0.2
   r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
-  r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
