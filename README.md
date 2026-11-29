@@ -179,7 +179,10 @@ time after the **first** extension (Srs2). `r_stop = 0` lets it run to the end.
 
 ### Parameters
 
-Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths in nt.
+Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths in nt. Symbols are those of the
+figures (`PARAM_LABELS` in `analysis/figures/style.py`, units in `PARAM_UNITS`); δ marks an on/off
+switch. Parameters of older batches keep their thesis symbols there (`joint_l_min` = L_1/2,
+`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2), so no symbol has two meanings.
 
 | yaml name | Symbol | Value | What it sets |
 |---|---|---|---|
@@ -191,21 +194,21 @@ Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths i
 | `mm_gap_rad51` | g_mm | 4 | a second mismatch closer than this stops growth |
 | `l_min` | L_min | 20 | matched length needed to invade |
 | `r_dloop` | k_dloop | 0.2 | invasion of a competent fragment |
-| `rdh54_per_kb` | – | 5 | Rdh54 roadblocks per kb of filament, sets the D-loop length |
-| `rdh54_blocks_elongation` | – | true | Rdh54 also stops fragment growth |
+| `rdh54_per_kb` | ρ_Rdh54 | 5 | Rdh54 per kb of filament (Poisson map, one per cell), mean spacing 1000/ρ nt; 0 = *rdh54Δ* |
+| `rdh54_blocks_elongation` | δ_Rdh54 | true | an Rdh54 is also a wall for fragment growth, so a D-loop is never shorter than its fragment |
 | `r_dext` | k_dext | 0.2 | D-loop extension, mean time 1/r_dext |
-| `n_dext` | – | 3 | number of steps in an extension |
+| `n_dext` | n_dext | 3 | number of steps in an extension |
 | `l_mid` | L_mid | 93 | joint length extended with probability 1/2 |
-| `l_half` | L_half | 25 | koff2 halves every l_half nt |
+| `l_half` | λ_off2 | 25 | koff2 halves every l_half nt |
 | `reject_stringency_S` | S | 1.3 | koff2 × S per mismatch, 1 = off |
 | `r_stop` | k_stop | 0.01 | end of the search after the first extension, 0 = never |
 | `r_jump1_max` | k_jump1,max | 0.16 | departure from the DSB bin, once open |
 | `tau_open` | τ_open | 180 | time after the cut at which departure is half open, min |
 | `r_jump2` | k_jump2 | 0.05 | return to the DSB bin |
-| `shed_frags`, `anchor_dloops` | – | true, true | a move drops the fragments; a D-loop pins the filament |
+| `shed_frags`, `anchor_dloops` | δ_shed, δ_anchor | true, true | a move drops the fragments; a D-loop pins the filament |
 | `t_cut_tau` | τ_cut | 22 | mean HO cut time, min (Piazza 2019) |
 | `r_resec` | v_resec | 65 | resection, nt/min ≈ 3.9 kb/h (Zhu 2008) |
-| `hic_epsilon` | ε | 0.01 | floor of zero Hi-C contacts |
+| `hic_epsilon` | ε_HiC | 0.01 | floor of zero Hi-C contacts |
 | `kmer_spacing` | s_kmer | 1 | margin around occupied tracts, nt |
 | `n_hours`, `dt`, `capture_every_min` | – | 8, 2 s, 2 | horizon, time step, recording interval |
 | `n_cells`, `seed_zero`, `force_seed` | – | 6000, 1999, – | cells per set, design seed, fixed per-cell seed (debug) |
