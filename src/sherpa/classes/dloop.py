@@ -80,11 +80,13 @@ class Dloop(object):
     # Computed position views — O(1), zero memory
     # ------------------------------------------------------------------
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @property
     def positions(self) -> range:
         """Contiguous filament positions occupied by this D-loop."""
         return range(self.start, self.end + 1)
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @property
     def donor_positions(self) -> range:
         """Contiguous donor-sequence positions paired with this D-loop."""
@@ -92,6 +94,7 @@ class Dloop(object):
 
     # ------------------------------------------------------------------
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @classmethod
     def default(cls) -> 'Dloop':
         return cls()

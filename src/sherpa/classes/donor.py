@@ -45,6 +45,7 @@ class Donor:
     def default(cls) -> 'Donor':
         return cls()
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @classmethod
     def with_chr_and_strand(cls, name: str, chr_id: int, strand: int) -> 'Donor':
         donor = cls(name)
@@ -94,8 +95,7 @@ class Donor:
         All checks are O(1):
           - scalar comparisons for chr / strand,
           - list `in` for donor_bin (bins has at most 2 elements),
-          - range membership for donor_positions[0] (Python 3 range.__contains__
-            uses arithmetic, not iteration).
+          - an interval test on donor_start.
         """
 
         if self.chr != candidate.donor_chr:

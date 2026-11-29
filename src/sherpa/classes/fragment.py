@@ -41,6 +41,11 @@ class Fragment:
         # then acc keeps the fractional remainder. Decouples mean velocity
         # from the choice of dt.
         'ext_acc',
+        # Per-step fate probabilities, read from Filament._frag_fate_table at
+        # each change of matched length: u < p_off -> koff1,
+        # p_off <= u < p_any -> kdloop (p_any == p_off below l_min).
+        'p_off',
+        'p_any',
     )
 
     def __init__(self, uid: int = None, creation_time: int = None):
@@ -76,20 +81,26 @@ class Fragment:
         # Processive extension: fractional nt carried over to the next step.
         self.ext_acc: float         = 0.0
 
+        self.p_off: float           = 0.0
+        self.p_any: float           = 0.0
+
     # ------------------------------------------------------------------
     # Computed position views — O(1), zero memory
     # ------------------------------------------------------------------
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @property
     def positions(self) -> range:
         """Contiguous filament positions occupied by this fragment."""
         return range(self.start, self.end + 1)
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @property
     def donor_positions(self) -> range:
         """Contiguous donor-sequence positions paired with this fragment."""
         return range(self.donor_start, self.donor_end + 1)
 
+    # DEPRECATED: called nowhere, to be removed in the next version.
     @classmethod
     def default(cls) -> 'Fragment':
         return cls()
