@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr
 
+import sherpa.kmerization as km
 from sherpa.utils import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
@@ -65,11 +66,10 @@ class Contacts:
     """Hi-C between a window around the DSB and a window around each donor."""
 
     def __init__(self, kmerus_path: str, bins_names: list[str], dsb_bin_id: int):
-        with np.load(kmerus_path, allow_pickle=True) as z:
-            chr_bins = [str(b) for b in z["chr_bins"]]
-            if chr_bins != list(bins_names):
-                raise ValueError(f"{kmerus_path} bins differ from this simulation's bins_meta.yaml")
-            self.mat = np.asarray(z["hic"], dtype=np.float64)
+        kmerus = km.Kmerus(kmerus_path)
+        if kmerus.chr_bins != list(bins_names):
+            raise ValueError(f"{kmerus_path} bins differ from this simulation's bins_meta.yaml")
+        self.mat = np.array(kmerus.hic, dtype=np.float64)
         self.bins = [_parse_bin(b) for b in bins_names]
         dsb_chr, self.dsb_start = self.bins[dsb_bin_id]
         self.dsb_rows = np.array([i for i, (c, _) in enumerate(self.bins) if c == dsb_chr])

@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 from datetime import datetime
-from os.path import exists, join, basename
+from os.path import exists, join
 from typing import Any, Optional
 
 import numpy as np
@@ -15,7 +15,6 @@ import pandas as pd
 import yaml
 from docopt import docopt
 from mpi4py import MPI
-from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import sherpa.aggregate as ag
@@ -457,16 +456,17 @@ def prepare_simulation_data(args):
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
 
-    kmerus_filename = basename(path_to_kmerus)
-    match = re.search(r'_k(\d+)_([0-9]+)bp', kmerus_filename)
-    ksize = int(match.group(1))
-    binning = int(match.group(2))
+    kmerus: km.Kmerus = km.Kmerus(path_to_kmerus)
+    ksize = kmerus.ksize
+    binning = kmerus.bin_size
     print("[CMD] :: [INFO ] : K-mer size:", ksize, flush=True)
     print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
+    if km.sha1_file(path_to_fasta) != kmerus.meta["fasta"]["sha1"]:
+        print(f"[CMD] :: [WARN ] : {path_to_fasta} differs from the fasta the kmerus was built on "
+              f"({kmerus.meta['fasta']['file']})", flush=True)
 
-    kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
-    hicmap: np.ndarray = kmerus["hic"]
-    chr_bins: list[str] = [str(b) for b in kmerus["chr_bins"]]
+    hicmap: np.ndarray = kmerus.hic
+    chr_bins: list[str] = kmerus.chr_bins
     zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
     # Creating genome — use cooler bins directly so indices match the kmer/hic matrices
@@ -711,10 +711,11 @@ class Kmerize(AbstractCommand):
     Hi-C contact map stored in a .mcool file.
 
     Example with 8-mers: 4**8 = 65536 possible sequences.
-    For each k-mer, we store:
-    - its genomic occurrences on both forward and reverse strands
-    - its per-bin occurrence counts across the genome
-    - the Hi-C matrix at the requested resolution
+    Writes a kmerus directory <genome>_kmerus_k<k>_<bin>bp_<raw|balanced>/ of .npy files:
+    - the genomic occurrences of every k-mer on both strands, grouped by k-mer (CSR),
+      each with the Hi-C bin it falls in
+    - the Hi-C matrix at the requested resolution and its bins
+    See sherpa/kmerization.py for the layout.
 
     Usage:
         kmerize -b BINNING -g GENOME -k KSIZE -m MCOOL -o OUTPUT [-F] [--plot-hic] [--balanced]
@@ -860,7 +861,7 @@ class Profile(AbstractCommand):
     Arguments:
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
-        -k KMERUS, --kmerus KMERUS              Path to the kmerus file
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus directory
 
         -o OUTDIR, --outdir OUTDIR              Path to the output directory
 
@@ -963,7 +964,7 @@ class Run(AbstractCommand):
 
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
-        -k KMERUS, --kmerus KMERUS              Path to the kmerus file
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus directory
 
         -o OUTDIR, --outdir OUTDIR              Path to the output directory
 
