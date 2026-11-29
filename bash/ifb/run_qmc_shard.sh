@@ -35,7 +35,7 @@ BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
 
 YAML=/shared/projects/genomatch2/sherpa-src/yaml/X/Lys2-LY-X1.yaml
 FASTA=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw.npz
+KMERUS=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw
 OUTDIR=/shared/projects/genomatch2/sherpa-data/outputs/
 MAINPY=/shared/projects/genomatch2/sherpa-src/src/sherpa/main.py
 

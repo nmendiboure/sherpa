@@ -21,7 +21,7 @@ PART_ID=$SLURM_ARRAY_TASK_ID
 BATCH_NAME=${STUDY_NAME}/part_${PART_ID}
 
 FASTA=${FASTA:-/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa}
-KMERUS=${KMERUS:-/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz}
+KMERUS=${KMERUS:-/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw}
 OUTDIR=${OUTDIR:-/sps/lbmc/nmendibo/sherpa-data/outputs/}
 MAINPY=${MAINPY:-/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py}
 

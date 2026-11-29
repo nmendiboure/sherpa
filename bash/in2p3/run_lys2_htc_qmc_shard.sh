@@ -34,7 +34,7 @@ BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
 
 YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2_LY_X0100.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 

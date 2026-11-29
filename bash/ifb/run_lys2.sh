@@ -12,7 +12,7 @@
 # Set home directory and data directories
 YAML=/shared/projects/genomatch2/sherpa/yaml/X/Lys2-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa
-KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
+KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp_raw
 OUTDIR=/shared/projects/genomatch2/data/outputs
 MAINPY=/shared/projects/genomatch2/sherpa/src/sherpa/main.py
 
