@@ -340,7 +340,7 @@ class FitStage(Stage):
 
     def _fourc_fit_sensitivity(self, ctx, d, f4):
         """Which parameters move the 4C distance -- this is where the mobility knobs (tau_open,
-        r_jump1, r_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
+        r_jump1_max, r_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
         for the same reason the DLC/DLE fit sensitivity is."""
         if not ctx.changing:
             return

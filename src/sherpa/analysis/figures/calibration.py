@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping, Sequence
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt

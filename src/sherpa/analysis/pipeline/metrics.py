@@ -119,19 +119,6 @@ def axis_scale(metric: str, *, dt_min: float | None = None) -> float:
     return float(dt_min) if (METRIC_UNITS.get(str(metric)) == "steps" and dt_min) else 1.0
 
 
-def axis_label(metric: str, *, dt_min: float | None = None) -> str:
-    """pretty_label + the unit it deliberately drops. Falls back to timesteps rather than
-    printing minutes the batch cannot support (mixed dt across a merged batch)."""
-    unit = METRIC_UNITS.get(str(metric))
-    if unit == "steps":
-        unit = "min" if dt_min else "timesteps"
-    label = pretty_label(metric)
-    if not unit:
-        return label
-    # 'D-loop 1st passage (het)' + 'min' reads as one parenthesis, not two
-    return f"{label[:-1]}, {unit})" if label.endswith(")") else f"{label} ({unit})"
-
-
 def _sanitize_token(x: str) -> str:
     x = str(x).replace("/", "_").replace(" ", "_")
     x = re.sub(r"[^A-Za-z0-9_\-]+", "_", x)
@@ -295,7 +282,7 @@ def process_single_uid(
     # drifts with realized n_cells and contaminates sensitivity of near-0/1 rates.
     eps_logit = 1.0 / max(2.0 * float(n_cells_meta if n_cells_meta else n_cells), 2.0)
 
-    # l_min: dloop_min_size in older batches.
+    # dloop_min_size: name of l_min in batches run before l_mid (X0100).
     l_min_col = "l_min" if "l_min" in p_row.columns else "dloop_min_size"
     l_min = float(p_row[l_min_col].iloc[0]) if l_min_col in p_row.columns else float("nan")
     mm_gap = float(p_row["mm_gap_rad51"].iloc[0]) if "mm_gap_rad51" in p_row.columns else float("nan")

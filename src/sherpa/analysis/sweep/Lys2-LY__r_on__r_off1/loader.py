@@ -187,12 +187,6 @@ def load_ecdf(tar_path, fil, donor, events=_EVENTS):
                 for ev in events if f"{donor}_{ev}" in z.files}
 
 
-def load_dloops(tar_path, fil):
-    """Per-D-loop table of one sim (size, lifetime, donor, nucleation delay)."""
-    blobs = _read_members(tar_path, (f"{fil}_dloops.tsv.gz",))
-    return pd.read_csv(io.BytesIO(blobs[f"{fil}_dloops.tsv.gz"]), sep="\t", compression="gzip")
-
-
 def _calibration_grid(pareto_path, dfp, params):
     """(uid -> params) for the batch the pareto table was scored on. Read from that batch's own
     parameters_space.tsv when it is still above the file (jointfit writes into <batch>/calib-<name>/),
