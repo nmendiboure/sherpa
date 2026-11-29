@@ -24,8 +24,6 @@ parameters:
   r_dext:
     [ 0.005, 0.0064, 0.0081, 0.01, 0.013, 0.017, 0.021, 0.027, 0.035, 0.044,
       0.056, 0.072, 0.092, 0.12, 0.15, 0.19, 0.24, 0.31, 0.39, 0.5 ]
-  n_dext:              # extension in n_dext steps, each at n_dext * r_dext (mean 1/r_dext)
-    [ 1, 2, 3, 4, 5, 6 ]
   r_stop:
     [ 0.002, 0.0029, 0.0042, 0.006, 0.0087, 0.013, 0.018, 0.026, 0.038, 0.055,
       0.079, 0.11, 0.17, 0.24, 0.35, 0.5 ]
@@ -39,10 +37,9 @@ parameters:
   l_min:
     [ 12, 15, 18, 21, 24, 27, 30, 33, 36 ]
 
-  # koff2 = c * r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
+  # koff2 = r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
   # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
   # probability 1/2, and koff2 halves every l_half nt around it.
-  # c = n_dext * (2**(1/n_dext) - 1) keeps l_mid at 1/2 whatever n_dext.
   l_mid:
     [ 20, 22, 25, 28, 31, 35, 39, 43, 48, 54,
       60, 67, 75, 83, 93, 104, 116, 129, 144, 161,

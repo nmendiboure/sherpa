@@ -22,8 +22,6 @@ parameters:
       0.0196, 0.0246, 0.031, 0.0389, 0.0489, 0.0614, 0.0771, 0.0969, 0.122, 0.153,
       0.192, 0.242, 0.303, 0.381, 0.479, 0.602, 0.756, 0.95, 1.2, 1.5,
       1.9 ]
-  n_dext:    3       # extension in n_dext steps (e.g. Rad51 off the 3' end, PCNA, Pol delta),
-                     # each at n_dext * r_dext: same mean 1/r_dext, less spread out
   r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
   r_elong:   300
 

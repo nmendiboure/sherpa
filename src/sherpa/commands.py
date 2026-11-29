@@ -530,11 +530,7 @@ def prepare_simulation_data(args):
                       "r_dloop", "r_jump1_max", "r_jump2", "r_dext", "r_stop")
             if k in params
         }
-        # kdext fires as n_dext steps of n_dext * r_dext each.
-        if "r_dext" in params:
-            bernoulli_rates["r_dext"] *= _worst_case(params.get("n_dext", 1))
-        # koff2 is fastest on the shortest clean joint (l_min matched nt);
-        # c <= 1, so n_dext = 1 is the worst case.
+        # koff2 is fastest on the shortest clean joint (l_min matched nt).
         if all(k in params for k in ("r_dext", "l_min", "l_mid", "l_half")):
             def _lowest(v):
                 return min(float(x) for x in v) if isinstance(v, list) else float(v)
