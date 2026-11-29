@@ -214,7 +214,7 @@ class SimulationsOrchestrator:
                            "joint_hill_n", "koff2_l_min", "koff2_hill_n") if k in dparams]
         if old:
             raise ValueError(
-                f"Parameters {old} are gone: dloop_min_size is now l_min, "
+                f"Parameters {old} are gone: dloop_min_size is now l_commit, "
                 "and the Hill gate on kdext is replaced by a "
                 "length-dependent koff2 (l_mid, l_half). See yaml/Lys2_LY.yaml."
             )
@@ -227,6 +227,14 @@ class SimulationsOrchestrator:
                 "l_mid = koff2_ref_nt + l_half * log2(r_off2 / r_dext). "
                 "See yaml/Lys2_LY.yaml."
             )
+        old = [k for k in ("l_min", "koff1_clip_nt") if k in dparams]
+        if old:
+            raise ValueError(
+                f"Parameters {old} are gone: one commitment length l_commit now "
+                "sets both the koff1 plateau (old koff1_clip_nt) and the length "
+                "needed to invade (old l_min). Rename l_min to l_commit and drop "
+                "koff1_clip_nt. See yaml/Lys2_LY.yaml."
+            )
         if "n_dext" in dparams:
             raise ValueError(
                 "Parameter n_dext is gone: D-loop extension is one exponential "
@@ -237,8 +245,7 @@ class SimulationsOrchestrator:
             r_off1=dparams["r_off1"],
             r_dloop=dparams["r_dloop"],
             koff1_adj=dparams["koff1_adj"],
-            l_min=dparams["l_min"],
-            koff1_clip_nt=dparams.get("koff1_clip_nt"),
+            l_commit=dparams["l_commit"],
             rdh54_per_kb=dparams["rdh54_per_kb"],
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),

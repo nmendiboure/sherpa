@@ -67,7 +67,7 @@ class Filament:
       kon     free k-mer sites  -> new fragment           kmer_sampling
       koff1   all fragments     -> fragment dissociates   fragment_disruption
       kdloop  all fragments     -> fragment becomes joint dloop_formation
-              (only those of matched length >= l_min can)
+              (only those of matched length >= l_commit can)
       koff2   _dloop_nascent    -> joint reverses         dloop_disruption
       kdext   _dloop_nascent    -> extension              dext
 
@@ -77,11 +77,12 @@ class Filament:
 
     In each competition the forward rate is flat and the backward rate carries
     the stability of the paired tract:
-      koff1 = r_off1 * koff1_adj**min(n, n(koff1_clip_nt))     vs  kdloop = r_dloop
+      koff1 = r_off1 * koff1_adj**min(n, n(l_commit))          vs  kdloop = r_dloop
       koff2 = r_dext * 2**(-(L - l_mid) / l_half) * S**m       vs  kdext = r_dext
-    koff1 counts Rad51 triplets n (n_triplets) and stops decreasing past
-    koff1_clip_nt matched nt. l_min is the shortest matched length a fragment
-    needs to become a D-loop. koff2 uses the matched length L in nt: since
+    koff1 counts Rad51 triplets n (n_triplets). l_commit is the commitment
+    length: past it the paired tract is stable (koff1 stops decreasing, Qi 2015:
+    ~15 nt resist facilitated exchange) and it can become a D-loop. koff1 stays
+    on its plateau above l_commit: Srs2, Mph1 and the like still undo it. koff2 uses the matched length L in nt: since
     P(extension) = r_dext / (r_dext + koff2), a clean joint of l_mid nt extends
     with probability 1/2, and the odds of extension double every l_half nt (a
     logistic in L). Each of the m tolerated mismatches multiplies koff2 by S,
@@ -174,7 +175,7 @@ class Filament:
 
         # Nucleation length scale (matched nt): koff1 plateaus past it, and a
         # fragment or a D-loop shorter than it cannot form a joint.
-        "l_min",
+        "l_commit",
         # Rdh54 roadblocks: density (per kb) of the per-cell Poisson map, and
         # whether they also stop Rad51 3' extension (else only Rad54 is blocked).
         # 0 = rdh54 deletion.
@@ -291,7 +292,7 @@ class Filament:
         self._koff2_rate_table: tuple[float, ...] = ()
         self._r_dext: float = 0.0
         self._time_grid: kn.TimeGrid | None = None
-        self.l_min: int = -1
+        self.l_commit: int = -1
         self.rdh54_per_kb: float = -1.0
         self.rdh54_blocks_elongation: bool = True
         self.reject_stringency_S: float = 1.0
@@ -483,8 +484,7 @@ class Filament:
             r_off1: float,
             r_dloop: float,
             koff1_adj: float,
-            l_min: int,
-            koff1_clip_nt: int | None = None,
+            l_commit: int,
             rdh54_per_kb: float,
             rdh54_blocks_elongation: bool = True,
             r_dext: float,
@@ -501,14 +501,15 @@ class Filament:
 
         koff1 models disruption of Rad51-bound presynaptic fragments:
         r_off1 * koff1_adj**n, n Rad51 triplets (3-nt footprint) past the seed,
-        so koff1_adj=0.7 gives 1.0, 0.7, 0.49, ... Past koff1_clip_nt matched
-        nt it holds its value: a tract that long is already unique in the yeast
-        genome and the per-triplet stabilization plateaus (Qi 2015); without
-        that floor the geometric decay runs to ~0 and makes long fragments
-        irreversible. koff1_clip_nt = None takes l_min.
+        so koff1_adj=0.7 gives 1.0, 0.7, 0.49, ... Past l_commit matched nt it
+        holds its value: the tract is committed (Qi 2015: ~15 nt resist
+        facilitated exchange; ~13 nt are unique in the yeast genome) and the
+        per-triplet stabilization plateaus. Without that floor the geometric
+        decay runs to ~0 and makes long fragments irreversible.
 
-        l_min is the shortest matched length for a fragment to become a D-loop:
-        from there on, its own koff1 competes with r_dloop.
+        l_commit is also the shortest matched length for a fragment to become a
+        D-loop: from there on, its plateau koff1 competes with r_dloop. One
+        length for both, so the model does not carry a second free threshold.
 
         koff2 is set relative to extension, so that its two parameters each do
         one thing: l_mid is the matched length at which a clean joint extends
@@ -521,23 +522,18 @@ class Filament:
         r_off1 = float(r_off1)
         r_dloop = float(r_dloop)
         koff1_adj = float(koff1_adj)
-        l_min = int(l_min)
-        koff1_clip_nt = l_min if koff1_clip_nt is None else int(koff1_clip_nt)
+        l_commit = int(l_commit)
         rdh54_per_kb = float(rdh54_per_kb)
         r_dext = float(r_dext)
         l_mid = float(l_mid)
         l_half = float(l_half)
         reject_stringency_S = float(reject_stringency_S)
 
-        if l_min < self.ksize:
+        if l_commit < self.ksize:
             raise ValueError(
-                f"l_min ({l_min}) must be >= ksize ({self.ksize}): below the "
-                "seed length every fragment would already be D-loop ready."
-            )
-        if koff1_clip_nt < self.ksize:
-            raise ValueError(
-                f"koff1_clip_nt ({koff1_clip_nt}) must be >= ksize ({self.ksize}): "
-                "below the seed length koff1 would not depend on length at all."
+                f"l_commit ({l_commit}) must be >= ksize ({self.ksize}): below the "
+                "seed length every fragment would already be D-loop ready, and "
+                "koff1 would not depend on length at all."
             )
         if r_off1 < 0.0 or r_dloop < 0.0:
             raise ValueError("r_off1 and r_dloop must be >= 0.")
@@ -560,11 +556,11 @@ class Filament:
 
         # One row per matched length: the fate law is set there and nowhere
         # else, so a fragment only re-reads its row when it grows.
-        clip_power = n_triplets(koff1_clip_nt, self.ksize)
+        clip_power = n_triplets(l_commit, self.ksize)
         fates: list[tuple[float, float]] = []
         for matched in range(self.size + 1):
             koff1 = r_off1 * koff1_adj ** min(n_triplets(matched, self.ksize), clip_power)
-            if matched < l_min:
+            if matched < l_commit:
                 p_off = time_grid.rate_to_prob(koff1)
                 fates.append((p_off, p_off))
             else:
@@ -577,7 +573,7 @@ class Filament:
         )
         self._r_dext = r_dext
         self._time_grid = time_grid
-        self.l_min = l_min
+        self.l_commit = l_commit
         self.rdh54_per_kb = rdh54_per_kb
         self.rdh54_blocks_elongation = bool(rdh54_blocks_elongation)
         self.reject_stringency_S = reject_stringency_S
@@ -596,7 +592,7 @@ class Filament:
         Requires `bind_dataset_params` to have been called for the current
         dataset; otherwise the per-dataset tables are still sentinels.
         """
-        if self.l_min < 1 or self._time_grid is None:
+        if self.l_commit < 1 or self._time_grid is None:
             raise RuntimeError(
                 "Filament.spawn_replicate called before bind_dataset_params. "
                 "Bind the per-dataset parameters for the current dataset first."
@@ -634,7 +630,7 @@ class Filament:
         new._koff2_rate_table = self._koff2_rate_table
         new._r_dext = self._r_dext
         new._time_grid = self._time_grid
-        new.l_min = self.l_min
+        new.l_commit = self.l_commit
         new.rdh54_per_kb = self.rdh54_per_kb
         new.rdh54_blocks_elongation = self.rdh54_blocks_elongation
         new.reject_stringency_S = self.reject_stringency_S
@@ -822,7 +818,7 @@ class Filament:
         as 3' extension; Lee 2017). Fragments in the swept interval are consumed.
 
         `uid` comes from draw_frag_fates, which only picks a fragment of
-        matched length >= l_min; the liveness guard covers an earlier kdloop
+        matched length >= l_commit; the liveness guard covers an earlier kdloop
         this step already sweeping this fragment.
         """
 
@@ -861,7 +857,7 @@ class Filament:
 
         dloop_size = fragment.end - dloop_start + 1
         n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
-        if dloop_size - n_dloop_mismatches < self.l_min:
+        if dloop_size - n_dloop_mismatches < self.l_commit:
             return
         donor_start = donor_end - dloop_size + 1
 

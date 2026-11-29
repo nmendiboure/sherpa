@@ -151,8 +151,12 @@ isolated mismatch is tolerated. A second mismatch within `mm_gap_rad51` nt of th
 for good, as does the end of the donor or of the filament, or an Rdh54 if `rdh54_blocks_elongation`. A
 neighbour blocks it until that neighbour leaves. Dissociation and invasion compete:
 
-    koff1  = r_off1 · koff1_adj^n      n = ⌈(min(m, koff1_clip_nt) − 8) / 3⌉,  m = matched nt
-    kdloop = r_dloop                   only for fragments with m ≥ l_min
+    koff1  = r_off1 · koff1_adj^n      n = ⌈(min(m, l_commit) − 8) / 3⌉,  m = matched nt
+    kdloop = r_dloop                   only for fragments with m ≥ l_commit
+
+`l_commit` is one commitment length for two things: past it the tract is stable (koff1 stops decreasing;
+Qi 2015: ~15 nt resist facilitated exchange) and it can invade. koff1 stays on its plateau above
+`l_commit`, not at 0: in the cell Srs2, Mph1 and the like still undo committed tracts.
 
 **5. D-loop formation.** Rad54 invasion is instantaneous. The D-loop extends 5′ of the fragment with the
 same mismatch rule, up to the first roadblock: an Rdh54 of the cell's map (a Poisson process of
@@ -185,17 +189,16 @@ time after the **first** extension (Srs2). `r_stop = 0` lets it run to the end.
 Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths in nt. Symbols are those of the
 figures (`PARAM_LABELS` in `analysis/figures/style.py`, units in `PARAM_UNITS`); δ marks an on/off
 switch. Parameters of older batches keep their thesis symbols there (`joint_l_min` = L_1/2,
-`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2), so no symbol has two meanings.
+`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2, `l_min` = L_min, `koff1_clip_nt` = L_clip), so no symbol has two meanings.
 
 | yaml name | Symbol | Value | What it sets |
 |---|---|---|---|
 | `r_on` | k_on | 1.2 | association attempt per free site |
 | `r_off1` | k_off1 | 0.7 | basal fragment dissociation |
 | `koff1_adj` | α_off1 | 0.7 | koff1 factor per matched triplet past the seed (≈ 0.36 kT) |
-| `koff1_clip_nt` | L_clip | 20 | matched length past which koff1 stops decreasing |
 | `r_elong` | v_elong | 300 | fragment growth, nt/min |
 | `mm_gap_rad51` | g_mm | 4 | a second mismatch closer than this stops growth |
-| `l_min` | L_min | 20 | matched length needed to invade |
+| `l_commit` | L_commit | 20 | commitment length: koff1 plateau and matched length needed to invade |
 | `r_dloop` | k_dloop | 0.2 | invasion of a competent fragment |
 | `rdh54_per_kb` | ρ_Rdh54 | 5 | Rdh54 per kb of filament (Poisson map, one per cell), mean spacing 1000/ρ nt; 0 = *rdh54Δ* |
 | `rdh54_blocks_elongation` | δ_Rdh54 | true | an Rdh54 is also a wall for fragment growth, so a D-loop is never shorter than its fragment |
@@ -216,7 +219,7 @@ switch. Parameters of older batches keep their thesis symbols there (`joint_l_mi
 | `n_cells`, `seed_zero`, `force_seed` | – | 6000, 1999, – | cells per set, design seed, fixed per-cell seed (debug) |
 
 A parameter given as a list is swept (see `run -m`). Removed names (`dloop_min_size`, `joint_l_min`,
-`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`) are refused at start-up, with a message giving the
+`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`, `l_min`, `koff1_clip_nt`) are refused at start-up, with a message giving the
 replacement.
 
 ### What is modelled, what is not
@@ -249,7 +252,7 @@ The thesis Methods describe the model that the B1–B4 calibration ran on. This 
 |---|---|
 | all sites open together, `L / v_resec` after the cut | progressive resection front from the 3′ end |
 | flat `k_off2`, extension gate `Hill(L / L_1/2) · S^(−d)` (`joint_l_min`, `joint_hill_n`) | length- and mismatch-dependent koff2 (`l_mid`, `l_half`, `S^mm`), flat one-step `k_dext` |
-| `dloop_min_size`, `dloop_mean_spacing` (exponential roadblock) | `l_min`, `rdh54_per_kb` (one Rdh54 map per cell) |
+| `dloop_min_size` and `koff1_clip_nt` (two lengths), `dloop_mean_spacing` (exponential roadblock) | one `l_commit`, `rdh54_per_kb` (one Rdh54 map per cell) |
 | the first extension ends the run | the search restarts, stopped by `r_stop` |
 | `reset_sc_level` 0 / 1 / 2 | `shed_frags`, `anchor_dloops` |
 | DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)`, several xc |
@@ -348,7 +351,7 @@ simulations*), grouped by the part of the model they support.
 - Sugawara et al. (2004). Heteroduplex rejection during single-strand annealing requires Sgs1 helicase and mismatch repair proteins Msh2 and Msh6 but not Pms1. *PNAS*.
 - Choi et al. (2022). Repair of mismatched templates during Rad51-dependent break-induced replication. *PLoS Genet*.
 
-**D-loop formation, length and fate** (`l_min`, Rdh54, koff2, kdext, `r_stop`)
+**D-loop formation, length and fate** (`l_commit`, Rdh54, koff2, kdext, `r_stop`)
 - Amitani et al. (2006). Visualization of Rad54, a chromatin remodeling protein, translocating on single DNA molecules. *Mol Cell*.
 - Shah et al. (2020). Rdh54/Tid1 inhibits Rad51–Rad54-mediated D-loop formation and limits D-loop length. *eLife*.
 - Danilowicz et al. (2017). ATP hydrolysis provides functions that promote rejection of pairings between different copies of long repeated sequences. *Nucleic Acids Res*.
