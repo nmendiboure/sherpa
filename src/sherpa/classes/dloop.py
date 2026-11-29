@@ -1,14 +1,5 @@
 class Dloop(object):
-    """
-    A D-loop on the filament.
-
-    `positions` and `donor_positions` are read-only properties derived from the
-    stored boundary scalars (`start`/`end` and `donor_start`/`donor_end`).
-    They return `range` objects, which:
-      - cost O(1) time and zero memory to create,
-      - support O(1) indexing (`[0]`, `[-1]`),
-      - are accepted directly by numpy as fancy indices (no intermediate array).
-    """
+    """A D-loop on the filament: the heteroduplex span [start, end] and its donor."""
 
     __slots__ = (
         'uid',
@@ -75,29 +66,6 @@ class Dloop(object):
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0
         self.dext_step: int         = 0
-
-    # ------------------------------------------------------------------
-    # Computed position views — O(1), zero memory
-    # ------------------------------------------------------------------
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @property
-    def positions(self) -> range:
-        """Contiguous filament positions occupied by this D-loop."""
-        return range(self.start, self.end + 1)
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @property
-    def donor_positions(self) -> range:
-        """Contiguous donor-sequence positions paired with this D-loop."""
-        return range(self.donor_start, self.donor_end + 1)
-
-    # ------------------------------------------------------------------
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @classmethod
-    def default(cls) -> 'Dloop':
-        return cls()
 
     def __repr__(self) -> str:
         return (

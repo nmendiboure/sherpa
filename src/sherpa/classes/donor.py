@@ -45,14 +45,6 @@ class Donor:
     def default(cls) -> 'Donor':
         return cls()
 
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @classmethod
-    def with_chr_and_strand(cls, name: str, chr_id: int, strand: int) -> 'Donor':
-        donor = cls(name)
-        donor.chr = chr_id
-        donor.strand = strand
-        return donor
-
     def _set_bins(self, start: int, end: int, bin_size: int) -> None:
         bins_start  = start // bin_size * bin_size
         bins_end    = end // bin_size * bin_size

@@ -37,7 +37,7 @@ class Fragment:
         'last_mismatch',
         'is_homologous',
         # Processive-extension fractional nt accumulator. Updated each step
-        # by Filament.extend_all_processively: nt_added = floor(acc + r_ext*dt),
+        # by Filament.extend_all_processively: nt_added = floor(acc + r_elong*dt),
         # then acc keeps the fractional remainder. Decouples mean velocity
         # from the choice of dt.
         'ext_acc',
@@ -83,24 +83,3 @@ class Fragment:
 
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0
-
-    # ------------------------------------------------------------------
-    # Computed position views — O(1), zero memory
-    # ------------------------------------------------------------------
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @property
-    def positions(self) -> range:
-        """Contiguous filament positions occupied by this fragment."""
-        return range(self.start, self.end + 1)
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @property
-    def donor_positions(self) -> range:
-        """Contiguous donor-sequence positions paired with this fragment."""
-        return range(self.donor_start, self.donor_end + 1)
-
-    # DEPRECATED: called nowhere, to be removed in the next version.
-    @classmethod
-    def default(cls) -> 'Fragment':
-        return cls()

@@ -574,7 +574,7 @@ class Simu:
 
             # --- Processive Rad51 extension ---
             # Deterministic continuous elongation of every extensible fragment
-            # by r_ext * dt nucleotides (with fractional accumulator). Must
+            # by r_elong * dt nucleotides (with fractional accumulator). Must
             # run BEFORE _sample_events: it refreshes each grown fragment's
             # p_off / p_any, so koff1 and kdloop see this step's lengths.
             extend_all(
