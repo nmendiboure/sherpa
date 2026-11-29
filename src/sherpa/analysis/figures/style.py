@@ -77,11 +77,8 @@ PARAM_LABELS: dict[str, str] = {
     "anchor_dloops":        "$\\delta_\\mathrm{anchor}$",
     # D-loop nucleation and reversal
     "r_dloop":              "$k_\\mathrm{dloop}$",
-    "r_off2":               "$k_\\mathrm{off2}$",
     "l_min":                "$L_\\mathrm{min}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",       # older batches, now l_min
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
-    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # older batches (nt, redrawn per D-loop)
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
     # extension / commitment
@@ -90,29 +87,20 @@ PARAM_LABELS: dict[str, str] = {
     "r_stop":               "$k_\\mathrm{stop}$",
     "l_mid":                "$L_\\mathrm{mid}$",
     "l_half":               "$L_{1/2}$",
-    "koff2_ref_nt":         "$L_\\mathrm{ref}$",     # older batches
     "reject_stringency_S":  "$S$",
-    # older batches: Hill gate on kdext
-    "joint_l_min":          "$L_{1/2}$",
-    "joint_hill_n":         "$n_\\mathrm{Hill}$",
 
     # resection / onset
     "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
     "r_resec":              "$v_\\mathrm{resec}$",
-}
 
-# Unit of each parameter, printed ONLY where a value is read off an axis (the dose-responses).
-# On a tick label it would be noise: the symbol identifies, the axis quantifies.
-PARAM_UNITS: dict[str, str] = {
-    "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
-    "r_off2": "min$^{-1}$", "r_dext": "min$^{-1}$", "r_stop": "min$^{-1}$",
-    "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
-    "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
-    "tau_open": "min", "t_cut_tau": "min",
-    "l_min": "nt", "l_mid": "nt", "l_half": "nt", "koff2_ref_nt": "nt",
-    "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
-    "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
-    "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
+    # Batches run before l_mid (X0100, X1000): the simulation refuses these keys, but their
+    # parameter spaces still carry them. Drop once no batch of that generation is analysed.
+    "r_off2":               "$k_\\mathrm{off2}$",
+    "koff2_ref_nt":         "$L_\\mathrm{ref}$",
+    "dloop_min_size":       "$L_\\mathrm{min}$",     # now l_min
+    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",
+    "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
+    "joint_hill_n":         "$n_\\mathrm{Hill}$",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure
@@ -131,12 +119,6 @@ def apply_style() -> None:
 
 def param_label(p: str) -> str:
     return PARAM_LABELS.get(str(p), str(p))
-
-
-def param_axis_label(p: str) -> str:
-    """Symbol + unit, for the one place a parameter value is READ (a dose-response x axis)."""
-    u = PARAM_UNITS.get(str(p))
-    return f"{param_label(p)}  ({u})" if u else param_label(p)
 
 
 def label_len(label: str) -> int:

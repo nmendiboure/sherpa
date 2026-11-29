@@ -11,7 +11,6 @@ from matplotlib.colors import LogNorm
 from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
 
-import loader as LD
 
 # One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site, i.e. one
 # synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as Fig. 4

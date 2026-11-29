@@ -98,6 +98,7 @@ LOG_PARAMS = frozenset({
     "r_on",
     "r_off1",
     "r_dext",
+    "r_off2",       # batches run before l_mid (X0100, X1000); the simulation refuses it
     "r_stop",
     "r_jump1_max",
     "r_jump2",

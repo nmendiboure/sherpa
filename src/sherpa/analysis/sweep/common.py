@@ -200,14 +200,6 @@ def legend(ax, *, loc="best", **kw):
     return ax.legend(loc=loc, **kw)
 
 
-def row_major(handles, labels, ncol):
-    """Matplotlib fills a legend column by column; reorder so it READS row by row (left to right,
-    then down). Column j holds items j, j + ncol, ...: exactly the column sizes matplotlib gives."""
-    order = [r * ncol + j for j in range(ncol) for r in range(-(-len(handles) // ncol))
-             if r * ncol + j < len(handles)]
-    return [handles[k] for k in order], [labels[k] for k in order]
-
-
 def log_ticks(axis, subs=(1, 2, 3, 5)):
     # a gate or a size spans about a decade, where the default locator labels a single tick
     axis.set_major_locator(mticker.LogLocator(subs=subs))
@@ -340,21 +332,12 @@ def ratio(num, den):
 
 def positive(df, *cols):
     """Split off the rows a log axis cannot hold: returns (rows where every col > 0, the rest).
-    Everything here bins and plots in log space, so a 0 level (e.g. an r_off2 = 0 'no reversal'
-    baseline) belongs beside the maps, not on them."""
+    Everything here bins and plots in log space, so a 0 level (e.g. an r_stop = 0 'search never
+    stops' baseline) belongs beside the maps, not on them."""
     keep = np.ones(len(df), bool)
     for c in cols:
         keep &= pd.to_numeric(df[c], errors="coerce").to_numpy(float) > 0
     return df[keep], df[~keep]
-
-
-def crossing(x, y, thr):
-    """Smallest x at which y first reaches thr, interpolated; nan if it never does."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    for i in range(1, len(y)):
-        if y[i - 1] < thr <= y[i]:
-            return float(x[i - 1] + (x[i] - x[i - 1]) * (thr - y[i - 1]) / (y[i] - y[i - 1]))
-    return np.nan
 
 
 # ---------------------------------------------------------------------------------------
