@@ -54,6 +54,7 @@ DF_PARAMS = (
             ("capture_every",                "int",      "discrete"),
             ("capture_every_min",            "float",    "continuous"),
             ("dt",                           "float",    "continuous"),
+            ("hic_epsilon",                  "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),

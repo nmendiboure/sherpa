@@ -81,26 +81,48 @@ PARAM_LABELS: dict[str, str] = {
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
-    # extension / commitment
+    # extension and D-loop reversal: koff2 = c kdext 2^(-(L - L_mid) / lambda_off2) S^mm
     "r_dext":               "$k_\\mathrm{dext}$",
     "n_dext":               "$n_\\mathrm{dext}$",
     "r_stop":               "$k_\\mathrm{stop}$",
-    "l_mid":                "$L_\\mathrm{mid}$",
-    "l_half":               "$L_{1/2}$",
+    "l_mid":                "$L_\\mathrm{mid}$",          # joint length extended with probability 1/2
+    "l_half":               "$\\lambda_\\mathrm{off2}$",  # koff2 halves every lambda_off2 nt
     "reject_stringency_S":  "$S$",
 
     # resection / onset
     "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
     "r_resec":              "$v_\\mathrm{resec}$",
 
-    # Batches run before l_mid (X0100, X1000): the simulation refuses these keys, but their
-    # parameter spaces still carry them. Drop once no batch of that generation is analysed.
+    # Hi-C input
+    "hic_epsilon":          "$\\varepsilon_\\mathrm{HiC}$",
+
+    # Batches run before l_mid (X0100, X1000) and the thesis grids: the simulation refuses these
+    # keys, but their parameter spaces still carry them. Their symbols are the thesis ones, so
+    # none of them may be reused above (L_1/2 is joint_l_min, not l_half). Drop once no batch of
+    # that generation is analysed.
     "r_off2":               "$k_\\mathrm{off2}$",
     "koff2_ref_nt":         "$L_\\mathrm{ref}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",     # now l_min
-    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",
+    "dloop_min_size":       "$L_\\mathrm{min}$",     # same role as l_min
+    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # ~ 1000 / rdh54_per_kb
     "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
+}
+
+# Unit of each parameter, printed ONLY where a value is read off an axis (the sweep dose-responses,
+# sweep/common.label and .value). On a tick label it would be noise: the symbol identifies, the
+# axis quantifies. Switches (delta) and pure numbers (n_dext, alpha, epsilon) have none.
+PARAM_UNITS: dict[str, str] = {
+    "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
+    "r_dext": "min$^{-1}$", "r_stop": "min$^{-1}$",
+    "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
+    "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
+    "tau_open": "min", "t_cut_tau": "min",
+    "l_min": "nt", "l_mid": "nt", "l_half": "nt",
+    "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
+    "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
+    # older batches
+    "r_off2": "min$^{-1}$", "koff2_ref_nt": "nt", "dloop_min_size": "nt",
+    "dloop_mean_spacing": "nt", "joint_l_min": "nt",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure
