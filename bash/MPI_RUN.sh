@@ -11,12 +11,12 @@ NUMEXPR_MAX_THREADS=32
 CPU=14
 
 # Genomes FASTA (uncomment the one you want to run)
-FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2.fa
-#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1.fa
-#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1.fa
-#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-L200.fa
-#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-L600.fa
-#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Leu2-pool24.fa
+FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Lys2.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Can1.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Lys2-Can1.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Lys2-L200.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Lys2-L600.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Leu2-pool24.fa
 
 # Binning (uncomment the one you want to run)
 #BINNING="2000bp"
@@ -26,11 +26,11 @@ BINNING="5000bp"
 #BINNING="10000bp"
 #BINNING="20000bp"
 
-# Kmerus files (uncomment the one you want to run)
-KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}_raw.npz
-#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
-#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
-#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Leu2-pool24_kmerus_k8_5000bp_raw.npz
+# Kmerus directories, built with `sherpa kmerize` (uncomment the one you want to run)
+KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/kmerus/S288c-Lys2_kmerus_k8_${BINNING}_raw
+#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/kmerus/S288c-Can1_kmerus_k8_${BINNING}_raw
+#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/kmerus/S288c-Lys2-Can1_kmerus_k8_${BINNING}_raw
+#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw
 
 
 # YAML files (uncomment the one you want to run)

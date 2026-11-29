@@ -17,7 +17,7 @@ GM_SRC=/home/nmendibo/Documents/sherpa-src/sherpa
 
 YAML=$GM_SRC/yaml/Lys2-LY-X.yaml
 FASTA=$GM_INDIR//S288c-Lys2.fa
-KMERUS=$GM_INDIR/S288c-Lys2_kmerus_k8_5000bp.npz
+KMERUS=$GM_INDIR/S288c-Lys2_kmerus_k8_5000bp_raw
 MAINPY=$GM_SRC/src/sherpa/main.py
 
 export NUMEXPR_MAX_THREADS=64

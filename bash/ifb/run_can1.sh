@@ -13,7 +13,7 @@
 
 YAML=/shared/projects/genomatch2/sherpa/yaml/Can1-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Can1.fa
-KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Can1_kmerus_20kb.npz
+KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Can1_kmerus_k8_20000bp_raw
 OUTDIR=/shared/projects/genomatch2/data/outputs
 
 export NUMEXPR_MAX_THREADS=64

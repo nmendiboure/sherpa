@@ -25,7 +25,7 @@
 # script prints the next OFFSET to use after each submission.
 #
 # Outputs land in OUTDIR/STUDY_NAME/shard_<k>/  -- merge later with:
-#   sherpa merge -B OUTDIR/STUDY_NAME -O OUTDIR/STUDY_NAME_merged
+#   sherpa merge -o OUTDIR/STUDY_NAME_merged -b OUTDIR/STUDY_NAME
 #
 # Usage:
 #   ./submit_lys2_htc_qmc_array.sh STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]

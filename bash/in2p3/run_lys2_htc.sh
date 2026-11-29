@@ -11,7 +11,7 @@
 
 YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/F/Lys2-LY__r_jump.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
