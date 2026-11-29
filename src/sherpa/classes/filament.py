@@ -7,7 +7,6 @@ from bisect import bisect_left, bisect_right
 from typing import Final
 
 import numpy as np
-from numpy.lib.npyio import NpzFile
 from numpy.typing import NDArray
 
 import sherpa.classes.dloop as dl
@@ -17,6 +16,7 @@ import sherpa.classes.genome as gn
 import sherpa.classes.kinetics as kn
 import sherpa.classes.occupancy as oc
 import sherpa.classes.tracker as tr
+import sherpa.kmerization as km
 from sherpa.classes.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
@@ -402,7 +402,7 @@ class Filament:
     def setup_shared_data(
             self,
             *,
-            kmerus: NpzFile,
+            kmerus: "km.Kmerus",
             hicmap: FloatArray,
             dsb_bin_id: int,
             hic_epsilon: float = 0.0,
@@ -417,7 +417,8 @@ class Filament:
         """
 
         # --- Hi-C / DSB ---
-        H = np.asarray(hicmap, dtype=np.float64)
+        # A copy: the kmerus Hi-C is a read-only memory map, the floor writes.
+        H = np.array(hicmap, dtype=np.float64)
 
         if hic_epsilon > 0.0:
             s = H.sum(axis=1)
@@ -443,74 +444,35 @@ class Filament:
         self._bin_w = np.zeros(self._n_bins, dtype=np.float64)
         self._rebuild_bin_cdf()
 
-    def _build_pair_table(self, kmerus: NpzFile) -> None:
-        """Expand the per-k-mer occurrence arrays into the flat, bin-sorted
-        association table read by kmer_sampling.
+    def _build_pair_table(self, kmerus: "km.Kmerus") -> None:
+        """Gather the genomic occurrences of every k-mer site of the filament
+        into the flat, bin-sorted association table read by kmer_sampling.
 
-        Each occurrence row of `kmerus[kmer]` is (chr_id, strand, pos, bin_start),
-        where bin_start is a genomic COORDINATE, not an index; `chr_bins` maps
-        (chr_id, bin_start) onto the column shared by the Hi-C map, the k-mer
-        matrix and genome.bins_names, which is the index the runtime speaks in.
+        `occ_bin` of the kmerus is already the column shared by the Hi-C map
+        and genome.bins_names, the index the runtime speaks in.
         """
-        chr_bins = [str(b) for b in kmerus["chr_bins"]]
-        if len(chr_bins) != self._n_bins:
+        if len(kmerus.bin_chr) != self._n_bins:
             raise ValueError(
-                f"kmerus has {len(chr_bins)} bins but the Hi-C map has "
+                f"kmerus has {len(kmerus.bin_chr)} bins but the Hi-C map has "
                 f"{self._n_bins}: the two must share one bin indexing."
             )
+        if kmerus.ksize != self.ksize:
+            raise ValueError(f"kmerus is k={kmerus.ksize}, filament {self.name!r} k={self.ksize}")
 
-        # (chr_id, bin_start) -> column, as one sortable int64 key so the
-        # occurrence -> bin mapping below is a vectorised searchsorted.
-        def _key(chrom: np.ndarray, start: np.ndarray) -> np.ndarray:
-            return (chrom.astype(np.int64) << np.int64(32)) | start.astype(np.int64)
-
-        bin_chr = np.empty(self._n_bins, dtype=np.int64)
-        bin_start = np.empty(self._n_bins, dtype=np.int64)
-        for i, name in enumerate(chr_bins):
-            c, _, b = name.partition(":")
-            bin_chr[i] = int(c)
-            bin_start[i] = int(b)
-        bin_keys = _key(bin_chr, bin_start)
-        order = np.argsort(bin_keys)
-        keys_sorted = bin_keys[order]
-        cols_sorted = order.astype(np.int64)
-
-        # One occurrence array per DISTINCT k-mer; a k-mer repeated along the
-        # filament is read once and expanded onto each of its sites.
-        rows: dict[str, NDArray] = {}
-        chunks: list[tuple[int, NDArray]] = []
-        for site in range(self.n_kmer_sites):
-            kmer = self.sequence[site:site + self.ksize]
-            arr = rows.get(kmer)
-            if arr is None:
-                arr = np.asarray(kmerus[kmer])
-                rows[kmer] = arr
-            if arr.size:
-                chunks.append((site, arr))
-        del rows
-
-        if not chunks:
+        # (site, occurrence row), by site then genome order. Only the rows of
+        # the filament's k-mers are read from the memory-mapped columns.
+        site_of, row = kmerus.pairs(self.sequence)
+        if row.size == 0:
             raise ValueError(
                 f"No genomic occurrence for any {self.ksize}-mer of filament "
                 f"{self.name!r}: the kmerus does not match this sequence."
             )
+        pair_bin = np.asarray(kmerus.occ_bin[row], dtype=np.int64)
 
-        occ = np.concatenate([a for _, a in chunks])
-        site_of = np.repeat(
-            np.fromiter((s for s, _ in chunks), dtype=np.int64, count=len(chunks)),
-            np.fromiter((len(a) for _, a in chunks), dtype=np.int64, count=len(chunks)),
-        )
-        del chunks
-
-        occ_keys = _key(occ[:, 0], occ[:, 3])
-        at = np.searchsorted(keys_sorted, occ_keys)
-        np.clip(at, 0, self._n_bins - 1, out=at)
-        # A locus whose bin is absent from the cooler is DROPPED: with no Hi-C
-        # row it has no contact weight, so the sampler could never score it.
-        keep = keys_sorted[at] == occ_keys
-        pair_bin = cols_sorted[at[keep]]
-        occ = occ[keep]
-        site_of = site_of[keep]
+        # A locus whose bin is absent from the cooler (-1) is DROPPED: with no
+        # Hi-C row it has no contact weight, so the sampler could never score it.
+        keep = pair_bin >= 0
+        pair_bin, site_of, row = pair_bin[keep], site_of[keep], row[keep]
 
         # Group by bin so a bin's pairs form one contiguous slice: picking a
         # pair inside a bin is then a single uniform index. Stable sort, purely
@@ -518,12 +480,10 @@ class Filament:
         order = np.argsort(pair_bin, kind="stable")
         pair_bin = pair_bin[order]
         site_of = site_of[order]
-        occ = occ[order]
+        row = row[order]
 
-        pos = occ[:, 2]
-        strand = occ[:, 1]
-        if pos.max(initial=0) > 0xFFFFFFFF or strand.max(initial=0) > 1:
-            raise ValueError("Occurrence positions/strands do not fit the pair table.")
+        pos = np.asarray(kmerus.occ_pos[row])
+        strand = np.asarray(kmerus.occ_strand[row])
 
         # Do not convert to ndarray: kmer_sampling reads single elements and
         # wants plain ints back, which ndarray indexing would box.
