@@ -85,8 +85,10 @@ class Simu:
         #   r_elong   processive extension velocity -- no probability counterpart
         # ------------------------------------------------------------------
         "r_on",        # 1/min   k-mer association              -> kon
-        "r_off1",      # 1/min   fragment dissociation          -> koff1
-        "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop
+        "r_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
+        "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop per fragment
+                       #         (both turned into each fragment's p_off and
+                       #         p_any by Filament.bind_dataset_params)
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
                        # koff2 has no rate of its own: it is set from r_dext,
@@ -95,11 +97,7 @@ class Simu:
         "r_stop",      # 1/min   search stop after the first extension -> kstop (0 = never)
         "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
-        "koff1",
-        "kdloop",
         "kstop",
-        "p_koff1_ready",
-        "p_kdloop_ready",
 
         # cis/trans telegraph. Two states, two rates:
         #   r_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
@@ -217,12 +215,8 @@ class Simu:
         # --- Per-step probabilities (filled in _build) ----------------------
         # No elong counterpart: elongation is processive (r_elong * dt nt/step).
         self.kon: float             = 0.0
-        self.koff1: float           = 0.0
-        self.kdloop: float          = 0.0
         self.kstop: float           = 0.0
         self.kjump2: float          = 0.0
-        self.p_koff1_ready: float   = 0.0
-        self.p_kdloop_ready: float  = 0.0
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.t_cut_tau: float       = float(params["t_cut_tau"])
@@ -285,18 +279,13 @@ class Simu:
         # Filament.extend_all_processively each step.
         # ------------------------------------------------------------------
         self.kon     = self.time_grid.rate_to_prob(self.r_on)
-        self.koff1   = self.time_grid.rate_to_prob(self.r_off1)
-        self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
         self.kstop   = self.time_grid.rate_to_prob(self.r_stop)
         # No kjump1 counterpart: r_jump1 is time-dependent (tau_open) and its
         # clock starts at the cell's own cut time, so its per-step probability
         # is a per-cell array built in _run.
         self.kjump2  = self.time_grid.rate_to_prob(self.r_jump2)
-        self.p_koff1_ready, self.p_kdloop_ready = (
-            self.time_grid.competing_rates_to_probs(self.r_off1, self.r_dloop)
-        )
-        # koff2 vs kdext are per D-loop: Filament.bind_dataset_params builds
-        # the koff2 table and each joint gets its probabilities at creation.
+        # koff1 vs kdloop are per fragment and koff2 vs kdext per D-loop:
+        # Filament.bind_dataset_params builds both tables.
 
         # ------------------------------------------------------------------
         # Donor indexing
@@ -393,101 +382,30 @@ class Simu:
         np.random.seed(self.seed)
         random.seed(self.seed)
 
-    @staticmethod
-    def _sample_competing_events(n: int, p_a: float, p_b: float) -> tuple[int, int]:
-        """
-        Exclusive multinomial sampling for two competing events A and B
-        on a population of size n.
-
-        Each entity undergoes at most one event per timestep:
-            - event A with probability p_a
-            - event B with probability p_b
-            - no event with probability 1 - p_a - p_b
-
-        Uses two nested Binomials to enforce mutual exclusivity:
-            1. Binomial(n, p_a + p_b)          → how many entities react at all
-            2. Binomial(n_events, p_b / p_tot) → how many of those are type B
-        """
-        if n <= 0 or p_a <= 0.0 and p_b <= 0.0:
-            return 0, 0
-
-        p_tot = p_a + p_b
-        if p_tot > 1.0 + 1e-12:
-            raise ValueError(
-                f"Competing probabilities must sum to <= 1 (got {p_tot})."
-            )
-        p_tot = min(p_tot, 1.0)
-
-        n_events = np.random.binomial(n, p_tot)
-        if n_events == 0:
-            return 0, 0
-
-        n_b = np.random.binomial(n_events, p_b / p_tot)
-        return n_events - n_b, n_b
-
     def _sample_events(
         self,
     ) -> tuple[list[int], list[int], list[int], list[int], int]:
         """Draw all stochastic events for the current step and resolve which
-        entities they hit.
+        entities they hit, on the start-of-step pools.
 
-        1. COUNTS -- how many of each event fires, from the start-of-step
-           populations:
-             kon    : Binomial(n_free, kon)      on free k-mer sites
-             koff1  : Binomial(n_below, koff1) on the below-threshold pool, plus
-                      the koff1 share of the koff1-vs-kdloop competition
-             kdloop : koff1 vs kdloop, exclusive on the dloop-ready pool
-        2. SELECTION (select_step_targets) -- picks that many distinct entities
-           without replacement, so each undergoes at most one event per step.
-           Exact per-entity competing-risks law: Binomial(N, p) + selection
-           without replacement == N iid Bernoulli(p). Disjointness is structural,
-           so no shuffle is needed.
-        3. NASCENT D-LOOPS (draw_dloop_fates) -- koff2 vs kdext, one draw per
-           joint with its own probabilities (koff2 depends on its length and
-           mismatches, so there is no common p to draw a count from).
+          kon             Binomial(n_free, kon) on free k-mer sites
+          koff1 / kdloop  draw_frag_fates, each fragment against its own law
+          koff2 / kdext   draw_dloop_fates, each D-loop against its own law
 
-        Elongation (r_elong) is deterministic and applied in
-        extend_all_processively before this method.
+        Each entity gets at most one fate per step. Elongation (r_elong) is
+        deterministic and applied in extend_all_processively before this method.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon).
         """
-
-        # Start-of-step population snapshot.
-        n_free, n_bound, n_ext, n_dloop_ready = self.filament.get_population_sizes()
-
-        # --- kon on free k-mer sites ---
+        filament = self.filament
+        n_free = filament.n_kon_trials()
         n_kon = (
             int(np.random.binomial(n_free, self.kon))
             if (self.kon > 0.0 and n_free > 0)
             else 0
         )
-
-        # --- koff1 on the non-dloop-ready bound pool ---
-        n_below = n_bound - n_dloop_ready
-        n_koff1_below = (
-            int(np.random.binomial(n_below, self.koff1))
-            if (self.koff1 > 0.0 and n_below > 0)
-            else 0
-        )
-
-        # --- koff1 vs kdloop on the dloop-ready pool (exclusive) ---
-        n_koff1_ready, n_kdloop = self._sample_competing_events(
-            n   = n_dloop_ready,
-            p_a = self.p_koff1_ready,
-            p_b = self.p_kdloop_ready,
-        )
-
-        n_koff1 = n_koff1_below + n_koff1_ready
-
-        # Resolve which fragments are hit, without replacement.
-        koff1_uids, kdloop_uids = self.filament.select_step_targets(
-            n_koff1  = n_koff1,
-            n_kdloop = n_kdloop,
-        )
-
-        # --- koff2 vs kdext, one draw per nascent D-loop ---
-        koff2_uids, kdext_uids = self.filament.draw_dloop_fates()
-
+        koff1_uids, kdloop_uids = filament.draw_frag_fates()
+        koff2_uids, kdext_uids = filament.draw_dloop_fates()
         return koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon
 
     def run(self):
@@ -657,10 +575,8 @@ class Simu:
             # --- Processive Rad51 extension ---
             # Deterministic continuous elongation of every extensible fragment
             # by r_ext * dt nucleotides (with fractional accumulator). Must
-            # run BEFORE _sample_events so that "unbind" acts on the freshly
-            # extended fragments and fragments that just hit a Rad54
-            # roadblock are correctly listed as dloop-ready for the
-            # dloop_form competition.
+            # run BEFORE _sample_events: it refreshes each grown fragment's
+            # p_off / p_any, so koff1 and kdloop see this step's lengths.
             extend_all(
                 genome       = genome,
                 tracker      = tracker,
@@ -675,9 +591,8 @@ class Simu:
              kdext_uids, n_kon) = sample_events()
 
             # --- apply events in a FIXED order ---
-            # No shuffle: the selections are already disjoint by construction
-            # (koff1/kdloop and koff2/kdext are drawn as disjoint entity sets),
-            # so there is no collision left to arbitrate by randomising order.
+            # No shuffle: one uniform per entity settles its fate, so the
+            # koff1/kdloop and koff2/kdext lists are disjoint by construction.
 
             # kon first: new microhomologies nucleate on the start-of-step open
             # sites the n_kon count was drawn from.

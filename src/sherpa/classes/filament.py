@@ -76,7 +76,8 @@ class Filament:
     ---------------------------------------------
       kon     free k-mer sites  -> new fragment           kmer_sampling
       koff1   all fragments     -> fragment dissociates   fragment_disruption
-      kdloop  _dloop_ready      -> fragment becomes joint dloop_formation
+      kdloop  all fragments     -> fragment becomes joint dloop_formation
+              (only those of matched length >= l_min can)
       koff2   _dloop_nascent    -> joint reverses         dloop_disruption
       kdext   _dloop_nascent    -> extension              dext
 
@@ -110,28 +111,24 @@ class Filament:
     D-loop halfway, what was assembled on it is lost. n_dext = 1 is the old
     single exponential.
 
-    How an event becomes an action on one specific entity
-    -----------------------------------------------------
-    Deliberately two stages:
+    How an event becomes an action on one specific fragment
+    -------------------------------------------------------
+    Every fragment carries its own per-step (p_off, p_any), read from
+    _frag_fate_table by its matched length, as every D-loop carries its own
+    (_set_fate_probs). One uniform u per fragment would settle its fate:
+    u < p_off -> koff1, u < p_any -> kdloop, else nothing. That is N draws per
+    step for a ~2 % chance each, so draw_frag_fates thins instead:
 
-      1. HOW MANY fire this step. Drawn in simulation.py from the pool sizes
-         reported by get_population_sizes(), as Binomial(pool_size, p). Two
-         events competing for the same pool are drawn as nested Binomials so
-         they stay mutually exclusive.
-      2. WHICH entities they hit. Done here by select_step_targets(), sampling
-         without replacement so no entity undergoes two events in one step.
+      1. c ~ Binomial(N, p_max), p_max the largest p_any of the table: how
+         many fragments are candidates. Same law as one p_max coin each.
+      2. which c, without replacement, from the one pool of all fragments.
+      3. u ~ U[0, p_max) per candidate, against its own p_off and p_any.
 
-    The split is exact, not an approximation, and that is worth seeing. The
-    obvious implementation would toss one biased coin per entity: N tosses for
-    N fragments. Drawing Binomial(N, p) answers "how many of those N coins came
-    up heads" in a SINGLE draw, and picking that many entities at random
-    without replacement decides WHICH ones. The two procedures give the same
-    distribution; the second costs one draw instead of N. select_step_targets
-    explains how competing events are kept from picking the same entity.
+    P(koff1) = p_max * p_off / p_max = p_off, the same for kdloop: exact, at
+    most one fate per fragment, and ~1 candidate per step whatever N.
 
-    Nascent D-loops are the exception: koff2 depends on each joint's length and
-    mismatches, so there is no common p to draw a Binomial from. They are few
-    (0-3 alive), so draw_dloop_fates simply tosses one coin per joint.
+    Nascent D-loops are few (0-3 alive), so draw_dloop_fates simply tosses one
+    coin per joint.
 
     Occupancy invariants
     --------------------
@@ -211,7 +208,10 @@ class Filament:
         # =====================================================================
         "_n_timepoints",
         "_capture_every",
-        "_koff1_adj_table",
+        # (p_off, p_any) of a fragment, indexed by matched length (nt), and
+        # the largest p_any: the candidate rate of draw_frag_fates.
+        "_frag_fate_table",
+        "_p_frag_max",
         # koff2 (1/min) of a clean joint, indexed by matched length (nt).
         "_koff2_rate_table",
         "_r_dext",
@@ -237,11 +237,9 @@ class Filament:
 
         # Event pools. Each is an IndexedSet: a set that can ALSO be indexed
         # like a list, which is what _floyd_sample needs to fetch "element
-        # number 7" without walking the whole set. One fragment can sit in
-        # several pools at once.
-        "_fragment_ids",   # koff1: every live fragment
+        # number 7" without walking the whole set.
+        "_fragment_ids",   # koff1 and kdloop: every live fragment
         "_extending",      # elongation: not yet stopped by a wall
-        "_dloop_ready",    # kdloop: matched length >= l_min
         "_dloop_nascent",  # koff2 vs kdext: every live D-loop
 
         "_dloop_uid_counter",
@@ -308,7 +306,8 @@ class Filament:
 
         # Per-dataset attrs: filled by bind_dataset_params (must be called
         # before spawn_replicate). Sentinel values trigger the guard there.
-        self._koff1_adj_table: tuple[float, ...] = ()
+        self._frag_fate_table: tuple[tuple[float, float], ...] = ()
+        self._p_frag_max: float = 0.0
         self._koff2_rate_table: tuple[float, ...] = ()
         self._r_dext: float = 0.0
         self._n_dext: int = 1
@@ -370,7 +369,6 @@ class Filament:
         self.dloops: dict[int, dl.Dloop]        = {}
 
         self._extending: IndexedSet             = IndexedSet()
-        self._dloop_ready: IndexedSet           = IndexedSet()
         self._dloop_uid_counter: int            = 0
 
         # ---------------------------------------------------------------------
@@ -543,6 +541,8 @@ class Filament:
     def bind_dataset_params(
             self,
             *,
+            r_off1: float,
+            r_dloop: float,
             koff1_adj: float,
             l_min: int,
             koff1_clip_nt: int | None = None,
@@ -561,15 +561,16 @@ class Filament:
         Call once per dataset on the template, before its first
         `spawn_replicate`. Replicates share the resulting tables by reference.
 
-        koff1 models disruption of Rad51-bound presynaptic fragments. With a
-        3-nt Rad51 footprint, stabilization steps by triplets (koff1_adj=0.7 ->
-        1.0, 0.7, 0.49, ...). Past koff1_clip_nt matched nt the table holds its
-        value: a tract that long is already unique in the yeast genome and the
-        per-triplet stabilization plateaus (Qi 2015); without that floor the
-        geometric decay runs to ~0 and makes long fragments irreversible.
-        koff1_clip_nt = None takes l_min.
+        koff1 models disruption of Rad51-bound presynaptic fragments:
+        r_off1 * koff1_adj**n, n Rad51 triplets (3-nt footprint) past the seed,
+        so koff1_adj=0.7 gives 1.0, 0.7, 0.49, ... Past koff1_clip_nt matched
+        nt it holds its value: a tract that long is already unique in the yeast
+        genome and the per-triplet stabilization plateaus (Qi 2015); without
+        that floor the geometric decay runs to ~0 and makes long fragments
+        irreversible. koff1_clip_nt = None takes l_min.
 
-        l_min is the shortest matched length for a fragment to become a D-loop.
+        l_min is the shortest matched length for a fragment to become a D-loop:
+        from there on, its own koff1 competes with r_dloop.
 
         koff2 is set relative to extension, so that its two parameters each do
         one thing: l_mid is the matched length at which a clean joint extends
@@ -581,6 +582,8 @@ class Filament:
         each, so the mean time to extension is 1/r_dext whatever n_dext, and
         r_dext only sets the pace.
         """
+        r_off1 = float(r_off1)
+        r_dloop = float(r_dloop)
         koff1_adj = float(koff1_adj)
         l_min = int(l_min)
         koff1_clip_nt = l_min if koff1_clip_nt is None else int(koff1_clip_nt)
@@ -603,6 +606,8 @@ class Filament:
                 f"koff1_clip_nt ({koff1_clip_nt}) must be >= ksize ({self.ksize}): "
                 "below the seed length koff1 would not depend on length at all."
             )
+        if r_off1 < 0.0 or r_dloop < 0.0:
+            raise ValueError("r_off1 and r_dloop must be >= 0.")
         if rdh54_per_kb < 0.0:
             raise ValueError("rdh54_per_kb must be >= 0.")
         if r_dext <= 0.0:
@@ -620,11 +625,20 @@ class Filament:
                 "below 1 a mismatch would stabilize the joint."
             )
 
-        max_power = (self.size // 3) + 2
+        # One row per matched length: the fate law is set there and nowhere
+        # else, so a fragment only re-reads its row when it grows.
         clip_power = n_triplets(koff1_clip_nt, self.ksize)
-        self._koff1_adj_table = tuple(
-            koff1_adj ** min(i, clip_power) for i in range(max_power)
-        )
+        fates: list[tuple[float, float]] = []
+        for matched in range(self.size + 1):
+            koff1 = r_off1 * koff1_adj ** min(n_triplets(matched, self.ksize), clip_power)
+            if matched < l_min:
+                p_off = time_grid.rate_to_prob(koff1)
+                fates.append((p_off, p_off))
+            else:
+                p_off, p_dloop = time_grid.competing_rates_to_probs(koff1, r_dloop)
+                fates.append((p_off, p_off + p_dloop))
+        self._frag_fate_table = tuple(fates)
+        self._p_frag_max = max(p_any for _, p_any in fates)
         k_mid = koff2_midpoint_factor(n_dext) * r_dext
         self._koff2_rate_table = tuple(
             k_mid * 2.0 ** (-(L - l_mid) / l_half) for L in range(self.size + 1)
@@ -684,7 +698,8 @@ class Filament:
         # =====================================================================
         new._n_timepoints = self._n_timepoints
         new._capture_every = self._capture_every
-        new._koff1_adj_table = self._koff1_adj_table
+        new._frag_fate_table = self._frag_fate_table
+        new._p_frag_max = self._p_frag_max
         new._koff2_rate_table = self._koff2_rate_table
         new._r_dext = self._r_dext
         new._n_dext = self._n_dext
@@ -752,12 +767,12 @@ class Filament:
                 n_closed += 1
         self._n_open -= n_closed
 
-    def _promote_if_dloop_ready(self, fragment: fg.Fragment) -> None:
-        """Add the fragment to the dloop-ready pool once its MATCHED length
-        reaches l_min. Ready fragments keep elongating in `_extending`; the two
-        pools overlap."""
-        if fragment.size - fragment.n_mismatches >= self.l_min:
-            self._dloop_ready.add(fragment.uid)
+    def _set_frag_fate_probs(self, fragment: fg.Fragment) -> None:
+        """Read the fragment's (p_off, p_any) from its MATCHED length: an
+        isolated tolerated mismatch does not count as stabilizing duplex
+        (Danilowicz/Prentiss energetics). extend_all_processively inlines it."""
+        fragment.p_off, fragment.p_any = self._frag_fate_table[
+            fragment.size - fragment.n_mismatches]
 
     def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
         """
@@ -812,9 +827,6 @@ class Filament:
         self._fragment_ids.discard(uid)
         return frag
 
-    def _remove_from_dloop_ready(self, uid: int) -> None:
-        self._dloop_ready.discard(uid)
-
     def _remove_from_extending(self, uid: int) -> None:
         self._extending.discard(uid)
 
@@ -822,17 +834,6 @@ class Filament:
         dlp = self.dloops.pop(uid)
         self._dloop_nascent.discard(uid)
         return dlp
-
-    def _koff1_adj_prob(self, fragment: fg.Fragment) -> float:
-        """koff1 size-stability factor from the MATCHED length (fragment size
-        minus tolerated mismatches), counted in Rad51-footprint triplets: an
-        isolated interspersed mismatch does not count as stabilizing duplex
-        (Danilowicz/Prentiss energetics). Returns the per-attempt probability
-        that a koff1 firing actually disrupts the fragment -- smaller = more
-        stable. The per-triplet decay is floored past koff1_clip_nt matched nt (the
-        table is pre-clipped in bind_dataset_params)."""
-        n = n_triplets(fragment.size - fragment.n_mismatches, self.ksize)
-        return self._koff1_adj_table[n]
 
     def _set_fate_probs(self, dloop: dl.Dloop) -> None:
         """Per-step probabilities of the two fates of a nascent joint, computed
@@ -900,13 +901,13 @@ class Filament:
         sequence start) or by Rad51's homology edge (mismatch_gap, the same rule
         as 3' extension; Lee 2017). Fragments in the swept interval are consumed.
 
-        `uid` is drawn without replacement (disjoint from koff1) by
-        select_step_targets; the liveness guard covers an earlier kdloop this
-        step already sweeping this fragment.
+        `uid` comes from draw_frag_fates, which only picks a fragment of
+        matched length >= l_min; the liveness guard covers an earlier kdloop
+        this step already sweeping this fragment.
         """
 
         fragment = self.fragments.get(uid)
-        if fragment is None or uid not in self._dloop_ready:
+        if fragment is None:
             return
 
         dloop_start, roadblock_type = self.find_5_prime_roadblock(fragment)
@@ -989,7 +990,6 @@ class Filament:
             frag = self.fragments[f_uid]
             tracker.remove_fragment(t, frag.donor_id, frag.size)
             self._remove_from_extending(f_uid)
-            self._remove_from_dloop_ready(f_uid)
             self._remove_fragment(f_uid)
 
         self._add_dloop(new_dloop)
@@ -1197,9 +1197,10 @@ class Filament:
         fragment grows 1, 2, 1, 2, ..., so the long-run rate matches r_elong
         instead of being rounded down (too slow) or up (too fast) forever.
 
-        A fragment leaves the pool on a PERMANENT wall (mismatch, end of either
-        sequence), but one stopped by an OBSTACLE stays and is retried, because
-        the blocking entity may dissociate and free the way.
+        A fragment leaves the pool the step it hits a PERMANENT wall (mismatch,
+        Rdh54, end of either sequence): it will never move again. One stopped by
+        an OBSTACLE stays and is retried, because the blocking entity may
+        dissociate and free the way.
         """
         if not self._extending:
             return
@@ -1212,6 +1213,9 @@ class Filament:
         # itself and NOT a copy, so nothing in this loop may create or destroy a
         # fragment. See _obstacle_positions.
         obstacles = self._obstacle_positions()
+        fate_table = self._frag_fate_table
+        NONE = fg.EdgeReason.NONE
+        OBSTACLE = fg.EdgeReason.OBSTACLE
 
         # Fragments that hit a permanent wall are collected here and removed
         # after the loop, so the IndexedSet can be iterated in place.
@@ -1220,22 +1224,17 @@ class Filament:
         for fragment_id in self._extending:
             fragment = self.fragments[fragment_id]
 
-            # Was this fragment already stopped on an earlier step?
-            reason = fragment.edge_reason
-            if reason != fg.EdgeReason.NONE:
-                if reason == fg.EdgeReason.OBSTACLE:
-                    if fragment.edge_position in obstacles:
-                        # Wall still there. Freeze the accumulator rather than
-                        # letting it buffer nt, otherwise the fragment would
-                        # lurch forward when the wall finally clears.
-                        continue
-                    # Wall gone: the blocking entity dissociated. Resume.
-                    fragment.edge_reason   = fg.EdgeReason.NONE
-                    fragment.edge_position = -1
-                else:
-                    # Mismatch or end of sequence: permanent, so stop retrying.
-                    to_remove.append(fragment_id)
+            # Only an obstacle can still hold a fragment in the pool: the
+            # permanent walls already took it out on the step they were hit.
+            if fragment.edge_reason == OBSTACLE:
+                if fragment.edge_position in obstacles:
+                    # Wall still there. Freeze the accumulator rather than
+                    # letting it buffer nt, otherwise the fragment would
+                    # lurch forward when the wall finally clears.
                     continue
+                # Wall gone: the blocking entity dissociated. Resume.
+                fragment.edge_reason   = NONE
+                fragment.edge_position = -1
 
             fragment.ext_acc += nt_per_step
             max_nt = int(fragment.ext_acc)
@@ -1248,12 +1247,17 @@ class Filament:
                 fragment, genome, tracker, t, mismatch_gap, obstacles,
                 max_nt=max_nt,
             )
+            reason = fragment.edge_reason
+            if reason != NONE and reason != OBSTACLE:
+                to_remove.append(fragment_id)
 
             if fragment.size > fragment_initial_size:
                 tracker.counter["n_kext"] += 1
                 old_end = fragment.start + fragment_initial_size - 1
                 self.update_open_sites_on_extension(fragment.start, old_end, fragment.end)
-                self._promote_if_dloop_ready(fragment)
+                # _set_frag_fate_probs, inlined: the matched length only moves here
+                fragment.p_off, fragment.p_any = fate_table[
+                    fragment.size - fragment.n_mismatches]
 
         for uid in to_remove:
             self._remove_from_extending(uid)
@@ -1266,48 +1270,28 @@ class Filament:
     ) -> None:
         """koff1: dissociate the bound fragment `uid` (spontaneous Rad51 off).
 
-        `uid` is drawn without replacement by select_step_targets, then the
-        size-based koff1 factor is applied as a per-fragment survival check. The
-        liveness guard skips a fragment already consumed this step by an earlier
-        kdloop sweep -- a fragment absorbed into a D-loop cannot also dissociate.
+        `uid` comes from draw_frag_fates, its own koff1 already applied there.
+        The liveness guard skips a fragment already consumed this step by an
+        earlier kdloop sweep -- a fragment absorbed into a D-loop cannot also
+        dissociate.
         """
 
         fragment = self.fragments.get(uid)
         if fragment is None:
             return
 
-        # koff1 survival from the MATCHED length (excludes tolerated mismatches),
-        # per Rad51-footprint triplet.
-        adj_prob: float = self._koff1_adj_prob(fragment)
-
-        if random.random() >= adj_prob:
-            return  # survives this attempt
-
         tracker.counter["n_koff1"] += 1
         tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
         self._remove_from_extending(uid)
-        self._remove_from_dloop_ready(uid)
         self._remove_fragment(uid)
 
         self.update_open_sites_free(fragment.start, fragment.end)
 
 
-    def get_population_sizes(self) -> tuple[int, int, int, int]:
-        """
-        Population sizes used to sample the per-step fragment events.
-        n_free   : k-mer association trials on free filament space
-        n_bound  : bound fragments (extending + dead-end)
-        n_ext    : fragments still elongating
-        n_dloop_ready  : fragments with matched length >= l_min (D-loop eligible)
-        Nascent D-loops are drawn one by one (draw_dloop_fates), not by count.
-        """
-        n_free          = self._n_open // (self.ksize + self.kmer_spacing)
-        n_bound         = len(self.fragments)
-        n_ext           = len(self._extending)
-        n_dloop_ready   = len(self._dloop_ready)
-
-        return n_free, n_bound, n_ext, n_dloop_ready
+    def n_kon_trials(self) -> int:
+        """kon trials this step: one per free k-mer slot (ksize + spacing)."""
+        return self._n_open // (self.ksize + self.kmer_spacing)
 
     @staticmethod
     def _floyd_sample(pool, k: int) -> list[int]:
@@ -1338,34 +1322,30 @@ class Filament:
             chosen.add(j if t in chosen else t)
         return [pool[i] for i in chosen]
 
-    def select_step_targets(
-        self,
-        n_koff1: int,
-        n_kdloop: int,
-    ) -> tuple[list[int], list[int]]:
-        """Turn this step's fragment event counts into the fragments they hit.
+    def draw_frag_fates(self) -> tuple[list[int], list[int]]:
+        """koff1 vs kdloop, each fragment against its own (p_off, p_any), by
+        thinning on one pool (see the class docstring). Called after elongation
+        has refreshed the probabilities. Returns (koff1_uids, kdloop_uids)."""
+        koff1_uids: list[int] = []
+        kdloop_uids: list[int] = []
+        pool = self._fragment_ids
+        p_max = self._p_frag_max
+        if not pool or p_max <= 0.0:
+            return koff1_uids, kdloop_uids
 
-        simulation.py decided how many events fire, this decides which objects.
-        No entity may undergo two events in the same step, so the draws are made
-        disjoint by construction rather than by arbitrating collisions, which
-        would favour whichever event is arbitrated first.
+        n_cand = int(np.random.binomial(len(pool), p_max))
+        if n_cand == 0:
+            return koff1_uids, kdloop_uids
 
-        Returns (koff1_uids, kdloop_uids).
-        """
-        # kdloop draws first, from the smaller pool: every dloop-ready fragment
-        # is a fragment but not the reverse, so the pools overlap and cannot be
-        # drawn together. koff1 then draws from the complement, which costs a
-        # walk over all fragments and only happens when a D-loop forms.
-        kdloop_uids = self._floyd_sample(self._dloop_ready, n_kdloop) if n_kdloop else []
-        if n_koff1 <= 0:
-            koff1_uids: list[int] = []
-        elif kdloop_uids:
-            kd = set(kdloop_uids)
-            eligible = [u for u in self._fragment_ids if u not in kd]
-            koff1_uids = self._floyd_sample(eligible, n_koff1)
-        else:
-            koff1_uids = self._floyd_sample(self._fragment_ids, n_koff1)
-
+        fragments = self.fragments
+        rand = random.random
+        for uid in self._floyd_sample(pool, n_cand):
+            fragment = fragments[uid]
+            u = rand() * p_max
+            if u < fragment.p_off:
+                koff1_uids.append(uid)
+            elif u < fragment.p_any:
+                kdloop_uids.append(uid)
         return koff1_uids, kdloop_uids
 
     def draw_dloop_fates(self) -> tuple[list[int], list[int]]:
@@ -1489,8 +1469,7 @@ class Filament:
 
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
-        # A bare seed is already ready when l_min == ksize.
-        self._promote_if_dloop_ready(fragment)
+        self._set_frag_fate_probs(fragment)
         self.update_open_sites_fill(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
@@ -1590,7 +1569,6 @@ class Filament:
             self.fragments = {}
             self._fragment_ids.clear()
             self._extending.clear()
-            self._dloop_ready.clear()
 
         # Each D-loop torn down here is booked as a koff2 reversal, so that the
         # counter stays a count of reversals however they were caused.
