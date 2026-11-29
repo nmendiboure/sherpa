@@ -28,7 +28,7 @@ parameters:
   # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
   # probability 1/2, and koff2 halves every l_half nt around it.
   # c = n_dext * (2**(1/n_dext) - 1) keeps l_mid at 1/2 whatever n_dext.
-  l_mid: 93          # same curve as the former r_off2 0.002 at 250 nt (r_dext 0.2, n_dext 3)
+  l_mid: 93
   l_half:
     [ 10, 12, 15, 18, 22, 27, 33, 40, 49, 60,
       74, 90, 110, 130, 160, 200 ]
