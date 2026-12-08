@@ -254,31 +254,33 @@ def _compute_ecdf(times, timepoints, normalize=True):
     return ecdf
 
 
-MI_CLASSES = ("hom", "het", "mixed")
+MI_CLASSES = ("ontarget", "offtarget", "mixed")
 
 
-def multi_invasions(cell, t_creation, period, homologous, timepoints: int) -> dict:
+def multi_invasions(cell, t_creation, period, ontarget_flags, timepoints: int) -> dict:
     """Multi-invasions (MI): cells holding >= 2 D-loops at the same time, rebuilt from the D-loop
     records alone (no hot-loop cost). A joint lives on [t_creation, t_creation + period - 1), the
     same span the DLC curve counts it. Each MI stretch is classed by what the cell holds:
-    'hom' (every joint on a donor), 'het' (every joint heterologous, 'H'), 'mixed' (some of each).
+    'on-target' (every joint on a donor), 'off-target' (every joint off the donors, 'H'), 'mixed' (some
+    of each).
 
     Returns, all integer and exact:
-      n_mi, n_mi_hom, n_mi_het, n_mi_mixed  (timepoints,) cells in MI at each step (classes sum
-                                            to n_mi)
-      cells_ever_mi[_hom|_het|_mixed]       cells that spent >= 1 step in that state
-      n_episodes                            entries into MI (1 -> 2 joints after >= 1 step below 2)
-      mi_cell_steps                         cell-steps spent in MI
-      max_concurrent                        most joints one cell held at once
+      n_mi, n_mi_ontarget, n_mi_offtarget, n_mi_mixed  (timepoints,) cells in MI at each step
+                                                    (classes sum to n_mi)
+      cells_ever_mi[_ontarget|_offtarget|_mixed]       cells that spent >= 1 step in that state
+      n_episodes                                    entries into MI (1 -> 2 joints after >= 1
+                                                    step below 2)
+      mi_cell_steps                                 cell-steps spent in MI
+      max_concurrent                                most joints one cell held at once
 
     A sweep over the joints' start/end events, sorted by cell then time: O(n_dloops log n_dloops)
     and no cells x steps matrix, so it scales to the tens-of-millions-of-joints sims."""
     cell = np.asarray(cell, dtype=np.int64)
     start = np.asarray(t_creation, dtype=np.int64)
     end = np.minimum(start + np.asarray(period, dtype=np.int64) - 1, timepoints)
-    hom = np.asarray(homologous, dtype=bool)
+    ontarget = np.asarray(ontarget_flags, dtype=bool)
     keep = end > start
-    cell, start, end, hom = cell[keep], start[keep], end[keep], hom[keep]
+    cell, start, end, ontarget = cell[keep], start[keep], end[keep], ontarget[keep]
 
     zeros = np.zeros(timepoints, dtype=np.int32)
     out = {"n_mi": zeros, **{f"n_mi_{c}": zeros for c in MI_CLASSES},
@@ -291,20 +293,20 @@ def multi_invasions(cell, t_creation, period, homologous, timepoints: int) -> di
     t = np.concatenate([start, end])
     c = np.concatenate([cell, cell])
     step = np.concatenate([np.ones(cell.size, np.int64), -np.ones(cell.size, np.int64)])
-    is_hom = np.concatenate([hom, hom])
+    is_ontarget = np.concatenate([ontarget, ontarget])
     order = np.lexsort((step, t, c))
-    t, c, step, is_hom = t[order], c[order], step[order], is_hom[order]
+    t, c, step, is_ontarget = t[order], c[order], step[order], is_ontarget[order]
     # every cell's events net to 0, so one running sum over the cell-sorted events is per-cell
-    n_hom = np.cumsum(np.where(is_hom, step, 0))
-    n_het = np.cumsum(np.where(is_hom, 0, step))
-    n = n_hom + n_het
+    n_ontarget = np.cumsum(np.where(is_ontarget, step, 0))
+    n_offtarget = np.cumsum(np.where(is_ontarget, 0, step))
+    n = n_ontarget + n_offtarget
 
     # the state after event i holds until event i+1 of the same cell; keep the non-empty stretches
     seg = (c[:-1] == c[1:]) & (t[1:] > t[:-1])
     s0, s1, sc = t[:-1][seg], t[1:][seg], c[:-1][seg]
-    sn, sh, se = n[:-1][seg], n_hom[:-1][seg], n_het[:-1][seg]
+    sn, sh, se = n[:-1][seg], n_ontarget[:-1][seg], n_offtarget[:-1][seg]
     in_mi = sn >= 2
-    klass = {"hom": in_mi & (se == 0), "het": in_mi & (sh == 0), "mixed": in_mi & (sh > 0) & (se > 0)}
+    klass = {"ontarget": in_mi & (se == 0), "offtarget": in_mi & (sh == 0), "mixed": in_mi & (sh > 0) & (se > 0)}
 
     def occupancy(mask):
         diff = (np.bincount(s0[mask], minlength=timepoints + 1)
@@ -360,13 +362,13 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
-    aggr_n_bp_homologous_dict = {
+    aggr_n_bp_ontarget_dict = {
         d: np.zeros(timepoints, dtype=np.float64)
         for d in donors
     }
 
     aggr_n_bp_total = np.zeros(timepoints, dtype=np.float64)
-    aggr_n_bp_genome_wide = np.zeros(timepoints, dtype=np.float64)
+    aggr_n_bp_offtarget = np.zeros(timepoints, dtype=np.float64)
 
     aggr_bins_contacts = np.zeros(
         (timepoints // capture_every, n_bins),
@@ -446,10 +448,10 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         for d in donors:
             aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
-            aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_total"]
+            aggr_n_bp_ontarget_dict[d] += npz[f"{d}_n_bp_total"]
 
         aggr_n_bp_total   += npz["n_bp_total"]
-        aggr_n_bp_genome_wide += npz["n_bp_genome_wide"]
+        aggr_n_bp_offtarget += npz["n_bp_offtarget"]
 
         aggr_bins_contacts             += bc
         aggr_bins_contacts_dloops_only += npz["bins_contacts_dloops_only"]
@@ -543,9 +545,9 @@ def _process_cells(cells_list: list[int], meta: dict):
 
     # counts -> fractions
     norm = n_cells * (filament_size / 100.0)
-    aggr_frac_bp_homologous_dict = {d: aggr_n_bp_homologous_dict[d] / norm for d in donors}
+    aggr_frac_bp_ontarget_dict = {d: aggr_n_bp_ontarget_dict[d] / norm for d in donors}
     aggr_frac_bp_associated      = aggr_n_bp_total / norm
-    aggr_frac_bp_heterologous    = aggr_n_bp_genome_wide / norm
+    aggr_frac_bp_offtarget    = aggr_n_bp_offtarget / norm
 
     # Making the aggr crosslinked dlc profiles for each donor (after finalizing the aggregated DLC matrix)
     aggr_crosslinked_dlc_dict = {}
@@ -584,9 +586,9 @@ def _process_cells(cells_list: list[int], meta: dict):
     return (
         aggr_dlc_dict,
         aggr_crosslinked_dlc_dict,
-        aggr_frac_bp_homologous_dict,
+        aggr_frac_bp_ontarget_dict,
         aggr_frac_bp_associated,
-        aggr_frac_bp_heterologous,
+        aggr_frac_bp_offtarget,
         aggr_bins_contacts,
         aggr_bins_contacts_dloops_only,
         aggr_4c_profiles,
@@ -630,9 +632,9 @@ def _save_and_plot(
 
     (aggr_dlc_dict,
      aggr_crosslinked_dlc_dict,
-     aggr_n_bp_homologous_dict,
+     aggr_n_bp_ontarget_dict,
      aggr_n_bp_total,
-     aggr_n_bp_genome_wide,
+     aggr_n_bp_offtarget,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
@@ -684,9 +686,9 @@ def _save_and_plot(
 
     np.savez_compressed(
         join(aggr_dir, f"{filament_name}_frac_bp_aggr.npz"),
-        **{f"frac_bp_{d}": aggr_n_bp_homologous_dict[d] for d in donor_names},
+        **{f"frac_bp_{d}": aggr_n_bp_ontarget_dict[d] for d in donor_names},
         frac_bp_associated=aggr_n_bp_total,
-        frac_bp_heterologous=aggr_n_bp_genome_wide,
+        frac_bp_offtarget=aggr_n_bp_offtarget,
     )
 
     np.savez_compressed(
@@ -821,17 +823,17 @@ def _save_and_plot(
 
     # Fraction of bp plots aggregated
     for d in donor_names:
-        # Homologous only
+        # On-target only
         if "fraction_bp_donors" in plots_list:
             plot.plot_aggregated_frac_bp(
-                mat=aggr_n_bp_homologous_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
+                mat=aggr_n_bp_ontarget_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
                 filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
-        # Homologous on donor + heterologous on log scale
-        if "log10_hom_het_frac_bp" in plots_list:
-            plot.plot_aggr_log10_hom_het_frag_bp(
-                hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_genome_wide, filament_name=filament_name,
+        # On-target (on the donor) + off-target on log scale
+        if "log10_ontarget_offtarget_frac_bp" in plots_list:
+            plot.plot_aggr_log10_ontarget_offtarget_frac_bp(
+                ontarget_arr=aggr_n_bp_ontarget_dict[d], offtarget_arr=aggr_n_bp_offtarget, filament_name=filament_name,
                 filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
@@ -841,9 +843,9 @@ def _save_and_plot(
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 
-    if "fraction_bp_genome_wide" in plots_list:
+    if "fraction_bp_offtarget" in plots_list:
         plot.plot_aggregated_frac_bp(
-            mat=aggr_n_bp_genome_wide, attr="frac_bp_genome_wide", filament_name=filament_name,
+            mat=aggr_n_bp_offtarget, attr="frac_bp_offtarget", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 

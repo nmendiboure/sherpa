@@ -644,8 +644,8 @@ class Simu:
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             _possible_plots: List[str] = [
                 "n_bp_total",
-                "n_bp_homologous",
-                "n_bp_genome_wide",
+                "n_bp_ontarget",
+                "n_bp_offtarget",
                 "mobility",
             ]
 

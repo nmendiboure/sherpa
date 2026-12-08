@@ -53,10 +53,10 @@ plots:
   traj:
     n: 6
     list:
-      - n_bp_genome_wide
+      - n_bp_offtarget
       - mobility
       - n_bp_total
-      - n_bp_homologous
+      - n_bp_ontarget
       - occupancy_states_cell
       - bins_contacts_cell
 
@@ -79,9 +79,9 @@ plots:
       - dloops_bins_grouped_hist
       - ecdf
       - fraction_bp_total
-      - fraction_bp_genome_wide
+      - fraction_bp_offtarget
       - fraction_bp_donors
-      - log10_hom_het_frac_bp
+      - log10_ontarget_offtarget_frac_bp
 
 
 filament:

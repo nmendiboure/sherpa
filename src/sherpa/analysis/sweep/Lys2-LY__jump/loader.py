@@ -16,7 +16,7 @@ import yaml
 # cell's PRE-OUTCOME lifetime, not of the 8 h window.
 _STATS = ("n_moves", "n_time_intra", "n_time_inter", "n_time_at_dsb",
           "n_contacts", "n_contacts_intra", "n_contacts_inter",
-          "n_dloops", "n_homologous_dloops", "n_heterologous_dloops")
+          "n_dloops", "n_ontarget_dloops", "n_offtarget_dloops")
 _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
 
 
@@ -152,7 +152,7 @@ def reduce_sim(task):
     n_cycles = np.ceil(np.nan_to_num(v["n_moves"]) / 2.0)
     cycles = float(n_cycles.sum())
 
-    hom, het = np.nansum(v["n_homologous_dloops"]), np.nansum(v["n_heterologous_dloops"])
+    ontarget, offtarget = np.nansum(v["n_ontarget_dloops"]), np.nansum(v["n_offtarget_dloops"])
     n_cells = float(s.shape[1])
 
     rec = {
@@ -176,11 +176,11 @@ def reduce_sim(task):
         # and the crop at recombination shortens the observation window. Total time over
         # total cycles folds both in.
         "cycle_min": (lifetime * to_min / cycles) if cycles > 0 else np.nan,
-        # --- outcome on the true donor (ECDF plateau = fraction that EVER get there) --
+        # --- outcome on the target donor (ECDF plateau = fraction that EVER get there) --
         "n_dloops_per_cell": np.nansum(v["n_dloops"]) / n_cells,
-        "hom_per_cell": hom / n_cells,
-        "het_per_cell": het / n_cells,
-        "fidelity": (hom / (hom + het)) if (hom + het) > 0 else np.nan,
+        "ontarget_per_cell": ontarget / n_cells,
+        "offtarget_per_cell": offtarget / n_cells,
+        "fidelity": (ontarget / (ontarget + offtarget)) if (ontarget + offtarget) > 0 else np.nan,
     }
     for ev in _EVENTS:
         for prefix, key in (("", f"{donor}_{ev}"), ("any_", ev)):

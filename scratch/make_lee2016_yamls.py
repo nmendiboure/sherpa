@@ -30,7 +30,7 @@ def make_yaml(ref_fa: str, template: str, loci_txt: str, out_yaml: str, n_cells:
         head = head.replace(anchor, anchor + f"    position_reference      : {reference}\n")
     if ratios:
         head = head.replace(anchor, anchor + "\n    donor_ratios:\n" + "".join(f"      - {r}\n" for r in ratios))
-    last_plot = "      - log10_hom_het_frac_bp\n"
+    last_plot = "      - log10_ontarget_offtarget_frac_bp\n"
     assert last_plot in head
     extra = ["position_contact", "position_windows", "position_measured"]
     if reference:

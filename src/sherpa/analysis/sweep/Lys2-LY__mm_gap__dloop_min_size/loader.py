@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-# the events every sim archives, unprefixed = any donor, "LYS2_" prefixed = the true donor
+# the events every sim archives, unprefixed = any donor, "LYS2_" prefixed = the target donor
 _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
 
 _IGNORE = ("uid", "n_cells", "dt", "seed_zero", "capture_every", "capture_every_min",
@@ -82,7 +82,7 @@ def reduce_sim(uid_dir, fil, donor, dt):
         return _thalf(c) * to_min if c is not None else np.nan
 
     n = float(s.shape[1])
-    hom, het = np.nansum(stat("n_homologous_dloops")), np.nansum(stat("n_heterologous_dloops"))
+    ontarget, offtarget = np.nansum(stat("n_ontarget_dloops")), np.nansum(stat("n_offtarget_dloops"))
     Pd, Pd_any = plat(f"{donor}_t_1st_dloop"), plat("t_1st_dloop")
     Pr, Pr_any = plat(f"{donor}_t_recombination"), plat("t_recombination")
 
@@ -91,16 +91,16 @@ def reduce_sim(uid_dir, fil, donor, dt):
         # yield = the correct-donor plateau at each step
         "yield_dloop": Pd,
         "yield_recomb": Pr,
-        # fidelity at nucleation is event-based (share of D-loops on the true donor); at the
+        # fidelity at nucleation is event-based (share of D-loops on the target donor); at the
         # commit step it is the plateau ratio, and recombination is terminal so that is exact
-        "fidelity_dloop": hom / (hom + het) if hom + het > 0 else np.nan,
+        "fidelity_dloop": ontarget / (ontarget + offtarget) if ontarget + offtarget > 0 else np.nan,
         "fidelity_recomb": Pr / Pr_any if Pr_any > 0 else np.nan,
-        "leak_dloop": het / n,
+        "leak_dloop": offtarget / n,
         "leak_recomb": (Pr_any - Pr) if np.isfinite(Pr_any) else np.nan,
         # given a correct D-loop, does the cell commit to it (the post-D-loop decision)
         "conv": Pr / Pd if Pd > 0 else np.nan,
-        "hom_per_cell": hom / n,
-        "het_per_cell": het / n,
+        "ontarget_per_cell": ontarget / n,
+        "offtarget_per_cell": offtarget / n,
         "n_dloops_per_cell": np.nansum(stat("n_dloops")) / n,
         "th_dloop": th(f"{donor}_t_1st_dloop"),
         "th_recomb": th(f"{donor}_t_recombination"),

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 # Discrimination of a repeated donor family, swept one knob at a time. The variant is LYS2 broken by
 # a Ty1LTR insertion at its 5' end (Ty1LTR-LY): the insertion drags in a genome-wide family of
-# Ty/LTR repeats that share REAL, short homology tracts with the filament, so the correct ectopic
-# donor (LYS2, chr2) competes with hundreds of true decoys. Three one-knob batches live side by side
+# Ty/LTR repeats that share REAL, short homology tracts with the filament, so the on-target
+# donor (LYS2, chr2) competes with hundreds of off-target sites. Three one-knob batches live side by side
 # under the parent dir, each holding the other two at baseline:
 #   dloop_min_size (L_min)      -- nucleation size gate      (acts before the D-loop)
 #   joint_l_min    (L_1/2)      -- post-D-loop size gate     (acts at commitment)

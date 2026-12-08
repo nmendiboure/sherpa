@@ -15,7 +15,7 @@ class Tracker(object):
     Storage layout (per-step deltas during the hot loop, plain Python lists:
     a scalar += on a list costs ~6x less than on an ndarray, and they take
     ~1e7 of them per run):
-      - n_bp_total, n_bp_genome_wide, n_bp_homologous, n_fragments : [tp]
+      - n_bp_total, n_bp_offtarget, n_bp_ontarget, n_fragments : [tp]
       - donor_n_bp_total, donor_DLC                                 : [n_donors][tp]
 
     After summarize() these attributes are replaced with their int16 deltas
@@ -39,8 +39,8 @@ class Tracker(object):
         "mobility",
         # Hot-path scalar trajectories (1-D, length tp).
         "n_bp_total",
-        "n_bp_genome_wide",
-        "n_bp_homologous",
+        "n_bp_offtarget",
+        "n_bp_ontarget",
         "n_fragments",
         # Hot-path per-donor trajectories (2-D, (n_donors, tp)).
         "donor_n_bp_total",
@@ -96,7 +96,7 @@ class Tracker(object):
         self.capture_every: int     = capture
         self.bins: list[str]        = bins
         self.donors: list[str]      = donors
-        # donor_to_idx is the inverse map; -1 (heterologous "H") is NOT stored
+        # donor_to_idx is the inverse map; -1 (off-target "H") is NOT stored
         # here on purpose — callers branch on `donor_id >= 0` instead.
         self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
         self.intra_bins_id: list[int] = intra_bins_id
@@ -125,8 +125,8 @@ class Tracker(object):
 
         ### TRAJECTORIES (raw per-step deltas; replaced by cumsums in summarize)
         self.n_bp_total      : list[int] = [0] * tp
-        self.n_bp_genome_wide: list[int] = [0] * tp
-        self.n_bp_homologous : list[int] = [0] * tp
+        self.n_bp_offtarget: list[int] = [0] * tp
+        self.n_bp_ontarget : list[int] = [0] * tp
         self.n_fragments     : list[int] = [0] * tp
 
         n_donors = len(donors)
@@ -160,9 +160,9 @@ class Tracker(object):
         self.n_bp_total[t]  += size
         if donor_id >= 0:
             self.donor_n_bp_total[donor_id][t] += size
-            self.n_bp_homologous[t]            += size
+            self.n_bp_ontarget[t]            += size
         else:
-            self.n_bp_genome_wide[t]           += size
+            self.n_bp_offtarget[t]           += size
 
     def remove_fragment(self, t: int, donor_id: int, size: int) -> None:
         """Unregister a fragment (koff1 / reset / dloop-formation cleanup)."""
@@ -170,9 +170,9 @@ class Tracker(object):
         self.n_bp_total[t]  -= size
         if donor_id >= 0:
             self.donor_n_bp_total[donor_id][t] -= size
-            self.n_bp_homologous[t]            -= size
+            self.n_bp_ontarget[t]            -= size
         else:
-            self.n_bp_genome_wide[t]           -= size
+            self.n_bp_offtarget[t]           -= size
 
     def add_bp(self, t: int, donor_id: int, delta: int) -> None:
         """Add `delta` bp to an existing fragment (extension)."""
@@ -181,12 +181,12 @@ class Tracker(object):
         self.n_bp_total[t] += delta
         if donor_id >= 0:
             self.donor_n_bp_total[donor_id][t] += delta
-            self.n_bp_homologous[t]            += delta
+            self.n_bp_ontarget[t]            += delta
         else:
-            self.n_bp_genome_wide[t]           += delta
+            self.n_bp_offtarget[t]           += delta
 
     def add_dloop(self, t: int, donor_id: int, size: int) -> None:
-        """Record D-loop formation. Does NOT touch n_bp_homologous (legacy
+        """Record D-loop formation. Does NOT touch n_bp_ontarget (legacy
         semantics: that field aggregates fragments only)."""
         self.n_bp_total[t] += size
         if donor_id >= 0:
@@ -235,8 +235,8 @@ class Tracker(object):
         delta_donor_DLC        = np.array(self.donor_DLC,        dtype=int16).reshape(n_donors, tp)
 
         cumu_n_bp_total       = np.cumsum(np.array(self.n_bp_total,       dtype=int16), dtype=uint16)
-        cumu_n_bp_genome_wide = np.cumsum(np.array(self.n_bp_genome_wide, dtype=int16), dtype=uint16)
-        cumu_n_bp_homologous  = np.cumsum(np.array(self.n_bp_homologous,  dtype=int16), dtype=uint16)
+        cumu_n_bp_offtarget = np.cumsum(np.array(self.n_bp_offtarget, dtype=int16), dtype=uint16)
+        cumu_n_bp_ontarget  = np.cumsum(np.array(self.n_bp_ontarget,  dtype=int16), dtype=uint16)
         cumu_n_fragments      = np.cumsum(np.array(self.n_fragments,      dtype=int16), dtype=uint16)
 
         # axis=1 cumsum per donor row
@@ -310,18 +310,18 @@ class Tracker(object):
 
         # Global dloop counters and accumulators
         n_dloops = 0
-        n_homologous_dloops = 0
-        n_heterologous_dloops = 0
+        n_ontarget_dloops = 0
+        n_offtarget_dloops = 0
 
         sum_dloop_size = 0
-        sum_homologous_size = 0
-        sum_heterologous_size = 0
+        sum_ontarget_size = 0
+        sum_offtarget_size = 0
 
         sum_dloop_stay = 0
 
         t_1st_dloop = float("inf")
-        t_1st_homologous_dloop = float("inf")
-        t_1st_heterologous_dloop = float("inf")
+        t_1st_ontarget_dloop = float("inf")
+        t_1st_offtarget_dloop = float("inf")
 
         # Donor-specific accumulators
         donors_n_dloops: dict[str, int] = {d: 0 for d in donors}
@@ -365,17 +365,17 @@ class Tracker(object):
             dloop_type = dloop["type"]
 
             if dloop_type == "H":
-                # Heterologous
-                n_heterologous_dloops += 1
-                sum_heterologous_size += size
-                if t_creation < t_1st_heterologous_dloop:
-                    t_1st_heterologous_dloop = t_creation
+                # Off-target
+                n_offtarget_dloops += 1
+                sum_offtarget_size += size
+                if t_creation < t_1st_offtarget_dloop:
+                    t_1st_offtarget_dloop = t_creation
             else:
-                # Homologous: donor name in dloop_type
-                n_homologous_dloops += 1
-                sum_homologous_size += size
-                if t_creation < t_1st_homologous_dloop:
-                    t_1st_homologous_dloop = t_creation
+                # On-target: donor name in dloop_type
+                n_ontarget_dloops += 1
+                sum_ontarget_size += size
+                if t_creation < t_1st_ontarget_dloop:
+                    t_1st_ontarget_dloop = t_creation
 
                 d = dloop_type
                 # donor-specific stats
@@ -391,8 +391,8 @@ class Tracker(object):
 
         # Aggregate global dloop counts
         summary_stats["n_dloops"] = n_dloops
-        summary_stats["n_homologous_dloops"] = n_homologous_dloops
-        summary_stats["n_heterologous_dloops"] = n_heterologous_dloops
+        summary_stats["n_ontarget_dloops"] = n_ontarget_dloops
+        summary_stats["n_offtarget_dloops"] = n_offtarget_dloops
 
         # Average stay time
         if n_dloops > 0:
@@ -401,8 +401,8 @@ class Tracker(object):
             avg_dloop_stay = 0
 
         summary_stats["t_1st_dloop"] = t_1st_dloop
-        summary_stats["t_1st_homologous_dloop"] = t_1st_homologous_dloop
-        summary_stats["t_1st_heterologous_dloop"] = t_1st_heterologous_dloop
+        summary_stats["t_1st_ontarget_dloop"] = t_1st_ontarget_dloop
+        summary_stats["t_1st_offtarget_dloop"] = t_1st_offtarget_dloop
         summary_stats["avg_dloop_stay"] = int(avg_dloop_stay)
 
         # Average sizes (global)
@@ -411,19 +411,19 @@ class Tracker(object):
         else:
             summary_stats["avg_dloop_size"] = 0
 
-        if n_homologous_dloops > 0:
-            summary_stats["avg_homologous_dloop_size"] = int(
-                sum_homologous_size // n_homologous_dloops
+        if n_ontarget_dloops > 0:
+            summary_stats["avg_ontarget_dloop_size"] = int(
+                sum_ontarget_size // n_ontarget_dloops
             )
         else:
-            summary_stats["avg_homologous_dloop_size"] = 0
+            summary_stats["avg_ontarget_dloop_size"] = 0
 
-        if n_heterologous_dloops > 0:
-            summary_stats["avg_heterologous_dloop_size"] = int(
-                sum_heterologous_size // n_heterologous_dloops
+        if n_offtarget_dloops > 0:
+            summary_stats["avg_offtarget_dloop_size"] = int(
+                sum_offtarget_size // n_offtarget_dloops
             )
         else:
-            summary_stats["avg_heterologous_dloop_size"] = 0
+            summary_stats["avg_offtarget_dloop_size"] = 0
 
         # Donor-specific dloop stats
         for d in donors:
@@ -497,8 +497,8 @@ class Tracker(object):
             return cumu
 
         self.n_bp_total       = _finalize(cumu_n_bp_total)
-        self.n_bp_genome_wide = _finalize(cumu_n_bp_genome_wide)
-        self.n_bp_homologous  = _finalize(cumu_n_bp_homologous)
+        self.n_bp_offtarget = _finalize(cumu_n_bp_offtarget)
+        self.n_bp_ontarget  = _finalize(cumu_n_bp_ontarget)
         self.n_fragments      = _finalize(cumu_n_fragments)
 
         if cumu_donor_n_bp_total.size > 0:
@@ -523,8 +523,8 @@ class Tracker(object):
             "bins_contacts"            : self.bins_contacts_all,
             "bins_contacts_dloops_only": self.bins_contacts_dloops,
             "n_bp_total"               : self.n_bp_total,
-            "n_bp_genome_wide"         : self.n_bp_genome_wide,
-            "n_bp_homologous"          : self.n_bp_homologous,
+            "n_bp_offtarget"         : self.n_bp_offtarget,
+            "n_bp_ontarget"          : self.n_bp_ontarget,
             "n_fragments"              : self.n_fragments,
             "mobility"                 : self.mobility,
         }

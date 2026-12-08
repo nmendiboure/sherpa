@@ -18,10 +18,10 @@ import yaml
 # over the cell's PRE-OUTCOME lifetime: n_kdloop / n_koff2 are literally "D-loops formed" and
 # "D-loops reversed" BEFORE the commit, which is exactly the turnover the question asks for.
 _STATS = ("n_kon", "n_koff1", "n_koff2", "n_kdloop", "n_kext", "n_recomb", "n_moves",
-          "n_dloops", "n_homologous_dloops", "n_heterologous_dloops",
+          "n_dloops", "n_ontarget_dloops", "n_offtarget_dloops",
           "avg_dloop_stay", "avg_dloop_size")
 # recomb_donor is the string name of the donor the terminal commit landed on, or empty/NaN when
-# the cell never recombined. LYS2 = the one homologous donor; "H" = the heterologous repeat pool.
+# the cell never recombined. LYS2 = the one target donor; "H" = the off-target pool.
 _DONOR_COL = "recomb_donor"
 _EVENTS = ("t_1st_dloop", "t_recombination")
 
@@ -176,7 +176,7 @@ def reduce_sim(task):
     n_rec = float(len(rec))
     dv = s[_DONOR_COL]
     n_lys2 = float((dv == donor).sum())
-    n_het = float((dv == "H").sum())
+    n_offtarget = float((dv == "H").sum())
     lys2_cells = rec[dv.loc[rec.index] == donor]
 
     rec_row = {
@@ -186,9 +186,9 @@ def reduce_sim(task):
         "p_dloop": float(ecdf.get("t_1st_dloop", [np.nan])[-1]) if "t_1st_dloop" in ecdf else np.nan,
         "p_rec": n_rec / n if n else np.nan,
         "p_lys2": n_lys2 / n if n else np.nan,
-        "p_het": n_het / n if n else np.nan,
-        # commitment fidelity: the terminal event lands on the true donor almost always -- the
-        # size x heteroduplex gate (held fixed here) is what rejects the decoys, not these rates
+        "p_offtarget": n_offtarget / n if n else np.nan,
+        # commitment fidelity: the terminal event lands on the target donor almost always -- the
+        # size x heteroduplex gate (held fixed here) is what rejects the off-target ones, not these rates
         "recomb_fidelity": n_lys2 / n_rec if n_rec else np.nan,
         # --- turnover BEFORE recombining (conditional on the commit) ----------------------
         # n_kdloop = nascent D-loops formed; n_koff2 = nascent D-loops reversed. Each formed
@@ -201,13 +201,13 @@ def reduce_sim(task):
         "dissoc_med": float(rec["n_koff2"].median()) if n_rec else np.nan,
         "dissoc_p90": _q(rec["n_koff2"], 0.90),
         "moves_med": float(rec["n_moves"].median()) if n_rec else np.nan,
-        # --- Hom vs Het at the turnover level (among cells that recombined on LYS2) --------
-        # a cell churns through BOTH true (LYS2) and decoy (H) nascent D-loops; only the true
-        # ones can commit, so the decoys are pure turnover the reversal has to clear.
-        "hom_before_mean": float(lys2_cells["n_homologous_dloops"].mean()) if len(lys2_cells) else np.nan,
-        "hom_before_med": float(lys2_cells["n_homologous_dloops"].median()) if len(lys2_cells) else np.nan,
-        "het_churn_mean": float(lys2_cells["n_heterologous_dloops"].mean()) if len(lys2_cells) else np.nan,
-        "het_churn_med": float(lys2_cells["n_heterologous_dloops"].median()) if len(lys2_cells) else np.nan,
+        # --- on-target vs off-target at the turnover level (among cells that recombined on LYS2) --------
+        # a cell churns through BOTH on-target (LYS2) and off-target (H) nascent D-loops; only the
+        # on-target ones can commit, so the off-target ones are pure turnover the reversal has to clear.
+        "ontarget_before_mean": float(lys2_cells["n_ontarget_dloops"].mean()) if len(lys2_cells) else np.nan,
+        "ontarget_before_med": float(lys2_cells["n_ontarget_dloops"].median()) if len(lys2_cells) else np.nan,
+        "offtarget_churn_mean": float(lys2_cells["n_offtarget_dloops"].mean()) if len(lys2_cells) else np.nan,
+        "offtarget_churn_med": float(lys2_cells["n_offtarget_dloops"].median()) if len(lys2_cells) else np.nan,
     }
     # a per-cell mean D-loop lifetime is only meaningful where a D-loop exists
     m = s["n_dloops"] > 0

@@ -53,7 +53,7 @@ def add_derived(df, n_cells, min_events=200):
     df["cleared"] = 1.0 - df["released"] - df["matured"]
 
     # a ratio of two handfuls of D-loops is noise: the low-kon corner makes ~40 in 4000 cells
-    n_dloops = (df["hom_per_cell"] + df["het_per_cell"]) * n_cells
+    n_dloops = (df["ontarget_per_cell"] + df["offtarget_per_cell"]) * n_cells
     df.loc[n_dloops < min_events, "fidelity"] = np.nan
     df.loc[n_dloops < min_events, "matured"] = np.nan
     return df

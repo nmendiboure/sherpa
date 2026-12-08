@@ -105,9 +105,9 @@ plots:
 #      - dloops_bins_grouped_hist
 #      - ecdf
 #      - fraction_bp_total
-#      - fraction_bp_genome_wide
+#      - fraction_bp_offtarget
 #      - fraction_bp_donors
-#      - log10_hom_het_frac_bp
+#      - log10_ontarget_offtarget_frac_bp
 #      - inter_donors_dlc
 #      - inter_donors_dle
 

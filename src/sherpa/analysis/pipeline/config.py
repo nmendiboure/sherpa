@@ -84,7 +84,7 @@ class AnalysisConfig:
 
     fourc_donor_neighbours: int = 3
     # ^ Donor bin -> mean of this many neighbours each side (same chromosome), so the sim's
-    #   ectopic donor peak and the experiment's masked-out donor region cancel the same way and
+    #   target donor peak and the experiment's masked-out donor region cancel the same way and
     #   the comparison stays donorless-vs-donorless.
 
     trust_cv_r2: float = 0.5
