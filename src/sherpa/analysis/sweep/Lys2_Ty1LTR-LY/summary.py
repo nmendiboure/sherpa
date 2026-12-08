@@ -24,15 +24,15 @@ def table(batches, dl, base_row, base_trip, base_swept, fit=None):
     add("baseline_from",
         ", ".join(f"{p}={v:g}" for p, v in base_trip.items()) + f" ({base_swept} batch)",
         "nearest sim to the reference triplet, from which the bias and the star are read")
-    sizes, is_hom = dl["sizes"], dl["is_hom"]
-    add("baseline_n_dloops_allelic", int(is_hom.sum()), "D-loops on LYS2 at baseline")
-    add("baseline_n_dloops_ectopic", int((~is_hom).sum()), "D-loops on repeats at baseline")
-    add("baseline_dloop_size_allelic_bp", sizes[is_hom].mean(), "mean D-loop size on LYS2")
-    add("baseline_dloop_size_ectopic_bp", sizes[~is_hom].mean(), "mean D-loop size on repeats")
-    for tag, hom, ecto in (("reached", "P_assoc", "P_assoc_any"), ("dloop", "yield_dloop", "yield_dloop_any"),
+    sizes, is_ontarget = dl["sizes"], dl["is_ontarget"]
+    add("baseline_n_dloops_ontarget", int(is_ontarget.sum()), "D-loops on LYS2 at baseline")
+    add("baseline_n_dloops_offtarget", int((~is_ontarget).sum()), "off-target D-loops (repeats) at baseline")
+    add("baseline_dloop_size_ontarget_bp", sizes[is_ontarget].mean(), "mean D-loop size on LYS2")
+    add("baseline_dloop_size_offtarget_bp", sizes[~is_ontarget].mean(), "mean off-target D-loop size (repeats)")
+    for tag, ontarget, offtarget in (("reached", "P_assoc", "P_assoc_any"), ("dloop", "yield_dloop", "yield_dloop_any"),
                            ("recomb", "yield_recomb", "leak_recomb")):
-        add(f"baseline_{tag}_allelic", base_row[hom], f"{hom} at baseline")
-        add(f"baseline_{tag}_ectopic", base_row[ecto], f"{ecto} at baseline")
+        add(f"baseline_{tag}_ontarget", base_row[ontarget], f"{ontarget} at baseline")
+        add(f"baseline_{tag}_offtarget", base_row[offtarget], f"{offtarget} at baseline")
     add("baseline_fidelity_dloop", base_row["fidelity_dloop"], "share of D-loops on LYS2 at baseline")
     add("baseline_fidelity_recomb", base_row["fidelity_recomb"], "share of recombination on LYS2 at baseline")
 

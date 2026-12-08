@@ -20,7 +20,7 @@ class Donor:
 
     def __init__(self, name: str = "") -> None:
         # id is the integer key used in the hot path (Fragment/Dloop.donor_id).
-        # -1 is reserved as the sentinel for the heterologous "H" pseudo-donor.
+        # -1 is reserved as the sentinel for the off-target "H" pseudo-donor.
         self.id: int                = -1
         self.name: str              = name
         self.chr: int               = 0

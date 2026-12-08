@@ -10,7 +10,7 @@ from sherpa.analysis.sweep import common as C
 
 # Colour is categorical inside a panel: LYS2 green vs the dispersed LTR copies crimson (the
 # substrate colours of Fig. 6A), or fidelity green vs yield blue.
-ALLELIC, ECTOPIC = C.C_ALLELIC, C.C_ECTOPIC
+ONTARGET, OFFTARGET = C.C_ONTARGET, C.C_OFFTARGET
 BASE = "#4d4d4d"
 
 # Each gate keeps one hue across the figures, distinct from the fidelity/yield pair.
@@ -37,13 +37,13 @@ def _legend_above(ax, **kw):
 # =======================================================================================
 def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     fig, (axA, axB) = C.sheet(2, side=PANEL)
-    sizes, is_hom = dl["sizes"], dl["is_hom"]
+    sizes, is_ontarget = dl["sizes"], dl["is_ontarget"]
 
     # --- size spectrum: the repeats make short D-loops, LYS2 long ones ---------------------
     bins = np.arange(0, size_xmax + 1, 10)
     tr = axA.get_xaxis_transform()
-    for mask, col, lab, yfrac in ((is_hom, ALLELIC, "LYS2", 0.66),
-                                  (~is_hom, ECTOPIC, "Dispersed LTRs", 0.86)):
+    for mask, col, lab, yfrac in ((is_ontarget, ONTARGET, "LYS2", 0.66),
+                                  (~is_ontarget, OFFTARGET, "Dispersed LTRs", 0.86)):
         m = sizes[mask]
         axA.hist(m, bins=bins, density=True, histtype="stepfilled", color=col, alpha=0.35, lw=0)
         axA.hist(m, bins=bins, density=True, histtype="step", color=col, lw=1.4,
@@ -58,17 +58,17 @@ def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     axA.set_title("D-loop size spectrum", pad=16)
     _legend_above(axA)
 
-    # --- outcome funnel: reached / D-loop / extended, off-target against LYS2 -------------
+    # --- outcome funnel: reached / D-loop / extended, off-target against on-target -------------
     stages = [("reached", row["P_assoc"], row["P_assoc_any"]),
               ("D-loop", row["yield_dloop"], row["yield_dloop_any"]),
               ("extended", row["yield_recomb"], row["leak_recomb"])]
     x = np.arange(len(stages))
     w = 0.38
-    allelic = [s[1] for s in stages]
-    ectopic = [s[2] for s in stages]
-    axB.bar(x - w / 2, ectopic, w, color=ECTOPIC, label="Dispersed LTRs")
-    axB.bar(x + w / 2, allelic, w, color=ALLELIC, label="LYS2")
-    for xi, v, col in list(zip(x - w / 2, ectopic, [ECTOPIC] * 3)) + list(zip(x + w / 2, allelic, [ALLELIC] * 3)):
+    ontarget = [s[1] for s in stages]
+    offtarget = [s[2] for s in stages]
+    axB.bar(x - w / 2, offtarget, w, color=OFFTARGET, label="Dispersed LTRs")
+    axB.bar(x + w / 2, ontarget, w, color=ONTARGET, label="LYS2")
+    for xi, v, col in list(zip(x - w / 2, offtarget, [OFFTARGET] * 3)) + list(zip(x + w / 2, ontarget, [ONTARGET] * 3)):
         axB.text(xi, v + 0.02, f"{v * 100:.0f}%", ha="center", va="bottom", fontsize=C.FS["text"], color=col)
     axB.set_xticks(x)
     axB.set_xticklabels([s[0] for s in stages])

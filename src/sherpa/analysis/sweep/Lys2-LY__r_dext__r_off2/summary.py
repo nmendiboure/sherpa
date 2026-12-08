@@ -56,10 +56,10 @@ def table(df, x, y, n_cells, best=None, observables=("dlc", "dle")):
 
     # --- fidelity does not move --------------------------------------------------------
     add("fidelity_min", df["recomb_fidelity"].min(), "recomb_fidelity.min()")
-    add("het_recomb_max", df["p_het"].max(), "p_het.max(), ectopic commits over the grid")
-    add("hom_before_mean_max", df["hom_before_mean"].max(), "allelic D-loops before commit, max mean")
-    add("het_churn_mean_min", df["het_churn_mean"].min(), "ectopic D-loops churned before commit, min mean")
-    add("het_churn_mean_max", df["het_churn_mean"].max(), "same, max")
+    add("offtarget_recomb_max", df["p_offtarget"].max(), "p_offtarget.max(), off-target extensions over the grid")
+    add("ontarget_before_mean_max", df["ontarget_before_mean"].max(), "on-target D-loops before extension, max mean")
+    add("offtarget_churn_mean_min", df["offtarget_churn_mean"].min(), "off-target D-loops churned before extension, min mean")
+    add("offtarget_churn_mean_max", df["offtarget_churn_mean"].max(), "same, max")
 
     # --- Fig S5B, the ratio collapse -----------------------------------------------------
     add("yield_spread_by_ratio", C.spread(d, "ratio", "p_rec"), "median p90-p10 of p_rec in 12 log bins of kdext/koff2")

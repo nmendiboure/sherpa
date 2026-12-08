@@ -182,10 +182,10 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
     add("samples_fold_between_fidelity_corners", round(float(fn["probes_per_cell"] / fx["probes_per_cell"])),
         "probes_per_cell at the fidelity minimum over that at the maximum")
     for tag, v in (("at_fidelity_max", float(fx["fidelity"])), ("at_fidelity_min", float(fn["fidelity"]))):
-        add(f"heterologous_per_homologous_{tag}", 1 / v - 1, "1/fidelity - 1")
+        add(f"offtarget_per_ontarget_{tag}", 1 / v - 1, "1/fidelity - 1, off-target per on-target D-loop")
 
     # --- load ----------------------------------------------------------------------------
-    for col in ("hom_per_cell", "het_per_cell"):
+    for col in ("ontarget_per_cell", "offtarget_per_cell"):
         add(f"{col}_min", df[col].min(), f"{col}.min()")
         add(f"{col}_max", df[col].max(), f"{col}.max()")
     return sm

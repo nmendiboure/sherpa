@@ -16,7 +16,7 @@ class Dloop(object):
         'donor_bin',
         'donor_bin_idx',
         'donor_id',
-        'is_homologous',
+        'is_ontarget',
         # Per-step fate probabilities, set once by Filament._set_fate_probs:
         # u < p_off -> koff2, p_off <= u < p_any -> kdext.
         'p_off',
@@ -54,11 +54,11 @@ class Dloop(object):
         self.donor_start: int       = donor_start
         self.donor_end: int         = donor_end
         self.donor_bin: int         = donor_bin
-        # donor_id: -1 = heterologous "H", >= 0 = index into Tracker.donors.
+        # donor_id: -1 = off-target "H", >= 0 = on-target, index into Tracker.donors.
         self.donor_id: int          = donor_id
 
         self.donor_bin_idx: int     = donor_bin_idx
-        self.is_homologous: bool    = donor_id >= 0
+        self.is_ontarget: bool    = donor_id >= 0
 
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0

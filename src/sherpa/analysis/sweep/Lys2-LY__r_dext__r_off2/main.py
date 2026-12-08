@@ -43,7 +43,7 @@ def report(df, best, observables):
         print(f"[dext]   p_rec unexplained spread within bins of {v:7s}: "
               f"{FG.C.spread(d, v, 'p_rec'):.3f}")
     print(f"[dext]   fidelity {df['recomb_fidelity'].min():.4f}-{df['recomb_fidelity'].max():.4f}, "
-          f"het commits <= {df['p_het'].max():.4f} everywhere -> these rates buy yield, not specificity")
+          f"off-target extensions <= {df['p_offtarget'].max():.4f} everywhere -> these rates buy yield, not specificity")
     print(f"[dext]   turnover (mean n_kdloop) {df['turnover_mean'].min():.2f}-"
           f"{df['turnover_mean'].max():.2f}; dissociations (mean n_koff2) up to "
           f"{df['dissoc_mean'].max():.2f} before a commit")
@@ -148,7 +148,7 @@ def main(argv=None):
             FG.fig_control(df, X, Y, out, args.fmt, trend=args.trend),
             FG.fig_turnover(df, X, Y, out, args.fmt, best=best),
             FG.fig_speed(df, X, Y, out, args.fmt, best=best),
-            FG.fig_homhet(df, X, Y, out, args.fmt, best=best)]
+            FG.fig_ontarget_offtarget(df, X, Y, out, args.fmt, best=best)]
     if pareto is not None:
         made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.fmt))
 

@@ -33,7 +33,7 @@ class Fragment:
         'donor_id',
         # Tolerated mismatches inside the fragment (feeds koff1's matched length).
         'n_mismatches',
-        'is_homologous',
+        'is_ontarget',
         # The permanent 3' wall, fixed once by Filament._set_wall: last position
         # reachable (-1 until set), why it stops there, and the tolerated
         # mismatches up to it (ascending) so n_mismatches follows the real end.
@@ -67,10 +67,10 @@ class Fragment:
         self.donor_end: int         = 0
         self.donor_bin: int         = 0
         self.donor_bin_idx: int     = -1
-        # donor_id: -1 = heterologous "H", >= 0 = index into Tracker.donors.
+        # donor_id: -1 = off-target "H", >= 0 = on-target, index into Tracker.donors.
         self.donor_id: int          = -1
 
-        self.is_homologous: bool    = False
+        self.is_ontarget: bool    = False
 
         # Tolerated (interspersed) mismatches inside [start, end].
         self.n_mismatches: int      = 0

@@ -121,7 +121,7 @@ def with_conv(df):
 def fig_cost(frames, outdir, fmt):
     """`frames` = [(spec, df), ...], one per grid."""
     rows = (("conv", "D-loop among cells reaching LYS2", C.CONV),
-            ("fidelity", C.FIDELITY, C.HOM_FRAC))
+            ("fidelity", C.FIDELITY, C.ONTARGET_FRAC))
     fig, axes = C.grid(len(frames), 2, cbars=1)
     for j, (spec, df) in enumerate(frames):
         d = with_conv(df)

@@ -891,12 +891,12 @@ def plot_bins_grouped_histogram(
     counts = _bin_counts(mat)
     donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
 
-    # --- Group counts by donor, everything else falls under genome-wide ---
+    # --- Group counts by donor (on-target), everything else is off-target ---
     counts_grouped = {d: 0 for d in donors_bins.keys()}
-    counts_grouped["Genome-wide"] = 0
+    counts_grouped["Off-target"] = 0
 
     for b, c in counts.items():
-        donor = donors_bins_reversed.get(b, "Genome-wide")
+        donor = donors_bins_reversed.get(b, "Off-target")
         counts_grouped[donor] += c
 
     labels = list(counts_grouped.keys())
@@ -990,8 +990,8 @@ def plot_size_histograms(
     Plot D-loop size distribution histograms for multiple groups:
 
     - "All": all D-loops
-    - Per donor: D-loops whose bin belongs to a given donor
-    - "Genome-wide": D-loops not assigned to any donor
+    - Per donor (on-target): D-loops whose bin belongs to a given donor
+    - "Off-target": D-loops not assigned to any donor
 
     The function is robust to:
     - empty groups
@@ -1020,9 +1020,9 @@ def plot_size_histograms(
         mask = bins.isin(list(donor_bin_sets[donor])).to_numpy()
         groups.append((donor, f"donor_{donor}", mask))
 
-    # Genome-wide (not assigned to any donor)
-    gw_mask = ~bins.isin(list(all_donor_bins)).to_numpy()
-    groups.append(("Genome-wide", "genome_wide", gw_mask))
+    # Off-target (not assigned to any donor)
+    offtarget_mask = ~bins.isin(list(all_donor_bins)).to_numpy()
+    groups.append(("Off-target", "offtarget", offtarget_mask))
 
     # --- Compute global x-limits if requested ---
     global_xlim: Tuple[float, float] | None = None
@@ -1509,17 +1509,17 @@ def plot_occupancy(
     colors_mat_all = {
         0: (1.0, 1.0, 1.0),                     # Free site
         1: (10 / 255, 130 / 255, 200 / 255),    # Off-target synaptic complex
-        2: (50 / 255, 200 / 255, 100 / 255),    # Intended donor synaptic complex
+        2: (50 / 255, 200 / 255, 100 / 255),    # On-target synaptic complex
         3: (0.0, 0.0, 1.0),                     # Off-target D-loop
-        4: (60 / 255, 120 / 255, 60 / 255),     # Intended donor D-loop
+        4: (60 / 255, 120 / 255, 60 / 255),     # On-target D-loop
     }
 
     labels_dict = {
         0: "Free site",
         1: "Off-target synaptic complex",
-        2: "Intended donor synaptic complex",
+        2: "On-target synaptic complex",
         3: "Off-target D-loop",
-        4: "Intended donor D-loop",
+        4: "On-target D-loop",
     }
 
     # ---- Colormap only for states present in the matrix ----
@@ -1742,7 +1742,7 @@ def plot_aggregated_frac_bp(
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state
-    (homologous to a given donor, total, genome-wide) as a function of time.
+    (on-target on a given donor, total, off-target) as a function of time.
     """
 
 
@@ -1830,9 +1830,9 @@ def plot_aggregated_frac_bp(
     fig.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
-def plot_aggr_log10_hom_het_frag_bp(
-    hom_arr         : np.ndarray,
-    het_arr         : np.ndarray,
+def plot_aggr_log10_ontarget_offtarget_frac_bp(
+    ontarget_arr         : np.ndarray,
+    offtarget_arr         : np.ndarray,
     filament_name   : str,
     filament_size   : int,
     donor_name      : str,
@@ -1844,7 +1844,7 @@ def plot_aggr_log10_hom_het_frag_bp(
     dpi             : int = 96,
 ) -> None:
     """
-    Plot aggregated homologous on a donor vs genome-wide filament occupancy over time,
+    Plot aggregated on-target (on a donor) vs off-target filament occupancy over time,
     after log10 transform to compress large dynamic ranges.
 
     Notes
@@ -1852,22 +1852,22 @@ def plot_aggr_log10_hom_het_frag_bp(
     - Uses a log10-safe transform: y_log10 = log10(max(y, eps)),
       where eps is derived from the smallest strictly positive value found
       across both arrays (fallback to 1e-12).
-    - homology is plotted in blue, heterology in red.
+    - on-target is plotted in blue, off-target in red.
     - X axis can be in hours (with integer hour ticks) if n_hours is provided.
     """
 
-    hom = np.asarray(hom_arr, dtype=float).ravel()
-    het = np.asarray(het_arr, dtype=float).ravel()
+    ontarget = np.asarray(ontarget_arr, dtype=float).ravel()
+    offtarget = np.asarray(offtarget_arr, dtype=float).ravel()
 
-    n_tp = int(min(hom.size, het.size))
+    n_tp = int(min(ontarget.size, offtarget.size))
     if n_tp <= 0:
         return
 
-    hom = hom[:n_tp]
-    het = het[:n_tp]
+    ontarget = ontarget[:n_tp]
+    offtarget = offtarget[:n_tp]
 
     # If everything is NaN or <= 0, avoid blank / meaningless plots
-    finite_pos = np.concatenate([hom, het])
+    finite_pos = np.concatenate([ontarget, offtarget])
     finite_pos = finite_pos[np.isfinite(finite_pos) & (finite_pos > 0)]
     if finite_pos.size == 0:
         return
@@ -1878,12 +1878,12 @@ def plot_aggr_log10_hom_het_frag_bp(
     eps = max(min_pos * 1e-3, 1e-12)
 
     with np.errstate(divide="ignore", invalid="ignore"):
-        hom_log = np.log10(np.where(np.isfinite(hom) & (hom > 0), hom, eps))
-        het_log = np.log10(np.where(np.isfinite(het) & (het > 0), het, eps))
+        ontarget_log = np.log10(np.where(np.isfinite(ontarget) & (ontarget > 0), ontarget, eps))
+        offtarget_log = np.log10(np.where(np.isfinite(offtarget) & (offtarget > 0), offtarget, eps))
 
     # Output path
     os.makedirs(outdir, exist_ok=True)
-    output_path = os.path.join(outdir, f"{filament_name}_log10_{donor_name}_vs_het_frac_bp.{plot_format}")
+    output_path = os.path.join(outdir, f"{filament_name}_log10_{donor_name}_vs_offtarget_frac_bp.{plot_format}")
 
     # ---- X axis: steps or hours ----
     margin_frac = 0.02
@@ -1914,8 +1914,8 @@ def plot_aggr_log10_hom_het_frag_bp(
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
 
-    ax.plot(x, hom_log, color="blue", linewidth=2.2, label=f"Homology on {donor_name}")
-    ax.plot(x, het_log, color="red",  linewidth=2.2, label="Genome-wide")
+    ax.plot(x, ontarget_log, color="blue", linewidth=2.2, label=f"On-target ({donor_name})")
+    ax.plot(x, offtarget_log, color="red",  linewidth=2.2, label="Off-target")
 
     ax.set_title(
         f"{filament_name} – log10 fraction of filament occupancy\n"
@@ -1935,7 +1935,7 @@ def plot_aggr_log10_hom_het_frag_bp(
         ax.tick_params(axis="x", labelsize=18)
 
     # Y formatting
-    y_all = np.concatenate([hom_log, het_log])
+    y_all = np.concatenate([ontarget_log, offtarget_log])
     y_all = y_all[np.isfinite(y_all)]
     if y_all.size == 0:
         plt.close(fig)

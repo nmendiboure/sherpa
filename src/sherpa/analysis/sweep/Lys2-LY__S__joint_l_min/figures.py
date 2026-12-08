@@ -30,7 +30,7 @@ def fig_map(df, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1, sharey=True)
     panels = [("fidelity_recomb", "D-loop extension\nfidelity (on LYS2)"),
               ("yield_recomb", "D-loop extension\nfraction on LYS2"),
-              ("leak_recomb", "D-loop extension\nat off-target sites")]
+              ("leak_recomb", "Off-target D-loop\nextension")]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, X, Y, m, log_x=False, log_y=True, vmin=0.0, vmax=1.0, title=ttl)
         C.log_ticks(ax.yaxis)

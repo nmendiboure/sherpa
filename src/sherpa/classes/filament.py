@@ -1331,7 +1331,7 @@ class Filament:
         donor_id = self._pair_donor[pair]  # precomputed by bind_donors
         if donor_id >= 0:
             fragment.donor_id       = donor_id
-            fragment.is_homologous  = True
+            fragment.is_ontarget  = True
 
         tracker.counter["n_kon"] += 1
         tracker.add_fragment(t, fragment.donor_id, fragment.size)
@@ -1574,10 +1574,10 @@ class Filament:
         occupancy row: one code per filament base, giving the state of the
         filament over time.
             0 free
-            1 heterologous, bound but not invaded
-            2 homologous, bound but not invaded
-            3 heterologous, invaded (D-loop)
-            4 homologous, invaded (D-loop)
+            1 off-target, bound but not invaded
+            2 on-target, bound but not invaded
+            3 off-target, invaded (D-loop)
+            4 on-target, invaded (D-loop)
 
         contact bins: bp of filament currently engaged with each genomic bin,
         counted twice over, once for all entities and once for D-loops alone.
@@ -1589,11 +1589,11 @@ class Filament:
         dloop_contacts = tracker.bins_contacts_dloops[t]
 
         for fragment in self.fragments.values():
-            occ_row[fragment.start:fragment.end + 1] = 2 if fragment.is_homologous else 1
+            occ_row[fragment.start:fragment.end + 1] = 2 if fragment.is_ontarget else 1
             all_contacts[fragment.donor_bin_idx] += fragment.size
 
         for dloop in self.dloops.values():
-            occ_row[dloop.start:dloop.end + 1] = 4 if dloop.is_homologous else 3
+            occ_row[dloop.start:dloop.end + 1] = 4 if dloop.is_ontarget else 3
             bin_idx = dloop.donor_bin_idx
             dloop_contacts[bin_idx] += dloop.size
             all_contacts[bin_idx] += dloop.size

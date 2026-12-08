@@ -76,10 +76,10 @@ def fig_efficiency(df, x, y, outdir, fmt):
 # =======================================================================================
 def fig_load(df, x, y, outdir, fmt):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
-    lo = float(np.nanmin(df[["hom_per_cell", "het_per_cell"]].to_numpy()))
-    hi = float(np.nanmax(df[["hom_per_cell", "het_per_cell"]].to_numpy()))
-    for ax, m, ttl in ((axes[0], "hom_per_cell", "D-loops on LYS2"),
-                       (axes[1], "het_per_cell", "D-loops at\noff-target sites")):
+    lo = float(np.nanmin(df[["ontarget_per_cell", "offtarget_per_cell"]].to_numpy()))
+    hi = float(np.nanmax(df[["ontarget_per_cell", "offtarget_per_cell"]].to_numpy()))
+    for ax, m, ttl in ((axes[0], "ontarget_per_cell", "D-loops on LYS2"),
+                       (axes[1], "offtarget_per_cell", "Off-target D-loops")):
         pc = C.heat(ax, df, x, y, m, vmin=lo, vmax=hi, log_c=True, title=ttl)
     axes[1].set_ylabel("")
     C.shared_cbar(fig, pc, axes, "D-loops per cell")

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-# Three filaments, one variable: the length of the homology the broken end shares with the ectopic
+# Three filaments, one variable: the length of the homology the broken end shares with the on-target
 # donor LYS2 (chr2). No repeats here -- every recombination is on LYS2 (any == LYS2), so this is a
 # clean dose-response of homology length on D-loop formation, size, kinetics and recombination.
 #   LY   -- longest homology (~2.1 kb)   green

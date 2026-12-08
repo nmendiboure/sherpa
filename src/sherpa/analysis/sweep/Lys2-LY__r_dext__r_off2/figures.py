@@ -156,30 +156,30 @@ def fig_speed(df, x, y, outdir, fmt, *, best=None):
 
 
 # =======================================================================================
-# homhet -- off-target D-loops form, churn, and are never extended
+# ontarget_offtarget -- off-target D-loops form, churn, and are never extended
 # =======================================================================================
-def fig_homhet(df, x, y, outdir, fmt, *, best=None):
+def fig_ontarget_offtarget(df, x, y, outdir, fmt, *, best=None):
     d = df.assign(ratio=C.ratio(df[x], df[y]))
     fig, axes = C.sheet(3, cbars=2)
-    pc = C.heat(axes[0], df, x, y, "hom_before_mean", log_c=True, title="D-loops on LYS2")
+    pc = C.heat(axes[0], df, x, y, "ontarget_before_mean", log_c=True, title="D-loops on LYS2")
     C.cbar(fig, pc, axes[0], "mean before extension", log_ticks=True)
-    # the decoy load barely moves over the grid: a linear scale says "flat", which is the point
-    pc = C.heat(axes[1], df, x, y, "het_churn_mean", cmap="magma", title="Off-target D-loops churned")
+    # the off-target load barely moves over the grid: a linear scale says "flat", which is the point
+    pc = C.heat(axes[1], df, x, y, "offtarget_churn_mean", cmap="magma", title="Off-target D-loops churned")
     C.cbar(fig, pc, axes[1], "mean, reversed only")
     _mark_best(axes[0], best, x, y, legend=True)
     _mark_best(axes[1], best, x, y)
     axes[1].set_ylabel("")
 
     ax2 = axes[2]
-    _binned(ax2, d, "hom_before_med", C.C_ALLELIC, "LYS2", how="median")
-    _binned(ax2, d, "het_churn_med", C.C_ECTOPIC, "off-target", how="median")
+    _binned(ax2, d, "ontarget_before_med", C.C_ONTARGET, "LYS2", how="median")
+    _binned(ax2, d, "offtarget_churn_med", C.C_OFFTARGET, "off-target", how="median")
     ax2.set_xscale("log")
     ax2.set_xlabel(RATIO)
     ax2.set_ylabel("median D-loops before extension")
-    ax2.set_title("LYS2 vs off-target load")
+    ax2.set_title("On-target vs off-target load")
     ax2.grid(alpha=0.15)
     C.legend(ax2, loc="upper right")
-    return C.save(fig, Path(outdir) / f"homhet.{fmt}")
+    return C.save(fig, Path(outdir) / f"ontarget_offtarget.{fmt}")
 
 
 # =======================================================================================

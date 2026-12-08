@@ -14,7 +14,7 @@ import yaml
 # Occupancy is cropped at recombination (Tracker._finalize), so every rate below is per unit
 # of the cell's PRE-OUTCOME lifetime, not per 8 h window.
 _STATS = ("n_kon", "n_koff1", "n_kext", "n_time_intra", "n_time_inter",
-          "n_dloops", "n_homologous_dloops", "n_heterologous_dloops",
+          "n_dloops", "n_ontarget_dloops", "n_offtarget_dloops",
           "avg_dloop_size", "avg_dloop_stay",
           "LYS2_n_dloops", "LYS2_avg_dloop_size", "LYS2_n_bp_total")
 _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
@@ -115,7 +115,7 @@ def reduce_sim(task):
     n_cells = float(s.shape[1])
     lifetime_h = np.nansum(v["n_time_intra"] + v["n_time_inter"]) * to_min / 60.0
     probes = np.nansum(v["n_kon"])
-    hom, het = np.nansum(v["n_homologous_dloops"]), np.nansum(v["n_heterologous_dloops"])
+    ontarget, offtarget = np.nansum(v["n_ontarget_dloops"]), np.nansum(v["n_offtarget_dloops"])
 
     # a D-loop size / lifetime averaged over cells that never made one is 0, not missing:
     # the per-cell means are only meaningful where a D-loop exists.
@@ -134,9 +134,9 @@ def reduce_sim(task):
         "ext_per_probe": np.nansum(v["n_kext"]) / probes if probes > 0 else np.nan,
         # --- what came out of the sampling ------------------------------------
         "dloops_per_cell": np.nansum(v["n_dloops"]) / n_cells,
-        "hom_per_cell": hom / n_cells,
-        "het_per_cell": het / n_cells,
-        "fidelity": hom / (hom + het) if (hom + het) > 0 else np.nan,
+        "ontarget_per_cell": ontarget / n_cells,
+        "offtarget_per_cell": offtarget / n_cells,
+        "fidelity": ontarget / (ontarget + offtarget) if (ontarget + offtarget) > 0 else np.nan,
         "lys2_dloops_per_cell": np.nansum(v["LYS2_n_dloops"]) / n_cells,
         "dloop_size": among_doers("avg_dloop_size", "n_dloops"),
         "dloop_stay_min": among_doers("avg_dloop_stay", "n_dloops") * to_min,
