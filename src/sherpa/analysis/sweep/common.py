@@ -79,7 +79,7 @@ def label(p):
 
 def value(p, v):
     u = S.PARAM_UNITS.get(p, "")
-    return f"{symbol(p)} = {float(v):g} {u}".rstrip()
+    return f"{symbol(p)} = {S.param_value(p, v)} {u}".rstrip()
 
 
 def held(fixed, order=None):

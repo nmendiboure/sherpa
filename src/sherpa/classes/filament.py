@@ -1494,10 +1494,11 @@ class Filament:
         Models how much of the search is lost when the filament moves to a new
         genomic neighbourhood:
           frags  : the fragments (synaptic complexes) dissociate -- in effect a
-                   koff1 paid on every move (YAML shed_frags);
-          dloops : the D-loops dissociate too, booked as koff2. Only when D-loops
-                   do not anchor the filament (YAML anchor_dloops: false); an
-                   anchored filament never leaves its D-loops behind.
+                   koff1 paid on every move (YAML frags_on_move: drop);
+          dloops : the D-loops dissociate too, booked as koff2 (YAML
+                   dloops_on_move: drop). With keep they stay on their donor and
+                   go on (koff2, kclip, kdext) while the filament searches
+                   elsewhere; with anchor the filament does not jump at all.
 
         NOTE: this empties `fragments` / `dloops` wholesale rather than going
         through _remove_fragment / _remove_dloop_by_uid, so every structure

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from sherpa.utils import rename_legacy_params
+from sherpa.utils import code_categories
 
 # Occupancy is cropped at recombination (Tracker._finalize), so every rate below is per unit
 # of the cell's PRE-OUTCOME lifetime, not per 8 h window.
@@ -55,7 +55,7 @@ def resolve_batch(batch_dir):
 
     frames, uid2tar, cfg_path = [], {}, None
     for leaf in leaves:
-        frames.append(rename_legacy_params(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str})))
+        frames.append(code_categories(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str})))
         for t in leaf.glob("*.tar"):
             uid2tar[t.stem] = str(t)
         for t in leaf.glob("*.tar.gz"):
@@ -159,7 +159,7 @@ def build_table(batch_dir, cache=None, *, n_threads=8, recompute=False):
                 changing=changing_params(dfp))
     cache = Path(cache) if cache else None
     if cache and cache.is_file() and not recompute:
-        return rename_legacy_params(pd.read_csv(cache, sep="\t", dtype={"uid": str})), meta
+        return pd.read_csv(cache, sep="\t", dtype={"uid": str}), meta
 
     tasks = [(u, uid2tar[u], fil, donor, dt_s) for u in dfp["uid"] if u in uid2tar]
     if int(n_threads) <= 1:
@@ -195,7 +195,7 @@ def _calibration_grid(pareto_path, dfp, params):
     for parent in list(Path(pareto_path).resolve().parents)[:4]:
         p = parent / "parameters_space.tsv"
         if p.is_file():
-            d = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
+            d = pd.read_csv(p, sep="\t", dtype={"uid": str})
             if set(params) <= set(d.columns):
                 return d[["uid", *params]].drop_duplicates(subset="uid")
     return dfp[["uid", *params]].drop_duplicates(subset="uid")
@@ -211,7 +211,7 @@ def load_pareto(pareto_path, observables, dfp, params):
     p = Path(pareto_path).expanduser().resolve()
     if not p.is_file():
         raise FileNotFoundError(f"pareto table not found: {p}")
-    m = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
+    m = pd.read_csv(p, sep="\t", dtype={"uid": str})
     if "uid" not in m.columns:
         raise ValueError(f"{p.name}: no uid column, this is not a jointfit pareto table")
 

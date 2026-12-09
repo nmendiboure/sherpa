@@ -78,8 +78,8 @@ DF_PARAMS = (
             ("rdh54_blocks_elongation",      "bool",     "categorical"),
             ("k_jump1_max",                  "float",    "continuous"),
             ("k_jump2",                      "float",    "continuous"),
-            ("shed_frags",                   "bool",     "categorical"),
-            ("anchor_dloops",                "bool",     "categorical"),
+            ("frags_on_move",                "str",      "categorical"),
+            ("dloops_on_move",               "str",      "categorical"),
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],
@@ -88,34 +88,39 @@ DF_PARAMS = (
     .sort_index()
 )
 
-# Names that older batches and YAMLs used, and their current name (README, "Naming of
-# parameters": k_X rate in 1/min, v_X speed in nt/min, tau_X time constant in min). The
-# simulation refuses the old keys (commands.prepare_simulation_data); the analyses read old
-# batches through rename_legacy_params, so every column carries the current name.
-LEGACY_PARAM_NAMES: Dict[str, str] = {
-    "r_on": "k_on",
-    "r_off1": "k_off1",
-    "r_dloop": "k_dloop",
-    "r_dext": "k_dext",
-    "r_clip": "k_clip",
-    "r_stop": "k_stop",
-    "r_jump1_max": "k_jump1_max",
-    "r_jump2": "k_jump2",
-    "r_resec": "v_resec",
-    "t_cut_tau": "tau_cut",
-    # removed parameters, kept for the batches that swept them
-    "r_off2": "k_off2",
-    "r_elong": "v_elong",
+# Categorical parameters: their YAML values, in the order of their numeric code. The analyses
+# work on float tables (metrics, random forest, posterior, PCA), so code_categories replaces
+# each value by its index here. The order is meaningful: how much of the search survives a move
+# of the filament (drop < keep < anchor), so a code can be read as an ordinal variable.
+CATEGORICAL_LEVELS: Dict[str, Tuple[str, ...]] = {
+    # what a jump of the filament does to its D-loops: they dissociate (drop), stay on their
+    # donor while the filament moves on (keep), or hold the filament in place (anchor)
+    "dloops_on_move": ("drop", "keep", "anchor"),
+    # what a jump does to its fragments (microhomology synapses)
+    "frags_on_move": ("drop", "keep"),
 }
 
 
-def rename_legacy_params(df: pd.DataFrame) -> pd.DataFrame:
-    """Columns of an older batch's parameter table under their current names
-    (LEGACY_PARAM_NAMES). A table that already uses them comes back unchanged.
-    A column present under both names keeps the current one."""
-    ren = {old: new for old, new in LEGACY_PARAM_NAMES.items()
-           if old in df.columns and new not in df.columns}
-    return df.rename(columns=ren) if ren else df
+def category_name(param: str, code: float) -> str:
+    """YAML value of a categorical parameter from its numeric code (tick labels)."""
+    return CATEGORICAL_LEVELS[param][int(round(float(code)))]
+
+
+def code_categories(df: pd.DataFrame) -> pd.DataFrame:
+    """A parameter table (parameters_space, completed_datasets) with each categorical value
+    replaced by its numeric code (CATEGORICAL_LEVELS), as the float-based analyses expect."""
+    cols = [c for c in CATEGORICAL_LEVELS if c in df.columns
+            and not pd.api.types.is_numeric_dtype(df[c])]
+    if not cols:
+        return df
+    df = df.copy()
+    for col in cols:
+        codes = {name: float(i) for i, name in enumerate(CATEGORICAL_LEVELS[col])}
+        bad = sorted({str(v) for v in df[col].dropna() if str(v).strip().lower() not in codes})
+        if bad:
+            raise ValueError(f"{col}: unknown value(s) {bad}, expected one of {list(codes)}")
+        df[col] = [codes[str(v).strip().lower()] if pd.notna(v) else np.nan for v in df[col]]
+    return df
 
 
 # Rate- and density-like parameters that span decades and are sampled on a log grid. Analyses that
@@ -127,7 +132,6 @@ LOG_PARAMS = frozenset({
     "k_off1",
     "k_dext",
     "k_clip",
-    "k_off2",       # batches run before l_mid (X0100, X1000); the simulation refuses it
     "k_stop",
     "k_jump1_max",
     "k_jump2",

@@ -282,11 +282,7 @@ def process_single_uid(
     # drifts with realized n_cells and contaminates sensitivity of near-0/1 rates.
     eps_logit = 1.0 / max(2.0 * float(n_cells_meta if n_cells_meta else n_cells), 2.0)
 
-    # Invasion length threshold under its successive names: l_commit (now),
-    # l_min (X1000), dloop_min_size (X0100 and the thesis grids).
-    l_min_col = next((c for c in ("l_commit", "l_min", "dloop_min_size") if c in p_row.columns),
-                     "l_commit")
-    l_min = float(p_row[l_min_col].iloc[0]) if l_min_col in p_row.columns else float("nan")
+    l_min = float(p_row["l_commit"].iloc[0]) if "l_commit" in p_row.columns else float("nan")
     mm_gap = float(p_row["mm_gap_rad51"].iloc[0]) if "mm_gap_rad51" in p_row.columns else float("nan")
     ksize = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
     # Smallest viable D-loop size: a fragment must reach l_commit before kdloop

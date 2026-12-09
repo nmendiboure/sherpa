@@ -45,7 +45,6 @@ from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.pipeline import sensitivity as S
 from sherpa.analysis.pipeline.config import AnalysisConfig
 from sherpa.analysis.pipeline.stages import _emit_posterior
-from sherpa.utils import rename_legacy_params
 
 COMBINE_FILE = "combination.yaml"
 
@@ -191,7 +190,7 @@ def run(cfg) -> Dict:
     head = next((t for t in ["all"] + [n for n, _ in sets] + obs
                  if D["ents"].get(t) is not None), None)
     if head is not None:
-        acc = rename_legacy_params(pd.read_csv(post / f"accepted_{head}.tsv", sep="\t", dtype={"uid": str}))
+        acc = pd.read_csv(post / f"accepted_{head}.tsv", sep="\t", dtype={"uid": str})
         ent = D["ents"][head]
         D.update({"posterior_tag": head, "ent": ent, "accepted": acc,
                   "spec": S.sloppy_spectrum(acc, changing, logp, lo, hi, prior_df=design,

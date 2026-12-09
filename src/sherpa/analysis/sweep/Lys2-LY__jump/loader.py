@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from sherpa.utils import rename_legacy_params
+from sherpa.utils import code_categories
 
 # Telegraph occupancy and contacts are cropped at the recombination time (see
 # Tracker._finalize), so every "fraction of time" below is a fraction of the
@@ -85,7 +85,7 @@ def resolve_batch(batch_dir):
 
     frames, uid2tar, cfg_path = [], {}, None
     for leaf in leaves:
-        frames.append(rename_legacy_params(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str})))
+        frames.append(code_categories(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str})))
         for t in leaf.glob("*.tar"):
             uid2tar[t.stem] = str(t)
         for t in leaf.glob("*.tar.gz"):
@@ -226,7 +226,7 @@ def build_study(grids, cache, *, n_threads=8, recompute=False):
     """
     cache = Path(cache)
     if cache.is_file() and not recompute:
-        merged = rename_legacy_params(pd.read_csv(cache, sep="\t", dtype={"uid": str, "grid": str}))
+        merged = pd.read_csv(cache, sep="\t", dtype={"uid": str, "grid": str})
         if set(merged["grid"]) == {n for n, _ in grids}:
             out = {}
             for name, gdir in grids:

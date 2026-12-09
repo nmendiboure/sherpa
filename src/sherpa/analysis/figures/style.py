@@ -58,8 +58,7 @@ _RC = {
 }
 
 # The manuscript's symbol for each YAML key, so a figure and the model description name the same
-# thing. YAML key and symbol agree by construction (k_on -> k_on, v_resec -> v_resec, ...); older
-# batches are read under the current names (utils.rename_legacy_params).
+# thing. YAML key and symbol agree by construction (k_on -> k_on, v_resec -> v_resec, ...).
 # A key that is absent falls back to itself, so a batch varying something new still draws.
 PARAM_LABELS: dict[str, str] = {
     # search / filament
@@ -71,9 +70,9 @@ PARAM_LABELS: dict[str, str] = {
     "k_jump1_max":          "$k_\\mathrm{jump1,max}$",
     "k_jump2":              "$k_\\mathrm{jump2}$",
     "tau_open":             "$\\tau_\\mathrm{open}$",
-    # what a relocation costs: switches (0/1), hence the indicator delta
-    "shed_frags":           "$\\delta_\\mathrm{shed}$",
-    "anchor_dloops":        "$\\delta_\\mathrm{anchor}$",
+    # what a jump does to what the filament holds: categorical (drop / keep / anchor), M for move
+    "frags_on_move":        "$M_\\mathrm{frag}$",
+    "dloops_on_move":       "$M_\\mathrm{dloop}$",
     # D-loop nucleation and reversal
     "k_dloop":              "$k_\\mathrm{dloop}$",
     "l_commit":             "$L_\\mathrm{commit}$",   # koff1 plateau and invasion threshold
@@ -94,21 +93,6 @@ PARAM_LABELS: dict[str, str] = {
 
     # Hi-C input
     "hic_epsilon":          "$\\varepsilon_\\mathrm{HiC}$",
-
-    # Batches run before l_mid (X0100, X1000) and the thesis grids: the simulation refuses these
-    # keys, but their parameter spaces still carry them (renamed r_ -> k_ on reading). Their symbols are the thesis ones, so
-    # none of them may be reused above (L_1/2 is joint_l_min, not l_half). Drop once no batch of
-    # that generation is analysed.
-    "k_off2":               "$k_\\mathrm{off2}$",
-    "koff2_ref_nt":         "$L_\\mathrm{ref}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",     # invasion threshold, now part of l_commit
-    "l_min":                "$L_\\mathrm{min}$",     # same, X1000 name
-    "koff1_clip_nt":        "$L_\\mathrm{clip}$",    # koff1 plateau, now part of l_commit
-    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",   # ~ 1000 / rdh54_per_kb
-    "joint_l_min":          "$L_{1/2}$",             # Hill gate on kdext
-    "joint_hill_n":         "$n_\\mathrm{Hill}$",
-    "n_dext":               "$n_\\mathrm{dext}$",  # steps of the extension (X1000), now 1
-    "v_elong":              "$v_\\mathrm{elong}$",  # Rad51 elongation speed (X1000), now instantaneous
 }
 
 # Unit of each parameter, printed ONLY where a value is read off an axis (the sweep dose-responses,
@@ -123,10 +107,6 @@ PARAM_UNITS: dict[str, str] = {
     "l_commit": "nt", "l_mid": "nt", "l_half": "nt",
     "mm_gap_rad51": "nt", "kmer_spacing": "nt",
     "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
-    # older batches
-    "k_off2": "min$^{-1}$", "koff2_ref_nt": "nt", "dloop_min_size": "nt",
-    "l_min": "nt", "koff1_clip_nt": "nt", "v_elong": "nt min$^{-1}$",
-    "dloop_mean_spacing": "nt", "joint_l_min": "nt",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure
@@ -145,6 +125,15 @@ def apply_style() -> None:
 
 def param_label(p: str) -> str:
     return PARAM_LABELS.get(str(p), str(p))
+
+
+def param_value(p: str, v) -> str:
+    """A parameter value as a figure shows it: the YAML word for a categorical one (its code
+    in the tables, utils.CATEGORICAL_LEVELS), the number otherwise."""
+    import sherpa.utils as utils
+    if str(p) in utils.CATEGORICAL_LEVELS:
+        return utils.category_name(str(p), v)
+    return f"{float(v):g}"
 
 
 def label_len(label: str) -> int:

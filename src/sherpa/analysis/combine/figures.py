@@ -18,7 +18,6 @@ from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, apply_style, param
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import score as SC
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
-from sherpa.utils import rename_legacy_params
 
 _YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
 _BEST = "#C1272D"     # the construct the theta are ranked on; lightness carries the rank (best = darkest)
@@ -41,7 +40,7 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
         if "dlc" in curves:
             p = v.calib / "fit" / f"dlc_scores_{v.donor}.tsv"
             if p.is_file():
-                t = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
+                t = pd.read_csv(p, sep="\t", dtype={"uid": str})
                 xc = dict(zip(t["uid"].astype(str), t["crosslinker"].astype(int)))
         what = (["dlc"] if "dlc" in curves else []) + (["ecdf"] if "dle" in curves else [])
         sims = {}
