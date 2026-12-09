@@ -1,4 +1,6 @@
 parameters:
+  # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
+  # l_X length (nt); see README, "Naming of parameters".
 #  force_seed: 275016858
 
   # --- Time discretization ----------------------------------------------
@@ -8,18 +10,19 @@ parameters:
   capture_every_min: 2
 
   # --- Kinetic rates ----------------------------------------------------
-  r_on:      1.2
-  r_off1:    0.7
-  r_dloop:   0.2
+  k_on:      1.2
+  k_off1:    0.7
+  k_dloop:   0.2
 
-  r_off2:
+  k_off2:
     [ 0, 0.0005, 0.00066, 0.00087, 0.0011, 0.0015, 0.002, 0.0026, 0.0035, 0.0046,
       0.006, 0.0079, 0.01, 0.014, 0.018, 0.024, 0.032, 0.042, 0.055, 0.072,
       0.096, 0.13, 0.17, 0.22, 0.29, 0.38, 0.5, 0.66, 0.87, 1.2,
       1.5, 2 ]
-  r_dext:    0.2
-  r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
-  r_elong:   300
+  k_dext:    0.2
+  k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
+  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= 30 nt, Rad1-Rad10) before kdext; placeholder, not fitted
+  v_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
@@ -28,21 +31,21 @@ parameters:
   l_min: 20           # min matched length for a fragment to become a D-loop
 
   # koff2 halves every l_half matched nt (counted in Rad51 triplets), equals
-  # r_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
+  # k_off2 at koff2_ref_nt, and is multiplied by S per mismatch. kdext is flat.
   l_half: 25
   koff2_ref_nt: 250
   reject_stringency_S: 1.3
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.16
-  r_jump2:     0.05
+  k_jump1_max: 0.16
+  k_jump2:     0.05
   tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
 
-  t_cut_tau: 22
-  r_resec:   65
+  tau_cut: 22
+  v_resec:   65
 
   # --- Other -------------------------------------------------------------
   hic_epsilon: 0.01
