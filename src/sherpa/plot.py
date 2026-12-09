@@ -626,10 +626,10 @@ def plot_ecdf_events(
     Plot ECDF curves for key event times.
 
     If donor is None:
-        - use global keys: "t_1st_association", "t_1st_dloop", "t_recombination"
+        - use global keys: "t_1st_association", "t_1st_dloop", "t_1st_dext"
     If donor is not None:
         - use donor-specific keys:
-          f"{donor}_t_1st_association", f"{donor}_t_1st_dloop", f"{donor}_t_recombination"
+          f"{donor}_t_1st_association", f"{donor}_t_1st_dloop", f"{donor}_t_1st_dext"
 
     Curves:
         - blue  : first association
@@ -638,14 +638,14 @@ def plot_ecdf_events(
     """
 
     if donor is None:
-        keys = ["t_1st_association", "t_1st_dloop", "t_recombination"]
+        keys = ["t_1st_association", "t_1st_dloop", "t_1st_dext"]
         title = f"{filament_name} – ECDF of global events"
         suffix = "global"
     else:
         keys = [
             f"{donor}_t_1st_association",
             f"{donor}_t_1st_dloop",
-            f"{donor}_t_recombination",
+            f"{donor}_t_1st_dext",
         ]
         title = f"{filament_name} – ECDF of events for donor {donor}"
         suffix = f"donor_{donor}"
@@ -695,11 +695,11 @@ def plot_ecdf_events(
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
-    color_map = {"association": "blue", "dloop": "red", "recombination": "green"}
+    color_map = {"association": "blue", "dloop": "red", "dext": "green"}
     label_map = {
         "association": "First association",
         "dloop": "First D-loop",
-        "recombination": "D-loop extension",
+        "dext": "D-loop extension",
     }
 
     for k, arr in curves:
@@ -712,8 +712,8 @@ def plot_ecdf_events(
             kind = "association"
         elif "t_1st_dloop" in k:
             kind = "dloop"
-        elif "t_recombination" in k:
-            kind = "recombination"
+        elif "t_1st_dext" in k:
+            kind = "dext"
         else:
             continue
 

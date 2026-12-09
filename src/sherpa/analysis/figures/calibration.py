@@ -237,7 +237,7 @@ def fourc_agreement_joint(D, out) -> list[Path]:
     chans = D.get("fourc_joint") or []
     if not chans:
         return []
-    # Fig. 2C names the batch ("of B4"); the bundle only knows its directory, so that stays manual
+    # the paper names the batch ("of B4"); the bundle only knows its directory, so that stays manual
     return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
                             title="4C contact share, joint best fit")
 
@@ -510,7 +510,7 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
         fr = m[m["is_pareto"]].sort_values("d_dlc")
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
                 label="Pareto front")
-    if not show_pareto:      # Fig. 2D (the Pareto version) drops the star
+    if not show_pareto:      # the Pareto version drops the star
         ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9,
                 zorder=6, ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
     cap = 1.12 * acc_joint

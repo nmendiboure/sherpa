@@ -134,7 +134,7 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
 
 def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame, *, max_weight_ratio: float = 4.0,
               n_cells: int = 0) -> float:
-    """chi^2 of the simulated recombination ECDF against the WT, at the measured timepoints only.
+    """chi^2 of the simulated D-loop extension ECDF against the WT, at the measured timepoints only.
 
     Not a whole-curve distance: the WT has four points and everything between them is
     interpolation, not data. Scoring the shape in between would penalise a sim for not being a

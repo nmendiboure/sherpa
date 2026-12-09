@@ -388,18 +388,18 @@ def _process_cells(cells_list: list[int], meta: dict):
     )
 
     # ECDF placeholders
-    # {d}_t_recombination is the first extension on donor d: its ECDF is the
+    # {d}_t_1st_dext is the first extension on donor d: its ECDF is the
     # DLE, the fraction of broken molecules extended on d (Piazza 2019).
     ecdf_dict = {
         "t_1st_association": np.zeros(timepoints),
         "t_1st_dloop": np.zeros(timepoints),
-        "t_recombination": np.zeros(timepoints),
+        "t_1st_dext": np.zeros(timepoints),
         "t_stop": np.zeros(timepoints),
     }
     for d in donors:
         ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_1st_dloop"] = np.zeros(timepoints)
-        ecdf_dict[f"{d}_t_recombination"] = np.zeros(timepoints)
+        ecdf_dict[f"{d}_t_1st_dext"] = np.zeros(timepoints)
 
     # -------------------------------------------------
     # Precompute 4C windows
@@ -425,7 +425,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # once in Finalization -- avoids millions of per-event Python dict/row
     # allocations on dloop-heavy sims) ----------
     _dloop_cols = ("size", "period", "chr", "bin", "type",
-                   "t_creation", "t_recombination", "t_microhomology", "time_to_dloop",
+                   "t_creation", "t_dext", "t_microhomology", "time_to_dloop",
                    "tail_3p", "t_clip")
     dloops_parts: dict[str, list] = {k: [] for k in _dloop_cols}
     dloops_cell_parts: list = []
@@ -499,7 +499,7 @@ def _process_cells(cells_list: list[int], meta: dict):
         "bin",
         "donor",
         "t_creation",
-        "t_recombination",
+        "t_dext",
         "t_microhomology",
         "time_to_dloop",
         "tail_3p",
@@ -513,7 +513,7 @@ def _process_cells(cells_list: list[int], meta: dict):
         bin_arr     = np.concatenate(dloops_parts["bin"])
         donor_arr   = np.concatenate(dloops_parts["type"])
         tcreat_arr  = np.concatenate(dloops_parts["t_creation"])
-        trecomb_arr = np.concatenate(dloops_parts["t_recombination"])
+        tdext_arr   = np.concatenate(dloops_parts["t_dext"])
         tmicro_arr  = np.concatenate(dloops_parts["t_microhomology"])
         ttodl_arr   = np.concatenate(dloops_parts["time_to_dloop"])
         tail_arr    = np.concatenate(dloops_parts["tail_3p"])
@@ -529,10 +529,10 @@ def _process_cells(cells_list: list[int], meta: dict):
             bin_codes.astype(np.int32),
             categories=[f"{k >> 32}:{k & 0xFFFFFFFF}" for k in uniq_keys.tolist()],
         )
-        # -1 sentinel ("never recombined") -> missing. The legacy list of ints and
+        # -1 sentinel ("never extended") -> missing. The legacy list of ints and
         # None became float64 (written "123.0"), or int64 when nothing was missing.
-        never = trecomb_arr == -1
-        trecomb_col = np.where(never, np.nan, trecomb_arr) if never.any() else trecomb_arr.astype(np.int64)
+        never = tdext_arr == -1
+        tdext_col = np.where(never, np.nan, tdext_arr) if never.any() else tdext_arr.astype(np.int64)
         # Same sentinel for t_clip: -1 = never clipped (terminal, or reversed first).
         unclipped = tclip_arr == -1
         tclip_col = np.where(unclipped, np.nan, tclip_arr) if unclipped.any() else tclip_arr.astype(np.int64)
@@ -544,7 +544,7 @@ def _process_cells(cells_list: list[int], meta: dict):
             "bin"               : bin_cat,
             "donor"             : donor_arr.tolist(),
             "t_creation"        : tcreat_arr,
-            "t_recombination"   : trecomb_col,
+            "t_dext"            : tdext_col,
             "t_microhomology"   : tmicro_arr,
             "time_to_dloop"     : ttodl_arr,
             "tail_3p"           : tail_arr,
@@ -811,8 +811,8 @@ def _save_and_plot(
             ratio_sources = {
                 "DLC": (aggr_crosslinked_dlc_dict[d1][xc1_idx],
                         aggr_crosslinked_dlc_dict[d2][xc1_idx]),
-                "DLE": (ecdf_dict.get(f"{d1}_t_recombination"),
-                        ecdf_dict.get(f"{d2}_t_recombination")),
+                "DLE": (ecdf_dict.get(f"{d1}_t_1st_dext"),
+                        ecdf_dict.get(f"{d2}_t_1st_dext")),
             }
             for agg_type, (arr1, arr2) in ratio_sources.items():
                 if agg_type not in ratio_types or arr1 is None or arr2 is None:
