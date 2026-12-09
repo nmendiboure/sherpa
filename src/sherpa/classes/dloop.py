@@ -17,8 +17,15 @@ class Dloop(object):
         'donor_bin_idx',
         'donor_id',
         'is_ontarget',
-        # Per-step fate probabilities, set once by Filament._set_fate_probs:
-        # u < p_off -> koff2, p_off <= u < p_any -> kdext.
+        # 3' non-homologous tail (nt): filament 3' of the joint that cannot pair
+        # with this donor in register (Filament._tail_3p). 0 = terminal joint.
+        'tail_3p',
+        # True while an internal joint (tail_3p >= TAIL_CLIP_NT) still carries
+        # its 3' flap: it must be clipped (kclip, Rad1-Rad10) before kdext.
+        'needs_clip',
+        # Per-step fate probabilities, set by Filament._set_fate_probs at
+        # creation and again after a clip: u < p_off -> koff2, p_off <= u <
+        # p_any -> kclip if needs_clip, else kdext.
         'p_off',
         'p_any',
     )
@@ -59,6 +66,9 @@ class Dloop(object):
 
         self.donor_bin_idx: int     = donor_bin_idx
         self.is_ontarget: bool    = donor_id >= 0
+
+        self.tail_3p: int           = 0
+        self.needs_clip: bool       = False
 
         self.p_off: float           = 0.0
         self.p_any: float           = 0.0

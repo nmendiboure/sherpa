@@ -1,5 +1,5 @@
-# The two Hill gates of the model, for the thesis slides: the D-loop size gate on r_dext
-# (filament.py, 1 - S(L)) and the tau_open gate on r_jump1 (simulation.py).
+# The two Hill gates of the model, for the thesis slides: the D-loop size gate on k_dext
+# (filament.py, 1 - S(L)) and the tau_open gate on k_jump1 (simulation.py).
 from pathlib import Path
 
 import matplotlib as mpl
@@ -50,7 +50,7 @@ def draw_gate(ax, x, y, half, label, n, xlabel, ylabel, xmax, xticks):
 
 
 def plot_dext_gate(out, l_half=80, n=4):
-    # kdext = r_dext * (1 - S(L)),  1 - S(L) = L^n / (L_half^n + L^n)
+    # kdext = k_dext * (1 - S(L)),  1 - S(L) = L^n / (L_half^n + L^n)
     L = np.linspace(0, 290, 600)
     fig, ax = plt.subplots(figsize=(3.4, 2.4))
     draw_gate(ax, L, hill(L, l_half, n), l_half, rf"$L_{{1/2}}$ = {l_half} nt", n,
@@ -61,7 +61,7 @@ def plot_dext_gate(out, l_half=80, n=4):
 
 
 def plot_tau_open_gate(out, tau_open_min=180, n=2):
-    # kjump1(t) = r_jump1_max * t^n / (tau_open^n + t^n),  t = 0 at the HO cut
+    # kjump1(t) = k_jump1_max * t^n / (tau_open^n + t^n),  t = 0 at the HO cut
     t_h = np.linspace(0, 15, 600)
     tau_h = tau_open_min / 60
     fig, ax = plt.subplots(figsize=(3.4, 2.4))

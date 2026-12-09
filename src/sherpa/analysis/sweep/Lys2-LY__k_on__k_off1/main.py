@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-#   python src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
+#   python src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py -b <batch dir> [-o OUT]
 #     [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ import summary as SM                                                    # noqa: 
 
 # The rates the model is run at elsewhere (yaml/Lys2_LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.
-REF = {"r_on": 1.2, "r_off1": 0.7}
+REF = {"k_on": 1.2, "k_off1": 0.7}
 
-X, Y = "r_on", "r_off1"
+X, Y = "k_on", "k_off1"
 
 
 def _nearest(levels, value):
@@ -197,7 +197,7 @@ def main(argv=None):
     df = add_derived(df, n_cells)
     ref = {X: _ref(dfp, X, args.ref_kon), Y: _ref(dfp, Y, args.ref_koff1)}
     
-    held = {p: float(dfp[p].iloc[0]) for p in ("r_jump1_max", "r_jump2", "tau_open", "r_dloop")
+    held = {p: float(dfp[p].iloc[0]) for p in ("k_jump1_max", "k_jump2", "tau_open", "k_dloop")
             if p in dfp.columns}
     print(f"[kon] {len(df)} sims · {df[X].nunique()} x {df[Y].nunique()} grid · donor={donor} "
           f"· n_cells={n_cells} -> {out}")

@@ -81,7 +81,7 @@ def grid_rows(sm, spec, df, n_cells):
     add(f"{tag}yield_spread_by_exposure", C.spread(df, "f_away", "P__t_recombination"),
         "median p90-p10 of yield in 12 log bins of f_away (0 = one curve)")
 
-    if y == "r_jump2":
+    if y == "k_jump2":
         # --- Fig S3C, iso-exposure diagonals ---------------------------------------------
         for off, ratio, f_away, sel in FG.iso_series(df, spec):
             p = sel["P__t_recombination"]

@@ -95,7 +95,7 @@ class AnalysisConfig:
     screen_keep_frac: float = 0.75
     # ^ A level is kept when its acceptance rate is >= this fraction of the best level's rate.
     #   The posterior's constrained/rf_importance say a parameter matters but not WHERE to cut --
-    #   on X1300M r_off1's posterior interval was 0.95x the prior's width ("no information") while
+    #   on X1300M k_off1's posterior interval was 0.95x the prior's width ("no information") while
     #   its best level still accepted 2.3x more often than its worst. Per-level rate catches that.
     #   0.75 keeps the shoulder of a peak and drops the tail; 1.0 keeps only the argmax (follows
     #   binomial noise), 0.5 keeps nearly everything on a shallow profile.
@@ -112,14 +112,14 @@ class AnalysisConfig:
     screen_flat_p: float = 0.05
     # ^ 'flat' (candidate for being fixed) requires BOTH tests to fail to reject homogeneity:
     #   chi^2 on (level x accepted) AND Kruskal-Wallis on the composite rank -- they ask different
-    #   questions. On X1300M r_jump2 was flat on the acceptance test alone (p=0.34) yet carried 37%
+    #   questions. On X1300M k_jump2 was flat on the acceptance test alone (p=0.34) yet carried 37%
     #   of the 4C-4h score variance; fixing it on that one test would have been the expensive
     #   mistake of that campaign.
 
     screen_passes: int = 2
     # ^ Pass 1 reads each parameter over the whole design; pass 2 re-reads it inside the box pass 1
     #   kept. A marginal profile averages over every other parameter and smears a ridge -- on
-    #   X1300M the r_dext optimum shifts with joint_l_min, and only pass 2 shows it. 1 disables it.
+    #   X1300M the k_dext optimum shifts with joint_l_min, and only pass 2 shows it. 1 disables it.
 
     screen_cond_top_k: int = 5
     # ^ Pass 2 conditions on this many parameters -- the ones with the most contrast in pass 1,

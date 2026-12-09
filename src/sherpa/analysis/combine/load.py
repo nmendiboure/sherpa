@@ -20,6 +20,7 @@ import pandas as pd
 import yaml
 
 import sherpa.analysis.io.batch as io_batch
+from sherpa.utils import rename_legacy_params
 
 # the observables a calibration can score, in the order every table uses them
 CHANNELS = ("dlc", "dle", "4c2h", "4c4h")
@@ -90,7 +91,7 @@ def load_calibration(calib_dir) -> CalibView:
         donor = paretos[0].name[len("pareto_"):-len(".tsv")]
     else:                                   # several donors scored: the batch's first, as the stages draw
         donor = donors[0]
-    scores = pd.read_csv(calib / "jointfit" / f"pareto_{donor}.tsv", sep="\t", dtype={"uid": str})
+    scores = rename_legacy_params(pd.read_csv(calib / "jointfit" / f"pareto_{donor}.tsv", sep="\t", dtype={"uid": str}))
     missing = [f"d_{k}" for k in observables if f"d_{k}" not in scores.columns]
     if missing:
         raise ValueError(f"{calib}: pareto_{donor}.tsv lacks {missing}; re-run its jointfit")

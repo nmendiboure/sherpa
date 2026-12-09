@@ -395,7 +395,7 @@ def process_single_uid(
     rec["global__recomb__cellpos_rate__raw__rate"]              = safe_rate(n_rec_pos_cells, n_cells)
     rec["global__recomb__cellpos_rate__raw__logit"]             = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
     rec["global__recomb__cellpos_rate__cond_dloop__rate"]       = cond_rate(float(n_rec_pos_cells), float(n_dloop_pos_cells))
-    # Extensions go on after the first one until the search stops (r_stop).
+    # Extensions go on after the first one until the search stops (k_stop).
     n_ext_arr = row_or_empty(df_cell_stats, "n_recomb")
     if n_ext_arr.size > 0:
         rec["global__recomb__count__per_cell__mean"]            = safe_mean(n_ext_arr)

@@ -24,7 +24,7 @@ LABELS = {
 }
 
 # the three knobs of the telegraph, in the order they are always listed
-KNOBS = ("r_jump1_max", "tau_open", "r_jump2")
+KNOBS = ("k_jump1_max", "tau_open", "k_jump2")
 
 
 def _lab(k):

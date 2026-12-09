@@ -21,9 +21,9 @@ from sherpa.analysis.sweep import common as C                          # noqa: E
 
 # The reference point of the study: the slice every ladder and time course is drawn through.
 # A value between two simulated levels is snapped to the nearer one (and the snap is printed).
-REF = {"r_jump1_max": 0.30, "tau_open": 180.0, "r_jump2": 0.05}
-LOG_Y = {"tau_open": False, "r_jump2": True}
-X = "r_jump1_max"
+REF = {"k_jump1_max": 0.30, "tau_open": 180.0, "k_jump2": 0.05}
+LOG_Y = {"tau_open": False, "k_jump2": True}
+X = "k_jump1_max"
 
 
 def _ref(dfp, param, override=None):
@@ -78,7 +78,7 @@ def analyse_grid(name, grid_dir, df, outdir, sm, *, fmt="pdf", heavy=True, ref_x
     made = [FG.fig_exposure(df, spec, outdir, fmt),
             FG.fig_outcomes(df, spec, outdir, fmt),
             FG.fig_speed(df, spec, outdir, fmt)]
-    if y == "r_jump2":
+    if y == "k_jump2":
         made.append(FG.fig_isoexposure(df, spec, outdir, fmt))
         made.append(FG.fig_yield_speed(df, spec, outdir, fmt))
     SM.grid_rows(sm, spec, df, n_cells)
@@ -154,10 +154,10 @@ def main(argv=None):
     ap.add_argument("--no-heavy", action="store_true",
                     help="skip trans_timecourse / genome_4c (they read the ~5 MB contact arrays)")
     ap.add_argument("--ref-x", type=float, default=None,
-                    help=f"reference k_jump1,max slice, overrides REF ({REF['r_jump1_max']:g})")
+                    help=f"reference k_jump1,max slice, overrides REF ({REF['k_jump1_max']:g})")
     ap.add_argument("--ref-y", type=float, default=None,
                     help=f"reference tau_open / k_jump2 slice, overrides REF "
-                         f"({REF['tau_open']:g} / {REF['r_jump2']:g})")
+                         f"({REF['tau_open']:g} / {REF['k_jump2']:g})")
     args = ap.parse_args(argv)
 
     grids = [g for root in args.batch for g in L.discover_grids(root)]
@@ -173,7 +173,7 @@ def main(argv=None):
     tables = L.build_study(grids, out / "mobility_table.tsv",
                            n_threads=args.threads, recompute=args.recompute)
 
-    ys = [y for y in ("r_jump2", "tau_open")
+    ys = [y for y in ("k_jump2", "tau_open")
           if any(y in tables[n][1]["changing"] for n, _ in grids)]
     sm = C.Summary(X, *ys)
     specs = {}
@@ -198,8 +198,8 @@ def main(argv=None):
         frames = []
         for name, spec in specs.items():
             d = tables[name][0]
-            if spec["y"] == "r_jump2":
-                frames.append((spec, d.assign(dwell_nominal=1.0 / d["r_jump2"]), "dwell_nominal", True))
+            if spec["y"] == "k_jump2":
+                frames.append((spec, d.assign(dwell_nominal=1.0 / d["k_jump2"]), "dwell_nominal", True))
             else:
                 frames.append((spec, d, "tau_open", False))
         print(f"[jump] cross-grid collapse -> {FG.fig_collapse(frames, out, args.fmt)}")

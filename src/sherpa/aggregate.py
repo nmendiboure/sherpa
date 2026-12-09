@@ -425,7 +425,8 @@ def _process_cells(cells_list: list[int], meta: dict):
     # once in Finalization -- avoids millions of per-event Python dict/row
     # allocations on dloop-heavy sims) ----------
     _dloop_cols = ("size", "period", "chr", "bin", "type",
-                   "t_creation", "t_recombination", "t_microhomology", "time_to_dloop")
+                   "t_creation", "t_recombination", "t_microhomology", "time_to_dloop",
+                   "tail_3p", "t_clip")
     dloops_parts: dict[str, list] = {k: [] for k in _dloop_cols}
     dloops_cell_parts: list = []
 
@@ -500,7 +501,9 @@ def _process_cells(cells_list: list[int], meta: dict):
         "t_creation",
         "t_recombination",
         "t_microhomology",
-        "time_to_dloop"
+        "time_to_dloop",
+        "tail_3p",
+        "t_clip",
     ]
     if dloops_cell_parts:
         dloops_cell_arr = np.concatenate(dloops_cell_parts)
@@ -513,6 +516,8 @@ def _process_cells(cells_list: list[int], meta: dict):
         trecomb_arr = np.concatenate(dloops_parts["t_recombination"])
         tmicro_arr  = np.concatenate(dloops_parts["t_microhomology"])
         ttodl_arr   = np.concatenate(dloops_parts["time_to_dloop"])
+        tail_arr    = np.concatenate(dloops_parts["tail_3p"])
+        tclip_arr   = np.concatenate(dloops_parts["t_clip"])
 
         # "chr:bin" key as a categorical: some sims carry tens of millions of
         # D-loop rows but only a few thousand distinct bins, so the strings are
@@ -528,6 +533,9 @@ def _process_cells(cells_list: list[int], meta: dict):
         # None became float64 (written "123.0"), or int64 when nothing was missing.
         never = trecomb_arr == -1
         trecomb_col = np.where(never, np.nan, trecomb_arr) if never.any() else trecomb_arr.astype(np.int64)
+        # Same sentinel for t_clip: -1 = never clipped (terminal, or reversed first).
+        unclipped = tclip_arr == -1
+        tclip_col = np.where(unclipped, np.nan, tclip_arr) if unclipped.any() else tclip_arr.astype(np.int64)
 
         df_dloops = pd.DataFrame({
             "cell"              : dloops_cell_arr,
@@ -539,6 +547,8 @@ def _process_cells(cells_list: list[int], meta: dict):
             "t_recombination"   : trecomb_col,
             "t_microhomology"   : tmicro_arr,
             "time_to_dloop"     : ttodl_arr,
+            "tail_3p"           : tail_arr,
+            "t_clip"            : tclip_col,
         })[cols]
     else:
         df_dloops = pd.DataFrame(columns=cols)
@@ -648,7 +658,7 @@ def _save_and_plot(
      ) = totals
 
     # Save dataframes. Gzipped: these are plain text and by far the largest files
-    # on disk for dloop-heavy sims (a permissive l_commit/r_dloop corner can
+    # on disk for dloop-heavy sims (a permissive l_commit/k_dloop corner can
     # produce tens of millions of D-loop rows -- hundreds of MB uncompressed).
     # compresslevel=1 keeps the extra aggregation time negligible (a few seconds
     # even on the largest observed files) while still cutting size by 2.5-3x.

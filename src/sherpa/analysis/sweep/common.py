@@ -332,7 +332,7 @@ def ratio(num, den):
 
 def positive(df, *cols):
     """Split off the rows a log axis cannot hold: returns (rows where every col > 0, the rest).
-    Everything here bins and plots in log space, so a 0 level (e.g. an r_stop = 0 'search never
+    Everything here bins and plots in log space, so a 0 level (e.g. an k_stop = 0 'search never
     stops' baseline) belongs beside the maps, not on them."""
     keep = np.ones(len(df), bool)
     for c in cols:

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
+from sherpa.utils import rename_legacy_params
 
 # The commitment stage lives on a NASCENT D-loop: kdext (extension = recombination, terminal,
 # gated by joint_l_min + reject_stringency_S) races koff2 (flat spontaneous reversal). This sweep
@@ -85,7 +86,7 @@ def resolve_batch(batch_dir):
     if not leaves:
         raise FileNotFoundError(f"no parameters_space.tsv under {root}")
 
-    dfp = pd.concat([pd.read_csv(l / "parameters_space.tsv", sep="\t", dtype={"uid": str})
+    dfp = pd.concat([rename_legacy_params(pd.read_csv(l / "parameters_space.tsv", sep="\t", dtype={"uid": str}))
                      for l in leaves], ignore_index=True).drop_duplicates(subset="uid")
 
     uid2dir = {}
@@ -232,7 +233,7 @@ def build_table(batch_dir, cache=None, *, n_threads=8, recompute=False):
                 changing=changing_params(dfp))
     cache = Path(cache) if cache else None
     if cache and cache.is_file() and not recompute:
-        return pd.read_csv(cache, sep="\t", dtype={"uid": str}), meta
+        return rename_legacy_params(pd.read_csv(cache, sep="\t", dtype={"uid": str})), meta
 
     tasks = [(u, uid2dir[u], fil, donor, dt_s) for u in dfp["uid"] if u in uid2dir]
     if int(n_threads) <= 1:
@@ -260,7 +261,7 @@ def _calibration_grid(pareto_path, dfp, params):
     for parent in list(Path(pareto_path).resolve().parents)[:4]:
         p = parent / "parameters_space.tsv"
         if p.is_file():
-            d = pd.read_csv(p, sep="\t", dtype={"uid": str})
+            d = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
             if set(params) <= set(d.columns):
                 return d[["uid", *params]].drop_duplicates(subset="uid")
     return dfp[["uid", *params]].drop_duplicates(subset="uid")
@@ -268,13 +269,13 @@ def _calibration_grid(pareto_path, dfp, params):
 
 def load_pareto(pareto_path, observables, dfp, params):
     """A jointfit pareto table placed on the sweep's axes: one row per theta, its summed chi^2 over
-    `observables`, and the (r_dext, r_off2) it was simulated at. The distances are chi^2 statistics,
+    `observables`, and the (k_dext, k_off2) it was simulated at. The distances are chi^2 statistics,
     so they add -- the same sum the jointfit stage writes as d_joint_<members>, recomputed here for
     whatever subset the user asked for."""
     p = Path(pareto_path).expanduser().resolve()
     if not p.is_file():
         raise FileNotFoundError(f"pareto table not found: {p}")
-    m = pd.read_csv(p, sep="\t", dtype={"uid": str})
+    m = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
     if "uid" not in m.columns:
         raise ValueError(f"{p.name}: no uid column, this is not a jointfit pareto table")
 

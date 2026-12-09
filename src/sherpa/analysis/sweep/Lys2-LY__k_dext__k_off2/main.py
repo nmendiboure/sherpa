@@ -2,7 +2,7 @@
 #
 # Canonical launch: -b the batch that holds the RECORDS, --pareto the calibrated batch's fit table.
 #
-#   PYTHONPATH=src python src/sherpa/analysis/sweep/Lys2-LY__r_dext__r_off2/main.py \
+#   PYTHONPATH=src python src/sherpa/analysis/sweep/Lys2-LY__k_dext__k_off2/main.py \
 #     -b   .../factors/Lys2-LY__r_dext__r_off2 \
 #     --pareto .../factors/Lys2-LY__r_dext__r_off2M/calib-<name>/jointfit/pareto_LYS2.tsv
 #
@@ -30,7 +30,7 @@ import loader as L                                                      # noqa: 
 import figures as FG                                                   # noqa: E402
 import summary as SM                                                   # noqa: E402
 
-X, Y = "r_dext", "r_off2"
+X, Y = "k_dext", "k_off2"
 
 
 def report(df, best, observables):
@@ -130,7 +130,7 @@ def main(argv=None):
         best = pareto.nsmallest(k, "d_joint")
         best.sort_values("d_joint").to_csv(out / "jointfit_best.tsv", sep="\t", index=False)
 
-    held = {p: float(dfp[p].iloc[0]) for p in ("r_on", "r_off1", "r_dloop", "joint_l_min",
+    held = {p: float(dfp[p].iloc[0]) for p in ("k_on", "k_off1", "k_dloop", "joint_l_min",
                                                "reject_stringency_S", "dloop_min_size")
             if p in dfp.columns}
     print(f"[dext] {len(df)} sims · {df[X].nunique()} x {df[Y].nunique()} grid · donor={donor} "

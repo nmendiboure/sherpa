@@ -10,6 +10,7 @@ import yaml
 
 import sherpa.analysis.io.loader as loader
 import sherpa.utils as utils
+from sherpa.utils import rename_legacy_params
 
 
 def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:
@@ -68,16 +69,16 @@ def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List
     batch_dir = Path(batch_dir).expanduser().resolve()
     manifest = batch_dir / "manifest.tsv"
     if manifest.is_file():
-        man = pd.read_csv(manifest, sep="\t", dtype={"uid": str})
+        man = rename_legacy_params(pd.read_csv(manifest, sep="\t", dtype={"uid": str}))
         sim_dirs = {r.uid: str(r.sim_path) for r in man.itertuples(index=False)
                     if isinstance(r.sim_path, str)}
         sim_dirs = _relocate_sim_dirs(sim_dirs, batch_dir)
-        df_params = pd.read_csv(batch_dir / "completed_datasets.tsv", sep="\t", dtype={"uid": str})
+        df_params = rename_legacy_params(pd.read_csv(batch_dir / "completed_datasets.tsv", sep="\t", dtype={"uid": str}))
         cfg_path = batch_dir / "config.yaml"
     else:
         params_path, yaml_path, avail = loader.scan_batch_dir(batch_dir)
         sim_dirs = {u: str(batch_dir / u) for u in avail}
-        df_params = pd.read_csv(params_path, sep="\t", dtype={"uid": str})
+        df_params = rename_legacy_params(pd.read_csv(params_path, sep="\t", dtype={"uid": str}))
         cfg_path = Path(yaml_path)
 
     with open(cfg_path, encoding="utf-8") as f:

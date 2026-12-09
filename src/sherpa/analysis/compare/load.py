@@ -10,6 +10,7 @@ import pandas as pd
 import yaml
 
 import sherpa.utils as utils
+from sherpa.utils import rename_legacy_params
 
 # The four observables, in the order every table and every figure uses them.
 CHANNELS = ("dlc", "dle", "4c2h", "4c4h")
@@ -107,7 +108,7 @@ def _score_table(fit: Path, channel: str, donor: str) -> Optional[pd.DataFrame]:
                      else f"{channel}_scores.tsv")
     if not p.is_file():
         return None
-    df = pd.read_csv(p, sep="\t", dtype={"uid": str})
+    df = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
     return df[["uid", f"d_{channel}"]]
 
 
@@ -126,7 +127,7 @@ def load_batch(calib_dir, cfg) -> BatchView:
         Path(record["batch_dir"]).is_dir() else calib.parent
     donor = _donor(batch_dir, cfg.donor)
 
-    design = pd.read_csv(batch_dir / "completed_datasets.tsv", sep="\t", dtype={"uid": str})
+    design = rename_legacy_params(pd.read_csv(batch_dir / "completed_datasets.tsv", sep="\t", dtype={"uid": str}))
     parts, channels = [], []
     for ch in CHANNELS:
         t = _score_table(calib / "fit", ch, donor)
@@ -158,7 +159,7 @@ def load_batch(calib_dir, cfg) -> BatchView:
     accepted: Dict[str, pd.DataFrame] = {}
     for p in sorted((calib / "posterior").glob(f"accepted_*_{donor}.tsv")):
         tag = p.name[len("accepted_"):-len(f"_{donor}.tsv")]
-        acc = pd.read_csv(p, sep="\t", dtype={"uid": str})[["uid"]]
+        acc = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))[["uid"]]
         accepted[tag] = acc.merge(design, on="uid", how="inner")
 
     return BatchView(
