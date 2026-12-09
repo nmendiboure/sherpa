@@ -60,6 +60,7 @@ DF_PARAMS = (
             ("l_half",                       "float",    "continuous"),
             ("l_mid",                        "float",    "continuous"),
             ("l_commit",                     "int",      "discrete"),
+            ("l_flap",                       "int",      "discrete"),
             ("mm_gap_rad51",                 "int",      "discrete"),
             ("reject_stringency_S",          "float",    "continuous"),
             ("n_cells",                      "int",      "discrete"),

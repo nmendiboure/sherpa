@@ -20,7 +20,8 @@ parameters:
       0.192, 0.242, 0.303, 0.381, 0.479, 0.602, 0.756, 0.95, 1.2, 1.5,
       1.9 ]
   k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
-  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= 30 nt, Rad1-Rad10) before kdext; placeholder, not fitted
+  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= l_flap, Rad1-Rad10) before kdext; placeholder, not fitted
+  l_flap:    30      # shortest 3' tail (nt) that needs a clip; shorter ones Pol delta trims (Paques & Haber 1997); fixed
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7

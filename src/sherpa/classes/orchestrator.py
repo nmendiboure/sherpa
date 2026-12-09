@@ -220,6 +220,7 @@ class SimulationsOrchestrator:
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
             k_dext=dparams["k_dext"],
             k_clip=dparams["k_clip"],
+            l_flap=dparams["l_flap"],
             l_mid=dparams["l_mid"],
             l_half=dparams["l_half"],
             reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
