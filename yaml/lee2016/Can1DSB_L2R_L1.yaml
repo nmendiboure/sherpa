@@ -1,4 +1,6 @@
 parameters:
+  # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
+  # l_X length (nt); see README, "Naming of parameters".
 #  force_seed: 275016858
 
   # --- Time discretization ----------------------------------------------
@@ -8,19 +10,20 @@ parameters:
   capture_every_min: 2
 
   # --- Kinetic rates ----------------------------------------------------
-  r_on:      1.2
-  r_off1:    0.7
-  r_dloop:   0.2
+  k_on:      1.2
+  k_off1:    0.7
+  k_dloop:   0.2
 
-  r_dext:    0.2
-  r_stop:    0.01    # search stops after the first extension (Srs2); 0 = srs2 deletion
+  k_dext:    0.2
+  k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
+  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= 30 nt, Rad1-Rad10) before kdext; placeholder, not fitted
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
   mm_gap_rad51: 4
   l_commit: 20      # koff1 plateau and min matched length to invade (Qi 2015: ~15 nt)
 
-  # koff2 = r_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
+  # koff2 = k_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
   # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
   # probability 1/2, and koff2 halves every l_half nt around it.
   l_mid: 93
@@ -29,14 +32,14 @@ parameters:
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.16
-  r_jump2:     0.05
+  k_jump1_max: 0.16
+  k_jump2:     0.05
   tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
 
-  t_cut_tau: 22
-  r_resec:   65
+  tau_cut: 22
+  v_resec:   65
 
   # --- Other -------------------------------------------------------------
   hic_epsilon: 0.01
