@@ -55,8 +55,8 @@ parameters:
   rdh54_per_kb: 5
   rdh54_blocks_elongation: true
   n_cells: 6000
-  shed_frags: true
-  anchor_dloops: true
+  frags_on_move:  drop     # drop | keep: what a jump of the filament does to its fragments
+  dloops_on_move: anchor   # drop | keep | anchor: same for its D-loops (anchor = no jump while one exists)
   seed_zero: 1999
 
 plots:
