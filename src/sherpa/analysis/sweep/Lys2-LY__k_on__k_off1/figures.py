@@ -13,14 +13,14 @@ from sherpa.analysis.sweep import common as C
 
 
 # One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site, i.e. one
-# synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as Fig. 4
+# synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as the paper
 # does, and a per-sample ratio keeps the word "sample".
 SAMPLES_H = "8-mer contacted per hour"
 SAMPLES_CELL = "8-mer contacted per cell"
 
 
 # =======================================================================================
-# sampling -- what the two rates deliver, and the ceiling koff1 puts on it (Fig. 4A)
+# sampling -- what the two rates deliver, and the ceiling koff1 puts on it
 # =======================================================================================
 def fig_sampling(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2, cbars=2)
@@ -42,13 +42,13 @@ def fig_sampling(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# outcome_maps -- the three steps of the search on one [0, 1] scale (Fig. S4C)
+# outcome_maps -- the three steps of the search on one [0, 1] scale
 # =======================================================================================
 def fig_outcomes(df, x, y, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
     panels = [("P__t_1st_association", C.REACH),
               ("P__t_1st_dloop", "Cell forming at least 1 D-loop\nwith LYS2"),
-              ("P__t_recombination", C.EXTEND)]
+              ("P__t_1st_dext", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = C.heat(ax, df, x, y, m, vmin=0.0, vmax=1.0, title=ttl)
     for ax in axes[1:]:
@@ -58,7 +58,7 @@ def fig_outcomes(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# efficiency -- what a visit is worth, and what the sampling costs in specificity (Fig. S4D)
+# efficiency -- what a visit is worth, and what the sampling costs in specificity
 # =======================================================================================
 def fig_efficiency(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2)
@@ -87,12 +87,12 @@ def fig_load(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# first_passage -- the ECDFs: plateau = fraction of cells, slope = speed (Fig. S4A)
+# first_passage -- the ECDFs: plateau = fraction of cells, slope = speed
 # =======================================================================================
 def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
     """`rows` = [(swept param, held param, held value, {level: {event: curve}})], one per row."""
     fig, axes = C.grid(2, len(rows), cbars=1, sharey=True, sharex=True, side=1.55)
-    events = (("t_1st_association", C.REACH), ("t_recombination", C.EXTEND))
+    events = (("t_1st_association", C.REACH), ("t_1st_dext", C.EXTEND))
     for r, (swept, held, held_val, curves) in enumerate(rows):
         levels = sorted(curves)
         for ax, (ev, ttl) in zip(axes[r], events):
@@ -113,14 +113,14 @@ def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
 
 
 # =======================================================================================
-# speed -- t1/2 among the cells that get there, so it reads as a speed (Fig. S4B)
+# speed -- t1/2 among the cells that get there, so it reads as a speed
 # =======================================================================================
 def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
-    cols = ["th__t_1st_association", "th__t_recombination"]
-    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_recombination"]].apply(
+    cols = ["th__t_1st_association", "th__t_1st_dext"]
+    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_1st_dext"]].apply(
         pd.to_numeric, errors="coerce")
-    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_recombination")):
+    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
         d.loc[d[pcol] < min_p, tcol] = np.nan       # a median over a handful of cells is noise
         d[tcol] = d[tcol] / 60.0
 
@@ -141,7 +141,7 @@ def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
 
 
 # =======================================================================================
-# control -- the outcome follows the throughput, not the affinity (Fig. 4B)
+# control -- the outcome follows the throughput, not the affinity
 # =======================================================================================
 def fig_control(df, x, y, outdir, fmt, *, trend=False):
     d = df.assign(affinity=df[x] / df[y])
@@ -151,10 +151,10 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
               (axes[1], "affinity", f"{C.symbol(x)}/{C.symbol(y)}",
                f"{C.symbol(x)}/{C.symbol(y)} ratio"))
     for ax, key, xlab, ttl in panels:
-        sc = ax.scatter(d[key], d["P__t_recombination"], c=d[y], norm=norm, cmap=C.CMAP,
+        sc = ax.scatter(d[key], d["P__t_1st_dext"], c=d[y], norm=norm, cmap=C.CMAP,
                         s=9, linewidths=0, alpha=0.85, rasterized=True)
         if trend:
-            C.trend(ax, d[key], d["P__t_recombination"])
+            C.trend(ax, d[key], d["P__t_1st_dext"])
         ax.set_xscale("log")
         ax.set_xlabel(xlab)
         ax.set_ylim(0, 1.0)
@@ -166,17 +166,17 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
 
 
 # =======================================================================================
-# tradeoff -- what the throughput costs, and what it does not (Fig. 4F)
+# tradeoff -- what the throughput costs, and what it does not
 # =======================================================================================
 def fig_tradeoff(df, x, y, outdir, fmt):
-    d = df.dropna(subset=["fidelity", "P__t_recombination", "th__t_recombination"]).copy()
-    d = d[d["P__t_recombination"] > 0.05]
-    d["t_h"] = d["th__t_recombination"] / 60.0
+    d = df.dropna(subset=["fidelity", "P__t_1st_dext", "th__t_1st_dext"]).copy()
+    d = d[d["P__t_1st_dext"] > 0.05]
+    d["t_h"] = d["th__t_1st_dext"] / 60.0
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d["probes_per_h"].min(), d["probes_per_h"].max())
     for ax, key, ylab, ttl in ((axes[0], "fidelity", C.FIDELITY, "Fidelity"),
                                (axes[1], "t_h", C.T_EXT.replace(" among", "\namong"), "Speed")):
-        sc = ax.scatter(d["P__t_recombination"], d[key], c=d["probes_per_h"], norm=norm,
+        sc = ax.scatter(d["P__t_1st_dext"], d[key], c=d["probes_per_h"], norm=norm,
                         cmap=C.CMAP, s=9, linewidths=0, alpha=0.85)
         ax.set_xlabel(C.EXTEND)
         ax.set_ylabel(ylab)
@@ -187,7 +187,7 @@ def fig_tradeoff(df, x, y, outdir, fmt):
 
 
 # =======================================================================================
-# turnover -- where a sample goes, and what koff1 buys (Fig. 4C, D)
+# turnover -- where a sample goes, and what koff1 buys
 # =======================================================================================
 def _log_axis(ax, label):
     """A log y axis that reads within the decade. Labelled ticks as dense as the span allows
@@ -276,7 +276,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
 
 
 # =======================================================================================
-# jointfit -- where on the grid the best fits to the experiments sit (Fig. 4E)
+# jointfit -- where on the grid the best fits to the experiments sit
 # =======================================================================================
 def _mark_best(ax, best, x, y, *, legend=False):
     # the k best-fitting theta, all drawn alike: the spread of chi^2 across them is inside the
@@ -299,7 +299,7 @@ def fig_jointfit(df, x, y, pareto, best, observables, outdir, fmt):
     C.cbar(fig, pc, ax0, f"Summed $\\chi^2$ ({name})", log_ticks=True)
     _mark_best(ax0, best, x, y, legend=True)
 
-    pc = C.heat(ax1, df, x, y, "P__t_recombination", vmin=0.0, vmax=1.0, title=C.YIELD)
+    pc = C.heat(ax1, df, x, y, "P__t_1st_dext", vmin=0.0, vmax=1.0, title=C.YIELD)
     C.cbar(fig, pc, ax1, C.CELLS)
     _mark_best(ax1, best, x, y)
     ax1.set_ylabel("")

@@ -12,13 +12,13 @@ import pandas as pd
 import yaml
 from sherpa.utils import code_categories
 
-# Occupancy is cropped at recombination (Tracker._finalize), so every rate below is per unit
+# Occupancy is cropped at the first extension (Tracker._finalize), so every rate below is per unit
 # of the cell's PRE-OUTCOME lifetime, not per 8 h window.
 _STATS = ("n_kon", "n_koff1", "n_kext", "n_time_intra", "n_time_inter",
           "n_dloops", "n_ontarget_dloops", "n_offtarget_dloops",
           "avg_dloop_size", "avg_dloop_stay",
           "LYS2_n_dloops", "LYS2_avg_dloop_size", "LYS2_n_bp_total")
-_EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
+_EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 
 # what a jointfit/pareto_<donor>.tsv can be ranked on, in the order the pipeline writes them
 OBSERVABLES = ("dlc", "dle", "4c2h", "4c4h")

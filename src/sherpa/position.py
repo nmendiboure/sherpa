@@ -8,9 +8,9 @@ the bins within +/- 30 kb of the DSB and +/- 20 kb of the donor, read raw from
 the kmerus the simulation ran on (no hic_epsilon floor).
 
 Figures (one file each):
-    position_contact     Fig. 1C  yield vs total contact
-    position_reference   Fig. 2C/D  relative extension vs total / relative contact
-    position_windows     Fig. S2/S3  Pearson r over window sizes (sum and max), +/-0 = the bin alone;
+    position_contact     D-loop extension yield vs total contact
+    position_reference   relative extension vs total / relative contact
+    position_windows     Pearson r over window sizes (sum and max), +/-0 = the bin alone;
                          simulated D-loop extension, and measured viability when donors carry `viability`
     position_measured    yield vs the value measured in the paper (donor key `viability`)
 
@@ -116,7 +116,7 @@ def build_table(meta: dict, ecdf_dict: dict, contacts: Contacts,
 
     rows = []
     for d in meta["donor_names"]:
-        ecdf = np.asarray(ecdf_dict.get(f"{d}_t_recombination", np.zeros(timepoints)), dtype=float)
+        ecdf = np.asarray(ecdf_dict.get(f"{d}_t_1st_dext", np.zeros(timepoints)), dtype=float)
         y = float(ecdf[-1]) if ecdf.size else 0.0
         t_half = float(hours[np.argmax(ecdf >= y / 2)]) if y > 0 else float("nan")
         bins = meta["donors_bins"][d]

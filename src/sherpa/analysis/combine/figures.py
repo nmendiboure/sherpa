@@ -62,7 +62,7 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
                     if xc.get(u) in m:
                         drawn[u] = SC._smooth(np.asarray(m[xc[u]], float), k_smooth)
                 else:
-                    c = (sim.ecdf or {}).get(f"{v.donor}_t_recombination")
+                    c = (sim.ecdf or {}).get(f"{v.donor}_t_1st_dext")
                     if c is not None:
                         drawn[u] = np.asarray(c, float)
             panels.append({"tag": v.tag(k), "obs": k, "exp": exp, "curves": drawn,

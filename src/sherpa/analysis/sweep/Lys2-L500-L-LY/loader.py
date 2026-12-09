@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 # Three filaments, one variable: the length of the homology the broken end shares with the on-target
-# donor LYS2 (chr2). No repeats here -- every recombination is on LYS2 (any == LYS2), so this is a
-# clean dose-response of homology length on D-loop formation, size, kinetics and recombination.
+# donor LYS2 (chr2). No repeats here -- every D-loop extension is on LYS2 (any == LYS2), so this is a
+# clean dose-response of homology length on D-loop formation, size, kinetics and D-loop extension.
 #   LY   -- longest homology (~2.1 kb)   green
 #   L    -- medium           (~1.0 kb)   crimson
 #   L500 -- shortest         (0.5 kb)    orange
@@ -74,7 +74,7 @@ def load_filament(batch, candidates, *, donor="LYS2", crosslinker=500, n_hours=8
     donor_dl = dloops[dloops["donor"] == donor]
     sizes = donor_dl["size"].to_numpy(float)
 
-    # ---- per-cell summary: D-loop load, recombination efficiency ----
+    # ---- per-cell summary: D-loop load, D-loop extension yield ----
     summ = pd.read_csv(_one(agg, "*_summary_stats.tsv*"), sep="\t", index_col=0)
     n_cells = summ.shape[1]
 
@@ -83,12 +83,12 @@ def load_filament(batch, candidates, *, donor="LYS2", crosslinker=500, n_hours=8
             else pd.Series(np.zeros(n_cells))
 
     n_per_cell = float(row(f"{donor}_n_dloops").mean())
-    recomb_pct = 100.0 * float(row("t_recombination").notna().mean())
+    dext_pct = 100.0 * float(row("t_1st_dext").notna().mean())
 
     # ---- ECDFs: cumulative fraction of cells reaching each event on the donor (plateau=yield) ----
     ecdf = np.load(_one(agg, "*_ecdf_aggr.npz"))
     dloop_curve = np.asarray(ecdf[f"{donor}_t_1st_dloop"], float).ravel()
-    recomb_curve = np.asarray(ecdf[f"{donor}_t_recombination"], float).ravel()
+    dext_curve = np.asarray(ecdf[f"{donor}_t_1st_dext"], float).ravel()
     median_first_h, censored = _median_crossing(dloop_curve, n_hours)
 
     # ---- homology length from the filament sequence (the variable of the comparison) ----
@@ -109,15 +109,15 @@ def load_filament(batch, candidates, *, donor="LYS2", crosslinker=500, n_hours=8
         "dlc": dlc,
         "n_tp": dlc.size,
         "n_per_cell": n_per_cell,
-        "recomb_pct": recomb_pct,
+        "dext_pct": dext_pct,
         "sizes": sizes,
         "size_bp": float(sizes.mean()) if sizes.size else 0.0,
         "dloop_curve": dloop_curve,
-        "recomb_curve": recomb_curve,
+        "dext_curve": dext_curve,
         "median_first_h": median_first_h,
         "median_censored": censored,
         "dloop_ever_frac": float(dloop_curve[-1]),
-        "recomb_frac": float(recomb_curve[-1]),
+        "dext_frac": float(dext_curve[-1]),
     }
 
 
