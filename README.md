@@ -122,22 +122,36 @@ error bar: wait for replicates rather than borrowing an SD from another curve.
 ## The model
 
 One resected end, haploid cell, no sister chromatid. Time step `dt = 2 s`, horizon `n_hours = 8`. A
-rate `r` (min⁻¹) fires in one step with probability `1 − exp(−r·dt)`. Each object undergoes at most one
+rate `k` (min⁻¹) fires in one step with probability `1 − exp(−k·dt)`. Each object undergoes at most one
 stochastic event per step, and fragment and D-loop fates are drawn by binomial thinning.
 
-**1. Onset.** HO cut at `t_cut ~ Exp(t_cut_tau)`. From then on, a resection front exposes the tract from
-its 3′ end at `r_resec` nt/min. A k-mer site can pair once it is on ssDNA. No D-loop reaches 5′ of the
+**1. Onset.** HO cut at `t_cut ~ Exp(tau_cut)`. From then on, a resection front exposes the tract from
+its 3′ end at `v_resec` nt/min. A k-mer site can pair once it is on ssDNA. No D-loop reaches 5′ of the
 front.
 
 **2. Mobility (cis/trans telegraph).** The filament sits either in the DSB bin or in another Hi-C bin.
 It leaves the DSB bin for a bin drawn uniformly, at
 
-    k_jump1(t) = r_jump1_max · t² / (tau_open² + t²)      t = time since the cut
+    k_jump1(t) = k_jump1_max · t² / (tau_open² + t²)      t = time since the cut
 
-and returns to the DSB bin at the constant `r_jump2`. While a D-loop exists the filament stays put
-(`anchor_dloops: true`). A move dissociates the fragments (`shed_frags: true`).
+and returns to the DSB bin at the constant `k_jump2`.
 
-**3. Association.** Every free k-mer site (k = 8, exact match) attempts pairing at `r_on`. Overlapping
+Moves of the filament. What a jump does to what the filament holds is not known experimentally, so it
+is a choice of the configuration, one key per kind of object:
+
+| key | `drop` | `keep` | `anchor` |
+|---|---|---|---|
+| `frags_on_move` | the fragments dissociate (a koff1 paid on each jump) | they stay paired on their donor | – |
+| `dloops_on_move` | the D-loops dissociate (counted as koff2) | they stay on their donor and go on (koff2, kclip, kdext) while the filament searches elsewhere | no jump while a D-loop exists |
+
+Default: `frags_on_move: drop`, `dloops_on_move: anchor`. `keep` for D-loops is the multi-invasion
+picture: one end engaged on a donor while another part of it pairs elsewhere (Piazza 2017). Dropping
+the D-loops while keeping the fragments, which are less stable, is refused. That leaves five
+hypotheses; the old `reset_sc_level` 0 / 1 / 2 are keep+keep, drop+keep and drop+drop (fragments +
+D-loops). `anchor` and `keep` mostly differ in where the filament is (4C, Hi-C of the broken end),
+`keep` and `drop` in how long D-loops live (DLC).
+
+**3. Association.** Every free k-mer site (k = 8, exact match) attempts pairing at `k_on`. Overlapping
 sites and a margin of `kmer_spacing` nt around occupied tracts are excluded. With the filament in bin v,
 the site carrying word κ and its genomic copy in bin b are drawn with weight
 
@@ -153,8 +167,8 @@ one stops it, as does the end of the donor or of the filament, or an Rdh54 if `r
 The step after it forms, the fragment jumps to that wall. A neighbour in the way stops it earlier; it then
 waits and jumps again the step after that neighbour leaves. Dissociation and invasion compete:
 
-    koff1  = r_off1 · koff1_adj^n      n = ⌈(min(m, l_commit) − 8) / 3⌉,  m = matched nt
-    kdloop = r_dloop                   only for fragments with m ≥ l_commit
+    koff1  = k_off1 · koff1_adj^n      n = ⌈(min(m, l_commit) − 8) / 3⌉,  m = matched nt
+    kdloop = k_dloop                   only for fragments with m ≥ l_commit
 
 `l_commit` is one commitment length for two things: past it the tract is stable (koff1 stops decreasing;
 Qi 2015: ~15 nt resist facilitated exchange) and it can invade. koff1 stays on its plateau above
@@ -165,11 +179,11 @@ same mismatch rule, up to the first roadblock: an Rdh54 of the cell's map (a Poi
 `rdh54_per_kb`, drawn once per cell), another D-loop, the donor start, the resection front or the
 filament start. Several D-loops coexist but never overlap.
 
-**6. D-loop fate.** Extension, one exponential event at `r_dext`, competes with reversal, which depends
+**6. D-loop fate.** Extension, one exponential event at `k_dext`, competes with reversal, which depends
 on length and mismatches:
 
-    koff2 = r_dext · 2^(−(L − l_mid) / l_half) · S^mm
-    P(extension) = r_dext / (r_dext + koff2)
+    koff2 = k_dext · 2^(−(L − l_mid) / l_half) · S^mm
+    P(extension) = k_dext / (k_dext + koff2)
 
 L is the matched length of the joint and mm its number of mismatches. A clean joint of `l_mid` nt
 extends with probability 1/2, and the odds of extension double every `l_half` nt (a logistic in L).
@@ -177,9 +191,21 @@ extends with probability 1/2, and the odds of extension double every `l_half` nt
 turns divergence rejection off. The extension is one step: the X1000 batches swept a chain of 1 to 6
 steps and DLC/DLE left it unconstrained (posterior = prior).
 
-**7. After an extension.** The extension is recorded and the joint leaves the filament. The search
-restarts from the DSB bin, keeping the resection front and the Rdh54 map. It stops a Geometric(`r_stop`)
-time after the **first** extension (Srs2). `r_stop = 0` lets it run to the end.
+Terminal and internal joints. Pol δ primes from the 3′ end of the invading strand, so that end must be
+paired. `tail_3p` is the part of the filament 3′ of the joint that cannot pair with the same donor in
+register (Rad51's mismatch rule, Rdh54 ignored), computed once when the D-loop forms. Below `l_flap`
+(30 nt) the joint is **terminal** (Pol δ trims short tails itself) and extends at `k_dext`. From
+`l_flap` on it is **internal**: Rad1-Rad10 must first clip the 3′ flap, at `k_clip`, and only then can it extend
+(Pâques & Haber 1997: Rad1-Rad10 and Msh2-Msh3 are needed only for tails ≥ 30 nt). Reversal competes at
+both steps, so P(extension) = k_clip · k_dext / ((k_clip + koff2)(k_dext + koff2)) for an internal joint.
+LYS2 joints are terminal; nearly every off-target joint is internal. The flap is not cut off the
+filament: what it holds carries on until the search stops.
+
+**7. After an extension.** The extension is recorded and the joint leaves the filament. The filament
+stays where it is, with its other fragments and D-loops, and the search goes on. It stops a
+Geometric(`k_stop`) time after the **first** extension: Srs2, recruited by PCNA, strips Rad51 upstream of
+the extended joint, and nothing is left 3′ of it (Mendiboure 2026). Later extensions are recorded and do
+not redraw the delay. `k_stop = 0` lets the search run to the end.
 
 **Synthetic readouts.** DLC: a cell holding L bp of D-loop on the donor is captured with probability
 `1 − exp(−L / xc)` (psoralen crosslinks as a Poisson process of spacing xc, `crosslinkers` = 250 to
@@ -190,51 +216,86 @@ time after the **first** extension (Srs2). `r_stop = 0` lets it run to the end.
 
 Values from [yaml/Lys2_LY.yaml](yaml/Lys2_LY.yaml). Rates in min⁻¹, lengths in nt. Symbols are those of the
 figures (`PARAM_LABELS` in `analysis/figures/style.py`, units in `PARAM_UNITS`); δ marks an on/off
-switch. Parameters of older batches keep their thesis symbols there (`joint_l_min` = L_1/2,
-`dloop_mean_spacing` = s_dloop, `r_off2` = k_off2, `l_min` = L_min, `koff1_clip_nt` = L_clip, `r_elong` = v_elong), so no symbol has two meanings.
+switch.
 
 | yaml name | Symbol | Value | What it sets |
 |---|---|---|---|
-| `r_on` | k_on | 1.2 | association attempt per free site |
-| `r_off1` | k_off1 | 0.7 | basal fragment dissociation |
+| `k_on` | k_on | 1.2 | association attempt per free site |
+| `k_off1` | k_off1 | 0.7 | basal fragment dissociation |
 | `koff1_adj` | α_off1 | 0.7 | koff1 factor per matched triplet past the seed (≈ 0.36 kT) |
 | `mm_gap_rad51` | g_mm | 4 | a second mismatch closer than this stops growth |
 | `l_commit` | L_commit | 20 | commitment length: koff1 plateau and matched length needed to invade |
-| `r_dloop` | k_dloop | 0.2 | invasion of a competent fragment |
+| `k_dloop` | k_dloop | 0.2 | invasion of a competent fragment |
 | `rdh54_per_kb` | ρ_Rdh54 | 5 | Rdh54 per kb of filament (Poisson map, one per cell), mean spacing 1000/ρ nt; 0 = *rdh54Δ* |
 | `rdh54_blocks_elongation` | δ_Rdh54 | true | an Rdh54 is also a wall for fragment growth, so a D-loop is never shorter than its fragment |
-| `r_dext` | k_dext | 0.2 | D-loop extension, mean time 1/r_dext |
+| `k_dext` | k_dext | 0.2 | D-loop extension, mean time 1/k_dext |
+| `k_clip` | k_clip | 0.05 | 3′ flap clipping of an internal D-loop (tail ≥ l_flap) before its extension; placeholder, not fitted; 0 = *rad1Δ* |
+| `l_flap` | L_flap | 30 | shortest 3′ tail that needs a clip, nt (Pâques & Haber 1997); fixed, not fitted; above the filament length = every joint terminal |
 | `l_mid` | L_mid | 93 | joint length extended with probability 1/2 |
 | `l_half` | λ_off2 | 25 | koff2 halves every l_half nt |
 | `reject_stringency_S` | S | 1.3 | koff2 × S per mismatch, 1 = off |
-| `r_stop` | k_stop | 0.01 | end of the search after the first extension, 0 = never |
-| `r_jump1_max` | k_jump1,max | 0.16 | departure from the DSB bin, once open |
+| `k_stop` | k_stop | 0.01 | end of the search after the first extension, 0 = never |
+| `k_jump1_max` | k_jump1,max | 0.16 | departure from the DSB bin, once open |
 | `tau_open` | τ_open | 180 | time after the cut at which departure is half open, min |
-| `r_jump2` | k_jump2 | 0.05 | return to the DSB bin |
-| `shed_frags`, `anchor_dloops` | δ_shed, δ_anchor | true, true | a move drops the fragments; a D-loop pins the filament |
-| `t_cut_tau` | τ_cut | 22 | mean HO cut time, min (Piazza 2019) |
-| `r_resec` | v_resec | 65 | resection, nt/min ≈ 3.9 kb/h (Zhu 2008) |
+| `k_jump2` | k_jump2 | 0.05 | return to the DSB bin |
+| `frags_on_move`, `dloops_on_move` | M_frag, M_dloop | drop, anchor | what a jump does to the fragments (drop / keep) and to the D-loops (drop / keep / anchor), see step 2 |
+| `tau_cut` | τ_cut | 22 | mean HO cut time, min (Piazza 2019) |
+| `v_resec` | v_resec | 65 | resection, nt/min ≈ 3.9 kb/h (Zhu 2008) |
 | `hic_epsilon` | ε_HiC | 0.01 | floor of zero Hi-C contacts |
 | `kmer_spacing` | s_kmer | 1 | margin around occupied tracts, nt |
 | `n_hours`, `dt`, `capture_every_min` | – | 8, 2 s, 2 | horizon, time step, recording interval |
 | `n_cells`, `seed_zero`, `force_seed` | – | 6000, 1999, – | cells per set, design seed, fixed per-cell seed (debug) |
 
-A parameter given as a list is swept (see `run -m`). Removed names (`dloop_min_size`, `joint_l_min`,
-`r_off2`, `koff2_ref_nt`, `reset_sc_level`, `n_dext`, `l_min`, `koff1_clip_nt`, `r_elong`) are refused at start-up, with a message giving the
-replacement.
+A parameter given as a list is swept (see `run -m`). Batches simulated before these names (`r_*`,
+`shed_frags`, `l_min`, ...) are not read by this version: re-simulate them.
+
+### Naming of parameters
+
+The prefix of a name says what kind of quantity it is, and so its unit. The YAML key is also the symbol
+of the figures and the text. Keep to it when adding a parameter.
+
+| Prefix | Kind | Unit | Examples |
+|---|---|---|---|
+| `k_X` | rate of a stochastic event, mean waiting time 1/k_X | min⁻¹ | `k_on`, `k_off1`, `k_dloop`, `k_clip`, `k_dext`, `k_stop`, `k_jump2` |
+| `v_X` | speed of a deterministic front | nt min⁻¹ | `v_resec` |
+| `tau_X` | time constant | min | `tau_cut`, `tau_open` |
+| `l_X` | length | nt | `l_commit`, `l_flap`, `l_mid`, `l_half` |
+| verb | on/off switch | – | `rdh54_blocks_elongation` |
+| `X_on_Y` | choice among named options (categorical) | – | `frags_on_move`, `dloops_on_move` |
+| other | factor or density, named by what it is | as named | `koff1_adj`, `reject_stringency_S`, `rdh54_per_kb`, `mm_gap_rad51` |
+
+Inside the model:
+
+- **`koff1(n)`, `koff2(L, m)`** (no underscore) are rates in min⁻¹ derived from the `k_X` for one
+  fragment (n Rad51 triplets) or one D-loop (L matched nt, m mismatches). Event names follow the same
+  spelling: `kon`, `koff1`, `kdloop`, `koff2`, `kclip`, `kdext`, and counters `n_kon`, `n_kclip`, ...
+- **`p_X`** is the probability that X fires in one time step, `1 − exp(−k · dt)`. It depends on `dt` and
+  has no unit: `p_on`, `p_stop`, `p_jump2`, and per fragment or D-loop `p_off`, `p_any`.
+- **Categorical parameters** are words in the YAML. The analyses, which work on numbers, replace each
+  by its rank in `utils.CATEGORICAL_LEVELS` (drop = 0, keep = 1, anchor = 2: how much survives a
+  jump; `utils.code_categories`), and the figures print the word back (`style.param_value`).
+- **Physical constants** that no experiment would change are module constants in capitals with
+  their unit: `RAD51_SIZE_NT`. A value taken from the literature but open to a mutant or a test
+  stays a YAML parameter, even when it is not fitted: `l_flap`.
+
+So: **k is a rate, p is a per-step probability.** A step of the pathway (invasion, clipping, extension)
+is an event, so it gets a `k_`: `k_clip` is the rate at which Rad1-Rad10 clips a flap, and its 30 nt
+threshold is the length `l_flap`.
 
 ### What is modelled, what is not
 
 Modelled: Hi-C-weighted exploration with an opening cis/trans telegraph; exact 8-mer capture weighted by
 copy number and contact; per-triplet stabilisation; instantaneous elongation to a wall set by the mismatch
 rule; several fragments and D-loops on one filament; a Rad54 sweep bounded by Rdh54; length- and
-mismatch-dependent D-loop reversal; repeated searches until Srs2 stops them.
+mismatch-dependent D-loop reversal; terminal and internal joints, the latter extended only after their 3′
+flap is clipped; a search that goes on after an extension until Srs2 stops it.
 
 Not modelled (scope):
 - one DSB end, haploid, no sister chromatid; no second-end capture, SDSA, DSBR or crossovers;
 - Rad52 mediation and Rad51 loading (folded into the onset), Rad55-Rad57, filament mechanics and shape;
-- anti-recombinases as actors: Srs2, Mph1 and STR are folded into koff1, koff2 and `r_stop`;
-- mismatch repair: rejection is the gap rule plus `S`, with no dependence on 3′ non-homologous tails;
+- anti-recombinases as actors: Srs2, Mph1 and STR are folded into koff1, koff2 and `k_stop`;
+- mismatch repair: rejection is the gap rule plus `S`; 3′ tails gate extension (`k_clip`), not rejection;
+- newly synthesised DNA: an extension adds no sequence to the filament;
 - a 3D trajectory: every cell uses one population Hi-C map, measured in undamaged metaphase cells;
 - seeds with a mismatch: a pairing needs one exact 8-mer, so a donor mismatched every ≤ 7 nt never pairs.
 
@@ -254,9 +315,10 @@ The thesis Methods describe the model that the B1–B4 calibration ran on. This 
 | all sites open together, `L / v_resec` after the cut | progressive resection front from the 3′ end |
 | flat `k_off2`, extension gate `Hill(L / L_1/2) · S^(−d)` (`joint_l_min`, `joint_hill_n`) | length- and mismatch-dependent koff2 (`l_mid`, `l_half`, `S^mm`), flat one-step `k_dext` |
 | `dloop_min_size` and `koff1_clip_nt` (two lengths), `dloop_mean_spacing` (exponential roadblock) | one `l_commit`, `rdh54_per_kb` (one Rdh54 map per cell) |
-| the first extension ends the run | the search restarts, stopped by `r_stop` |
+| the first extension ends the run | the search goes on where it is, stopped by `k_stop` |
+| every joint extends at the same pace | internal joints (3′ tail ≥ `l_flap`, 30 nt) need a clip first (`k_clip`) |
 | elongation at `v_elong` = 300 nt/min | instantaneous jump to a precomputed wall |
-| `reset_sc_level` 0 / 1 / 2 | `shed_frags`, `anchor_dloops` |
+| `reset_sc_level` 0 / 1 / 2 | `frags_on_move` (drop / keep), `dloops_on_move` (drop / keep / anchor) |
 | DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)`, several xc |
 
 ## Configurations
@@ -271,9 +333,6 @@ and `donors` (a list of `name`, `chr`, `strand`, `start`, `end`).
 | `yaml/X/` | calibration designs `<Donors>_<Filament>_X<n>.yaml`, lists sampled with `-m qmc` |
 | `yaml/F/` | mechanistic grids `<Donors>_<Filament>__<p1>__<p2>.yaml`, run with `-m factorial` |
 | `yaml/lee2016/` | the 24-donor panel of Lee et al. 2016 (CAN1 DSB, LEU2 donors) |
-
-Six `yaml/F/` files still use removed parameter names (those with `dloop_min_size`, `joint_l_min` or
-`r_off2` in their name). They stop at start-up until they are converted.
 
 Filaments (sequences in `test_data/filaments-sequences.yaml`; DSB at chr V 116,167 unless noted):
 
@@ -293,6 +352,21 @@ Donors:
 | `CAN1` | chr V 33,026–35,095 | `Can1_LY`, `Lys2-Can1_LY` (intrachromosomal competitor) |
 | `L200`, `L600` | chr V from 33,026, 200 / 600 nt | `Lys2-L200_LY`, `Lys2-L600_LY` (short competitor at CAN1) |
 | `LEU2_1` … `LEU2_24` | 24 loci across the genome | `lee2016/` |
+
+Vocabulary: a pairing or D-loop on a donor of the configuration's list (LYS2, CAN1, …) is
+**on-target**; anywhere else in the genome it is **off-target** (the `"H"` pseudo-donor,
+`donor_id = -1`). Output keys follow it as one word: `n_ontarget_dloops` / `n_offtarget_dloops`,
+`n_bp_ontarget` / `n_bp_offtarget`, `ontarget__…` / `offtarget__…` metrics. On-target sums the
+listed donors; each donor keeps its own series (`LYS2_DLC`, `LYS2_t_1st_dloop`, …) and metrics
+(`donor__LYS2__…`), and figures name the donor rather than "on-target" when there is only one.
+
+The last event of the model is a **D-loop extension** (`dext`), never "recombination": the steps
+after it are not modelled, and a cell can extend several D-loops before `k_stop` ends the search.
+Per cell, keys say `1st` for the first one, as for the first pairing and the first D-loop:
+`t_1st_dext` (its ECDF is the DLE), `donor_1st_dext`, `LYS2_t_1st_dext`; `n_kdext` and `LYS2_n_kdext`
+count all of them. Per D-loop, `t_dext` is the step at which that D-loop was extended (empty if it
+never was). Metrics read `…__dext__…`, and `delta_1st_dext-1st_dloop` / `delta_dext-creation` are
+the matching delays.
 
 The genome must carry the donors: `S288c-Lys2.fa` (= the R64 reference) for LYS2, `S288c-Can1.fa`,
 `S288c-Lys2-Can1.fa`, `S288c-Lys2-L200.fa`, `S288c-Lys2-L600.fa` and `S288c-Leu2-*.fa` for the others.
@@ -353,7 +427,7 @@ simulations*), grouped by the part of the model they support.
 - Sugawara et al. (2004). Heteroduplex rejection during single-strand annealing requires Sgs1 helicase and mismatch repair proteins Msh2 and Msh6 but not Pms1. *PNAS*.
 - Choi et al. (2022). Repair of mismatched templates during Rad51-dependent break-induced replication. *PLoS Genet*.
 
-**D-loop formation, length and fate** (`l_commit`, Rdh54, koff2, kdext, `r_stop`)
+**D-loop formation, length and fate** (`l_commit`, Rdh54, koff2, kdext, `k_stop`)
 - Amitani et al. (2006). Visualization of Rad54, a chromatin remodeling protein, translocating on single DNA molecules. *Mol Cell*.
 - Shah et al. (2020). Rdh54/Tid1 inhibits Rad51–Rad54-mediated D-loop formation and limits D-loop length. *eLife*.
 - Danilowicz et al. (2017). ATP hydrolysis provides functions that promote rejection of pairings between different copies of long repeated sequences. *Nucleic Acids Res*.
@@ -373,7 +447,7 @@ simulations*), grouped by the part of the model they support.
 - Lee et al. (2016). Chromosome position determines the success of double-strand break repair. *PNAS*.
 - Hoang et al. (2010). Competitive repair by naturally dispersed repetitive DNA during non-allelic homologous recombination. *PLoS Genet*.
 
-**Onset and resection** (`t_cut_tau`, `r_resec`)
+**Onset and resection** (`tau_cut`, `v_resec`)
 - Zhu et al. (2008). Sgs1 helicase and two nucleases Dna2 and Exo1 resect DNA double-strand break ends. *Cell*.
 - Fishman-Lobell et al. (1992). Two alternative pathways of double-strand break repair that are kinetically separable and independently modulated. *Mol Cell Biol*.
 - Wolner et al. (2003). Recruitment of the recombinational repair machinery to a DNA double-strand break in yeast. *Mol Cell*.
@@ -402,5 +476,3 @@ simulations*), grouped by the part of the model they support.
 [AGPLv3](LICENSE). Cite as: Mendiboure N., sherpa (2026), https://github.com/nmendiboure/sherpa.
 
 Genome Mechanics team, LBMC, ENS de Lyon. Computing resources: PSMN (ENS de Lyon), CC-IN2P3, IFB.
-
-<img src="img/logos/psmn.png" alt="PSMN" width="104" height="58">
