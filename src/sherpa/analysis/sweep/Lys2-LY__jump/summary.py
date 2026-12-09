@@ -38,28 +38,28 @@ def grid_rows(sm, spec, df, n_cells):
     add(f"{tag}ref_slice", f"{x}={spec['ref_x']:g}, {y}={spec['ref_y']:g}",
         "the slice the ladders and time courses are drawn at")
 
-    # --- Fig 3B, exposure ----------------------------------------------------------------
+    # --- exposure ------------------------------------------------------------------------
     add(f"{tag}f_away_min", df["f_away"].min(), "time away / lifetime, min over the grid")
     add(f"{tag}f_away_max", df["f_away"].max(), "same, max")
     add(f"{tag}trans_floor", df["trans_contact_frac"].min(), "trans contact fraction of an immobile filament")
     add(f"{tag}trans_max", df["trans_contact_frac"].max(), "trans contact fraction, max over the grid")
     add(f"{tag}moves_per_h_max", df["moves_per_h"].max(), "move rate, max over the grid")
 
-    # --- Fig 3C, outcomes ----------------------------------------------------------------
+    # --- outcomes ------------------------------------------------------------------------
     lo, hi = _ends(df, x, y)
     for col, name in (("P__t_1st_association", "reaching"), ("P__t_1st_dloop", "dloop"),
-                      ("P__t_recombination", "recomb")):
+                      ("P__t_1st_dext", "dext")):
         add(f"{tag}{name}_immobile", lo[col], f"{col} at the least exposed point")
         add(f"{tag}{name}_mobile", hi[col], f"{col} at the most exposed point")
         add(f"{tag}{name}_min", df[col].min(), f"{col}.min()")
         add(f"{tag}{name}_max", df[col].max(), f"{col}.max()")
     add(f"{tag}dloop_fold", hi["P__t_1st_dloop"] / lo["P__t_1st_dloop"], "D-loop with LYS2, mobile / immobile")
-    b = df.loc[df["P__t_recombination"].idxmax()]
-    add(f"{tag}best_yield", b["P__t_recombination"], "max P__t_recombination")
+    b = df.loc[df["P__t_1st_dext"].idxmax()]
+    add(f"{tag}best_yield", b["P__t_1st_dext"], "max P__t_1st_dext")
     add(f"{tag}best_yield_at", f"{x}={b[x]:g}, {y}={b[y]:g}", "where the yield peaks")
-    add(f"{tag}best_yield_thalf_h", b["th__t_recombination"] / 60.0, "t1/2 to recombine there, hours")
+    add(f"{tag}best_yield_thalf_h", b["th__t_1st_dext"] / 60.0, "t1/2 to extend there, hours")
 
-    # --- Fig 3F, invasion quality --------------------------------------------------------
+    # --- invasion quality ----------------------------------------------------------------
     d = FG.with_conv(df)
     add(f"{tag}conv_min", d["conv"].min(), "cells with a D-loop / cells reaching LYS2, min")
     add(f"{tag}conv_max", d["conv"].max(), "same, max")
@@ -70,37 +70,37 @@ def grid_rows(sm, spec, df, n_cells):
         "median fidelity of the 10 most exposed points")
     add(f"{tag}fidelity_max", fid["fidelity"].max(), "fidelity.max()")
 
-    # --- Fig S3E/F, speed ----------------------------------------------------------------
+    # --- speed ---------------------------------------------------------------------------
     for tcol, pcol, name in (("th__t_1st_association", "P__t_1st_association", "reaching"),
-                             ("th__t_recombination", "P__t_recombination", "recomb")):
+                             ("th__t_1st_dext", "P__t_1st_dext", "dext")):
         slow, fast = _speed_range(df, x, y, tcol, pcol, spec["log_y"])
         add(f"{tag}thalf_{name}_slowest_h", slow, f"max of the {tcol} ladder fig_speed draws")
         add(f"{tag}thalf_{name}_fastest_h", fast, "min of the same ladder")
 
-    # --- Fig 3E, the collapse ------------------------------------------------------------
-    add(f"{tag}yield_spread_by_exposure", C.spread(df, "f_away", "P__t_recombination"),
+    # --- the collapse --------------------------------------------------------------------
+    add(f"{tag}yield_spread_by_exposure", C.spread(df, "f_away", "P__t_1st_dext"),
         "median p90-p10 of yield in 12 log bins of f_away (0 = one curve)")
 
     if y == "k_jump2":
-        # --- Fig S3C, iso-exposure diagonals ---------------------------------------------
+        # --- iso-exposure diagonals -----------------------------------------------------
         for off, ratio, f_away, sel in FG.iso_series(df, spec):
-            p = sel["P__t_recombination"]
+            p = sel["P__t_1st_dext"]
             add(f"{tag}iso_{off:+d}_ratio", ratio, "median kjump1,max / kjump2 along the diagonal")
             add(f"{tag}iso_{off:+d}_f_away", f_away, "median time away / lifetime along it")
             add(f"{tag}iso_{off:+d}_yield_max", p.max(), "max yield along the diagonal")
             add(f"{tag}iso_{off:+d}_yield_min", p.min(), "min yield along the diagonal")
             add(f"{tag}iso_{off:+d}_yield_fold", p.max() / p.min(), "max / min")
-        # --- Fig 3G, yield vs speed ------------------------------------------------------
+        # --- yield vs speed --------------------------------------------------------------
         for lv, sub in FG.yield_speed_series(df, spec):
-            i_best = sub["P__t_recombination"].idxmax()
+            i_best = sub["P__t_1st_dext"].idxmax()
             i_fast = sub["t_h"].idxmin()
-            add(f"{tag}ys_{lv:g}_best_yield", sub.loc[i_best, "P__t_recombination"],
+            add(f"{tag}ys_{lv:g}_best_yield", sub.loc[i_best, "P__t_1st_dext"],
                 f"best yield at {x}={lv:g}")
             add(f"{tag}ys_{lv:g}_best_yield_kjump2", sub.loc[i_best, y], "kjump2 of that point")
             add(f"{tag}ys_{lv:g}_best_yield_thalf_h", sub.loc[i_best, "t_h"], "t1/2 of that point, hours")
             add(f"{tag}ys_{lv:g}_fastest_thalf_h", sub.loc[i_fast, "t_h"], f"fastest t1/2 at {x}={lv:g}")
             add(f"{tag}ys_{lv:g}_fastest_kjump2", sub.loc[i_fast, y], "kjump2 of that point")
-            add(f"{tag}ys_{lv:g}_fastest_yield", sub.loc[i_fast, "P__t_recombination"], "yield of that point")
+            add(f"{tag}ys_{lv:g}_fastest_yield", sub.loc[i_fast, "P__t_1st_dext"], "yield of that point")
 
 
 def timecourse_rows(sm, spec, series, capture_min):

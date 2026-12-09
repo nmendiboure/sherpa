@@ -41,8 +41,8 @@ def add_derived(df, n_cells, min_events=200):
     df = df.copy()
     df["conv"] = np.where(df["P__t_1st_association"] > 0.02,
                           df["P__t_1st_dloop"] / df["P__t_1st_association"], np.nan)
-    df["commit"] = np.where(df["P__t_1st_dloop"] > 0.02,
-                            df["P__t_recombination"] / df["P__t_1st_dloop"], np.nan)
+    df["dext_given_dloop"] = np.where(df["P__t_1st_dloop"] > 0.02,
+                                      df["P__t_1st_dext"] / df["P__t_1st_dloop"], np.nan)
     # Fate of one sample (one kon event: ksize nt annealed to a k-mer-identical site). n_koff1
     # and n_dloops are both counts of events over n_kon, so this is a per-sample budget and not
     # a per-cell one. A sample the filament neither releases via koff1 nor matures into a
@@ -70,18 +70,18 @@ def _spread(df, by, metric, n=12):
 
 def report(df, ref):
     d = df.assign(affinity=df[X] / df[Y])
-    b = df.loc[df["P__t_recombination"].idxmax()]
-    print(f"[kon]   best yield {b['P__t_recombination']:.2f} at {X}={b[X]:g}, {Y}={b[Y]:g} "
+    b = df.loc[df["P__t_1st_dext"].idxmax()]
+    print(f"[kon]   best yield {b['P__t_1st_dext']:.2f} at {X}={b[X]:g}, {Y}={b[Y]:g} "
           f"({b['probes_per_h']:.0f} samples/h, fidelity {b['fidelity']:.2f}, "
-          f"t1/2 {b['th__t_recombination'] / 60:.1f} h)")
+          f"t1/2 {b['th__t_1st_dext'] / 60:.1f} h)")
     r = df[np.isclose(df[X], ref[X]) & np.isclose(df[Y], ref[Y])]
     if len(r):
         r = r.iloc[0]
-        print(f"[kon]   reference slice: yield {r['P__t_recombination']:.2f}, "
+        print(f"[kon]   reference slice: yield {r['P__t_1st_dext']:.2f}, "
               f"fidelity {r['fidelity']:.2f}, {r['probes_per_h']:.0f} samples/h, "
-              f"t1/2 {r['th__t_recombination'] / 60:.1f} h")
+              f"t1/2 {r['th__t_1st_dext'] / 60:.1f} h")
 
-    for m in ("P__t_recombination", "conv", "fidelity"):
+    for m in ("P__t_1st_dext", "conv", "fidelity"):
         sp = {v: _spread(d, v, m) for v in ("probes_per_h", "affinity", X, Y)}
         best = min(sp, key=sp.get)
         print(f"[kon]   {m}: unexplained spread " +
@@ -91,8 +91,8 @@ def report(df, ref):
     top = df[np.isclose(df[X], df[X].max())].groupby(Y)["probes_per_h"].median()
     print(f"[kon]   sampling rate at {X}={df[X].max():g}: {top.iloc[0]:.0f}/h at "
           f"{Y}={top.index[0]:g} -> {top.iloc[-1]:.0f}/h at {Y}={top.index[-1]:g}")
-    c = df["commit"].dropna()
-    print(f"[kon]   commitment P(recomb | D-loop): median {c.median():.2f} "
+    c = df["dext_given_dloop"].dropna()
+    print(f"[kon]   P(D-loop extension | D-loop): median {c.median():.2f} "
           f"[{c.quantile(.25):.2f}, {c.quantile(.75):.2f}] -> flat across the grid")
 
     # where the two turnover channels cross over, i.e. the koff1 at which releasing overtakes

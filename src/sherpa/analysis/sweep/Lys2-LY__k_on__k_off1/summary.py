@@ -10,7 +10,7 @@ from sherpa.analysis.sweep import common as C
 import loader as LD
 
 
-def _envelope(df, key, metric="P__t_recombination", n=12):
+def _envelope(df, key, metric="P__t_1st_dext", n=12):
     d = df[[key, metric]].dropna()
     d = d[d[key] > 0]
     g = d.groupby(pd.qcut(np.log10(d[key]), n, duplicates="drop"), observed=True)[metric]
@@ -70,18 +70,18 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
         r = _at(df, x, y, ref[x], ref[y])
         if r is not None:
             add("ref_point", f"{x}={ref[x]:g}, {y}={ref[y]:g}", "the rates the ECDF ladders slice through")
-            add("ref_yield", r["P__t_recombination"], "P__t_recombination at the reference")
+            add("ref_yield", r["P__t_1st_dext"], "P__t_1st_dext at the reference")
             add("ref_fidelity", r["fidelity"], "fidelity at the reference")
             add("ref_samples_per_h", round(float(r["probes_per_h"])), "probes_per_h at the reference")
-            add("ref_thalf_recomb_h", r["th__t_recombination"] / 60, "t1/2 to recombine there, hours")
-    b = df.loc[df["P__t_recombination"].idxmax()]
-    add("best_yield", b["P__t_recombination"], "max P__t_recombination over the grid")
+            add("ref_thalf_dext_h", r["th__t_1st_dext"] / 60, "t1/2 to extend there, hours")
+    b = df.loc[df["P__t_1st_dext"].idxmax()]
+    add("best_yield", b["P__t_1st_dext"], "max P__t_1st_dext over the grid")
     add("best_yield_at", f"{x}={b[x]:g}, {y}={b[y]:g}", "where the yield peaks")
     add("best_yield_samples_per_h", round(float(b["probes_per_h"])), "probes_per_h there")
     add("best_yield_fidelity", b["fidelity"], "fidelity there")
-    add("best_yield_thalf_h", b["th__t_recombination"] / 60, "t1/2 to recombine there, hours")
+    add("best_yield_thalf_h", b["th__t_1st_dext"] / 60, "t1/2 to extend there, hours")
 
-    # --- Fig 4A, sampling rate -----------------------------------------------------------
+    # --- sampling rate -------------------------------------------------------------------
     top = df[np.isclose(df[x], df[x].max())].groupby(y)["probes_per_h"].median()
     add("sampling_rate_at_max_kon_low_koff1", round(float(top.iloc[0])),
         f"median probes_per_h at {x}=max, {y}=min")
@@ -89,9 +89,9 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
         f"median probes_per_h at {x}=max, {y}=max")
     add("sampling_rate_fold", top.iloc[-1] / top.iloc[0], "ratio of the two above")
 
-    # --- Fig 4B, throughput against the ratio --------------------------------------------
-    add("yield_min", df["P__t_recombination"].min(), "P__t_recombination.min()")
-    add("yield_max", df["P__t_recombination"].max(), "P__t_recombination.max()")
+    # --- throughput against the ratio ----------------------------------------------------
+    add("yield_min", df["P__t_1st_dext"].min(), "P__t_1st_dext.min()")
+    add("yield_max", df["P__t_1st_dext"].max(), "P__t_1st_dext.max()")
     e_thr, m_thr = _envelope(d, "probes_per_h")
     e_aff, m_aff = _envelope(d, "affinity")
     add("envelope_throughput", e_thr, "median p90-p10 of yield in 12 log bins of probes_per_h")
@@ -101,7 +101,7 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
     add("median_yield_plateau_ratio", m_aff.iloc[-4:].mean(),
         "binned median yield, mean of the 4 highest kon/koff1 bins")
 
-    # --- Fig 4C, fate of a sample --------------------------------------------------------
+    # --- fate of a sample ----------------------------------------------------------------
     r = df.groupby(y)[["probes_per_cell", "released"]].median()
     over = r.index[r["released"] >= 0.5]
     add("fate_crossover_koff1", float(over[0]) if len(over) else np.nan,
@@ -117,7 +117,7 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
         "median probes_per_cell at koff1=max")
     add("samples_per_cell_fold", r["probes_per_cell"].iloc[-1] / floor, "ratio of the two above")
 
-    # --- Fig 4D, yield per sample and D-loop output --------------------------------------
+    # --- yield per sample and D-loop output ----------------------------------------------
     m = df.groupby(y)["matured"].median()
     med = float(df["matured"].median())
     add("dloops_per_sample_median", f"{med:.3e}", "median of dloops_per_cell / probes_per_cell")
@@ -130,7 +130,7 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
         add("ridge_koff1_at_max_kon", max(ridge.items())[1], "same at the highest kon")
     add("lys2_dloops_per_cell_max", df["lys2_dloops_per_cell"].max(), "max over the grid")
 
-    # --- Fig 4E, the accepted rates ------------------------------------------------------
+    # --- the accepted rates --------------------------------------------------------------
     if best is not None and len(best):
         add("best_k", len(best), "k best-fitting theta on " + "+".join(observables))
         for p in (x, y):
@@ -144,29 +144,29 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
                 "median D-loops per sample over the k best")
             add("best_samples_per_dloop", round(1 / float(inside["matured"].median())), "1 / the above")
 
-    # --- Fig 4F, the cost ----------------------------------------------------------------
+    # --- the cost ------------------------------------------------------------------------
     q = df.dropna(subset=["fidelity"]).copy()
-    q["quintile"] = pd.qcut(q["P__t_recombination"], 5)
+    q["quintile"] = pd.qcut(q["P__t_1st_dext"], 5)
     fq = q.groupby("quintile", observed=True).agg(fid=("fidelity", "median"),
-                                                  th=("th__t_recombination", "median"))
+                                                  th=("th__t_1st_dext", "median"))
     add("fidelity_lowest_yield_quintile", fq["fid"].iloc[0], "median fidelity, least productive fifth")
     add("fidelity_highest_yield_quintile", fq["fid"].iloc[-1], "median fidelity, most productive fifth")
-    add("thalf_lowest_yield_quintile_h", fq["th"].iloc[0] / 60, "median t1/2 to recombine, least productive fifth")
+    add("thalf_lowest_yield_quintile_h", fq["th"].iloc[0] / 60, "median t1/2 to extend, least productive fifth")
     add("thalf_highest_yield_quintile_h", fq["th"].iloc[-1] / 60, "same, most productive fifth")
 
-    # --- Fig S4B, the drawn t1/2 ranges --------------------------------------------------
+    # --- the drawn t1/2 ranges -----------------------------------------------------------
     for tcol, pcol, tag in (("th__t_1st_association", "P__t_1st_association", "reaching"),
-                            ("th__t_recombination", "P__t_recombination", "recombination")):
+                            ("th__t_1st_dext", "P__t_1st_dext", "dext")):
         hi, lo = _speed_range(df, x, y, tcol, pcol)
         add(f"thalf_{tag}_slowest_h", hi, f"max of the {tcol} ladder fig_speed draws")
         add(f"thalf_{tag}_fastest_h", lo, "min of the same ladder")
 
-    # --- Fig S4C ------------------------------------------------------------------------
+    # --- outcome ranges -----------------------------------------------------------------
     for col, tag in (("P__t_1st_association", "reaching"), ("P__t_1st_dloop", "dloop")):
         add(f"{tag}_min", df[col].min(), f"{col}.min()")
         add(f"{tag}_max", df[col].max(), f"{col}.max()")
 
-    # --- Fig S4D, the saddle and the fidelity trade --------------------------------------
+    # --- the saddle and the fidelity trade -----------------------------------------------
     add("conv_low_kon_high_koff1", _at(df, x, y, df[x].min(), df[y].max())["conv"],
         "conv at the lowest kon and highest koff1")
     add("conv_high_kon_low_koff1", _at(df, x, y, df[x].max(), df[y].min())["conv"],

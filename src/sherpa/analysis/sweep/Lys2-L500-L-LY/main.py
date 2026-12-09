@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # Homology length: three filaments (LY 2.1 kb, L 1.0 kb, L500 0.5 kb) searching the same on-target
-# donor LYS2, nothing else varying (Fig. 7).
+# donor LYS2, nothing else varying.
 #
 #   python src/sherpa/analysis/sweep/Lys2-L500-L-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
 #       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>] [--sem]
@@ -28,12 +28,12 @@ def summary(data, n_hours):
         add("homology_bp", d["seq_len"], "length of the filament sequence")
         add("n_cells", d["n_cells"], "simulated cells")
         add("dloops_per_cell", d["n_per_cell"], "D-loops on LYS2 per cell")
-        add("recomb_pct", d["recomb_pct"], "cells recombining within the window, %")
+        add("dext_pct", d["dext_pct"], "cells extending a D-loop within the window, %")
         add("median_1st_dloop_h", f">{n_hours:g}" if d["median_censored"] else d["median_first_h"],
             "time at which half the cells have a LYS2 D-loop, hours")
         add("mean_dloop_size_bp", d["size_bp"], "mean D-loop size on LYS2")
         add("dloop_ever_frac", d["dloop_ever_frac"], "plateau of the first-D-loop ECDF")
-        add("recomb_frac", d["recomb_frac"], "plateau of the recombination ECDF")
+        add("dext_frac", d["dext_frac"], "plateau of the D-loop extension ECDF")
         i = int(np.nanargmax(d["dlc"]))
         add("dlc_peak", float(d["dlc"][i]), "peak of the synthetic DLC")
         add("dlc_peak_time_h", float(i * n_hours / max(d["n_tp"] - 1, 1)), "its time, hours")
@@ -66,7 +66,7 @@ def main(argv=None):
     for label, _, d in data:
         med = f">{args.n_hours:.0f}h" if d["median_censored"] else f"{d['median_first_h']:.2f} h"
         print(f"[len] {label:>4} ({d['seq_len']:>4} bp): n/cell {d['n_per_cell']:5.2f}  "
-              f"recomb {d['recomb_pct']:5.1f}%  1st-D-loop {med:>7}  size {d['size_bp']:3.0f} bp")
+              f"D-loop ext. {d['dext_pct']:5.1f}%  1st-D-loop {med:>7}  size {d['size_bp']:3.0f} bp")
     p, t = summary(data, args.n_hours).write(out)
 
     made = [FG.fig_dlc(data, out, args.fmt, n_hours=args.n_hours, exp=exp),

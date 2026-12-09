@@ -50,7 +50,7 @@ def _heat(ax, df, spec, metric, **kw):
 
 
 # =======================================================================================
-# exposure_map -- the dose: the exposure the filament ends up getting (Fig. 3B)
+# exposure_map -- the dose: the exposure the filament ends up getting
 # =======================================================================================
 def fig_exposure(df, spec, outdir, fmt):
     fig, axes = C.sheet(3)
@@ -69,13 +69,13 @@ def fig_exposure(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# finding_ecdf -- first passage along a ladder of kjump1_max (Fig. 3D)
+# finding_ecdf -- first passage along a ladder of kjump1_max
 # =======================================================================================
 def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     levels = sorted(curves)
     for ax, ev, ttl in ((axes[0], "t_1st_association", C.REACH),
-                        (axes[1], "t_recombination", C.EXTEND)):
+                        (axes[1], "t_1st_dext", C.EXTEND)):
         for lv, c in zip(levels, C.ladder(levels)):
             y = curves[lv].get(ev)
             if y is not None:
@@ -91,13 +91,13 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
 
 
 # =======================================================================================
-# outcome_maps -- encounter / D-loop / D-loop extension on LYS2, one [0, 1] scale (Fig. 3C)
+# outcome_maps -- encounter / D-loop / D-loop extension on LYS2, one [0, 1] scale
 # =======================================================================================
 def fig_outcomes(df, spec, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
-    # Fig. 3C says "Reaching" where the ECDFs beside it say "Encountering"
+    # the map says "Reaching" where the ECDFs say "Encountering"
     panels = [("P__t_1st_association", "Reaching LYS2"), ("P__t_1st_dloop", C.DLOOP),
-              ("P__t_recombination", C.EXTEND)]
+              ("P__t_1st_dext", C.EXTEND)]
     for ax, (m, ttl) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, vmin=0.0, vmax=1.0, title=ttl)
         C.stamp(ax, held_text(spec.get("fixed")), on_dark=True)
@@ -109,7 +109,7 @@ def fig_outcomes(df, spec, outdir, fmt):
 
 # =======================================================================================
 # cost_of_travel -- invasion quality: conversion of a reach into a D-loop, and fidelity
-# (Fig. 3F: one column per grid, one row per quantity)
+# (one column per grid, one row per quantity)
 # =======================================================================================
 def with_conv(df):
     d = df.copy()
@@ -141,15 +141,15 @@ def fig_cost(frames, outdir, fmt):
 
 
 # =======================================================================================
-# speed -- t1/2 among the cells that reach the event (Fig. S3E, F)
+# speed -- t1/2 among the cells that reach the event
 # =======================================================================================
 def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     x, y = spec["x"], spec["y"]
-    cols = ["th__t_1st_association", "th__t_recombination"]
-    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_recombination"]].apply(
+    cols = ["th__t_1st_association", "th__t_1st_dext"]
+    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_1st_dext"]].apply(
         pd.to_numeric, errors="coerce")
-    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_recombination")):
+    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
         d.loc[d[pcol] < min_p, tcol] = np.nan     # a median over a handful of cells is noise
         d[tcol] = d[tcol] / 60.0
 
@@ -171,7 +171,7 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
 
 
 # =======================================================================================
-# exposure_collapse / isoexposure_dwell -- is exposure the whole story? (Fig. 3E, S3C)
+# exposure_collapse / isoexposure_dwell -- is exposure the whole story?
 # =======================================================================================
 def fig_collapse(frames, outdir, fmt):
     """D-loop extension fraction against realised exposure, every sim of every grid, coloured by the
@@ -181,7 +181,7 @@ def fig_collapse(frames, outdir, fmt):
         c = pd.to_numeric(d[ckey], errors="coerce").to_numpy(float)
         ok = np.isfinite(c) & ((c > 0) if log_c else True)
         norm = (LogNorm if log_c else Normalize)(np.nanmin(c[ok]), np.nanmax(c[ok]))
-        sc = ax.scatter(d["f_away"][ok], d["P__t_recombination"][ok], c=c[ok], s=11,
+        sc = ax.scatter(d["f_away"][ok], d["P__t_1st_dext"][ok], c=c[ok], s=11,
                         cmap=C.CMAP, norm=norm, linewidths=0, alpha=0.9)
         ax.set_xlabel(_lab("f_away"))
         ax.set_title(grid_title(spec["y"]))
@@ -199,7 +199,7 @@ def iso_series(df, spec, offsets=(-3, 0, 3)):
     ratio r_s = kjump1,max / kjump2, hence a constant steady-state exposure. Returns
     [(offset, ratio, f_away, table sorted by kjump2)], or [] when the grid is not square."""
     x, y = spec["x"], spec["y"]
-    d = df[[x, y, "P__t_recombination", "P__t_1st_association", "f_away"]].apply(
+    d = df[[x, y, "P__t_1st_dext", "P__t_1st_association", "f_away"]].apply(
         pd.to_numeric, errors="coerce").dropna()
     lv = np.array(sorted(set(d[x]) & set(d[y])), float)
     if lv.size < 8:
@@ -220,7 +220,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
         return None
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
     for (off, ratio, f_away, sel), c in zip(series, C.ladder(range(len(series)))):
-        ax.plot(1.0 / sel[spec["y"]], sel["P__t_recombination"], "-o", ms=3, lw=1.2, color=c,
+        ax.plot(1.0 / sel[spec["y"]], sel["P__t_1st_dext"], "-o", ms=3, lw=1.2, color=c,
                 label=f"$r_s \\approx$ {ratio:.2g}   ($f_\\mathrm{{away}} \\approx$ {f_away:.2f})")
     ax.set_xscale("log")
     ax.set_xlabel(_lab("dwell_nominal"))
@@ -234,18 +234,18 @@ def fig_isoexposure(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# yield_speed -- the fastest end of a kjump2 sweep is not its highest extension fraction (Fig. 3G)
+# yield_speed -- the fastest end of a kjump2 sweep is not its highest extension fraction
 # =======================================================================================
 def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
     """[(x level, table sorted by y with t_h and yield)], four kjump1_max references by default."""
     x, y = spec["x"], spec["y"]
-    d = df[[x, y, "P__t_recombination", "th__t_recombination"]].apply(pd.to_numeric, errors="coerce")
+    d = df[[x, y, "P__t_1st_dext", "th__t_1st_dext"]].apply(pd.to_numeric, errors="coerce")
     if x_levels is None:
         x_levels = C.levels(d[x].dropna().unique(), 4)
     out = []
     for lv in x_levels:
         sub = d[np.isclose(d[x], lv)].sort_values(y)
-        sub = sub[sub["P__t_recombination"] > min_p].assign(t_h=lambda s: s["th__t_recombination"] / 60.0)
+        sub = sub[sub["P__t_1st_dext"] > min_p].assign(t_h=lambda s: s["th__t_1st_dext"] / 60.0)
         if len(sub) >= 3:
             out.append((float(lv), sub))
     return out
@@ -260,7 +260,7 @@ def fig_yield_speed(df, spec, outdir, fmt):
 
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
     for (lv, sub), mk in zip(series, marks):
-        t_h, p = sub["t_h"].to_numpy(), sub["P__t_recombination"].to_numpy()
+        t_h, p = sub["t_h"].to_numpy(), sub["P__t_1st_dext"].to_numpy()
         ax.plot(t_h, p, "-", lw=0.9, color="0.8", zorder=1)
         ax.scatter(t_h, p, c=sub[y], norm=sm.norm, cmap=sm.cmap, marker=mk, s=20,
                    linewidths=0.3, edgecolors="white", zorder=3)
@@ -284,7 +284,7 @@ def fig_yield_speed(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# trans_timecourse / genome_4c -- the spatial signature, resolved in time (Fig. S3D)
+# trans_timecourse / genome_4c -- the spatial signature, resolved in time
 # =======================================================================================
 def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=()):
     """`series` = {level of the second knob: trans fraction per capture}, at a fixed kjump1_max."""

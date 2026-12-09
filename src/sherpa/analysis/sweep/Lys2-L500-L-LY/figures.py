@@ -23,7 +23,7 @@ def _handles(data):
 
 
 # =======================================================================================
-# dlc -- the synthetic DLC, and the measured one when given (Fig. 7B)
+# dlc -- the synthetic DLC, and the measured one when given
 # =======================================================================================
 def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
     """`exp` = {label: table(time_hour, mean, sd)} of the in vivo DLC, one per substrate."""
@@ -54,7 +54,7 @@ def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
 
 
 # =======================================================================================
-# summary -- per-cell and per-D-loop bars, one panel each (Fig. 7C)
+# summary -- per-cell and per-D-loop bars, one panel each
 # =======================================================================================
 def fig_summary(data, outdir, fmt, *, n_hours):
     C.apply()
@@ -63,7 +63,7 @@ def fig_summary(data, outdir, fmt, *, n_hours):
     x = np.arange(len(data))
     panels = [
         ("Nascent D-loops\non LYS2 (per cell)", [d["n_per_cell"] for _, _, d in data], None),
-        ("D-loop extension\non LYS2 (%)", [d["recomb_pct"] for _, _, d in data], None),
+        ("D-loop extension\non LYS2 (%)", [d["dext_pct"] for _, _, d in data], None),
         ("Median time to first\nD-loop on LYS2", [d["median_first_h"] for _, _, d in data],
          [d["median_censored"] for _, _, d in data]),
         ("Mean D-loop size\non LYS2 (bp)", [d["size_bp"] for _, _, d in data], None),
@@ -112,11 +112,11 @@ def fig_size_spectrum(data, outdir, fmt, *, size_xmax=600):
 
 
 # =======================================================================================
-# kinetics -- the ECDFs: plateau = yield, slope = speed (Fig. 7D)
+# kinetics -- the ECDFs: plateau = yield, slope = speed
 # =======================================================================================
 def fig_kinetics(data, outdir, fmt, *, n_hours):
     fig, axes = C.sheet(2, cbars=0, side=PANEL, sharey=True)
-    events = (("dloop_curve", "First D-loop on LYS2"), ("recomb_curve", "D-loop extension on LYS2"))
+    events = (("dloop_curve", "First D-loop on LYS2"), ("dext_curve", "D-loop extension on LYS2"))
     for ax, (key, ttl) in zip(axes, events):
         for label, col, d in reversed(data):
             c = d[key]

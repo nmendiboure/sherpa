@@ -12,13 +12,13 @@ import pandas as pd
 import yaml
 from sherpa.utils import code_categories
 
-# Telegraph occupancy and contacts are cropped at the recombination time (see
+# Telegraph occupancy and contacts are cropped at the first D-loop extension (see
 # Tracker._finalize), so every "fraction of time" below is a fraction of the
 # cell's PRE-OUTCOME lifetime, not of the 8 h window.
 _STATS = ("n_moves", "n_time_intra", "n_time_inter", "n_time_at_dsb",
           "n_contacts", "n_contacts_intra", "n_contacts_inter",
           "n_dloops", "n_ontarget_dloops", "n_offtarget_dloops")
-_EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
+_EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 
 
 # ---------------------------------------------------------------------------------------
@@ -163,18 +163,18 @@ def reduce_sim(task):
         "f_away": (away / lifetime) if lifetime > 0 else np.nan,
         "trans_contact_frac": (np.nansum(v["n_contacts_inter"]) / contacts) if contacts > 0 else np.nan,
         "n_cycles": float(np.median(n_cycles)),
-        # a RATE, not a count: a cell that recombines at 60 min cannot have made 20 jumps,
+        # a RATE, not a count: a cell that extends a D-loop at 60 min cannot have made 20 jumps,
         # so the raw count reads as "less mobile" exactly where mobility worked best.
         "moves_per_h": (np.nansum(v["n_moves"]) / (lifetime * to_min / 60.0)) if lifetime > 0 else np.nan,
         "away_min": (away / n_cells) * to_min,                    # min per cell, away from the DSB bin
-        # MEASURED mean excursion, NOT 1/kjump2: the trace stops at recombination, so the
+        # MEASURED mean excursion, NOT 1/kjump2: the trace stops at the first extension, so the
         # excursion in progress is truncated and the mean saturates where the nominal one
         # keeps growing -- 133 min measured against 1000 min nominal at kjump2 = 0.001.
         # Figures that mean the nominal one must compute 1/kjump2 and label it "nominal".
         "dwell_min": (away / cycles) * to_min if cycles > 0 else np.nan,
         # MEASURED cycle time = 1/kjump1 + 1/kjump2, read off the trace rather than the
         # rates: kjump1 is gated by tau_open and so is not the constant the formula wants,
-        # and the crop at recombination shortens the observation window. Total time over
+        # and the crop at the first extension shortens the observation window. Total time over
         # total cycles folds both in.
         "cycle_min": (lifetime * to_min / cycles) if cycles > 0 else np.nan,
         # --- outcome on the target donor (ECDF plateau = fraction that EVER get there) --

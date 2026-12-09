@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# Filament mobility: two grids that sweep kjump1_max against kjump2 or tau_open (Fig. 3, S3).
+# Filament mobility: two grids that sweep kjump1_max against kjump2 or tau_open.
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__jump/main.py -b <study root> [-o OUT] [--no-heavy]
 
@@ -72,8 +72,8 @@ def analyse_grid(name, grid_dir, df, outdir, sm, *, fmt="pdf", heavy=True, ref_x
     for p, v in spec["fixed"].items():
         if p in REF and not np.isclose(v, REF[p]):
             print(f"[jump]   NOTE {p}: REF says {REF[p]:g}, this grid was simulated at {v:g}")
-    b = df.loc[df["P__t_recombination"].idxmax()]
-    print(f"[jump]   best recombination {b['P__t_recombination']:.3f} at {x}={b[x]:g}, {y}={b[y]:g}")
+    b = df.loc[df["P__t_1st_dext"].idxmax()]
+    print(f"[jump]   best D-loop extension {b['P__t_1st_dext']:.3f} at {x}={b[x]:g}, {y}={b[y]:g}")
 
     made = [FG.fig_exposure(df, spec, outdir, fmt),
             FG.fig_outcomes(df, spec, outdir, fmt),
@@ -129,7 +129,7 @@ def _study_figures(name, grid_dir, outdir, *, fmt="pdf", heavy=True, ref_y=None)
         blobs = L._read_members(tp, (f"{fil}_ecdf_aggr.npz",))
         with np.load(io.BytesIO(blobs[f"{fil}_ecdf_aggr.npz"])) as z:
             curves[lv] = {ev: np.asarray(z[f"{donor}_{ev}"], float)
-                          for ev in ("t_1st_association", "t_recombination")
+                          for ev in ("t_1st_association", "t_1st_dext")
                           if f"{donor}_{ev}" in z.files}
     if curves:
         made.append(FG.fig_ecdf(curves, spec, outdir, fmt, dt_s=dt_s))
@@ -144,7 +144,7 @@ def _study_figures(name, grid_dir, outdir, *, fmt="pdf", heavy=True, ref_y=None)
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="filament mobility sweep figures (Fig. 3, S3)")
+    ap = argparse.ArgumentParser(description="filament mobility sweep figures")
     ap.add_argument("-b", "--batch", action="append", required=True,
                     help="study root (or a single grid dir); repeatable")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <root>/sweep)")
