@@ -30,13 +30,6 @@ RAD51_SIZE_NT   = 3
 # rejection loop always terminates, in ~3.5 draws on average.
 _KON_MAX_TRIES = 128
 
-# 3' non-homologous tail (nt) from which a joint is internal: Pol delta cannot
-# prime from it until Rad1-Rad10 (with Msh2-Msh3, Saw1) clips the flap. Shorter
-# tails are trimmed by Pol delta's own 3'->5' exonuclease (Paques & Haber 1997,
-# MCB 17:6765: the four proteins are needed only for tails >= 30 nt).
-# A literature value, not a fitted parameter.
-TAIL_CLIP_NT: Final[int] = 30
-
 
 UInt32Array = NDArray[np.uint32]
 UInt16Array = NDArray[np.uint16]
@@ -76,7 +69,7 @@ class Filament:
     end paired. A joint whose homology with its donor runs (in register) to
     the 3' end of the filament is terminal: kdext can fire. Otherwise the
     filament 3' of the joint is a non-homologous flap of tail_3p nt; from
-    TAIL_CLIP_NT on, Rad1-Rad10 must clip it first (kclip), and only then can
+    l_flap nt on (YAML, 30 by default), Rad1-Rad10 must clip it first (kclip), and only then can
     kdext fire. koff2 competes at both steps. LYS2 joints are terminal; nearly
     every off-target joint is internal.
 
@@ -201,6 +194,9 @@ class Filament:
         # Nucleation length scale (matched nt): koff1 plateaus past it, and a
         # fragment or a D-loop shorter than it cannot form a joint.
         "l_commit",
+        # 3' tail (nt) from which a joint is internal and needs a clip (kclip)
+        # before kdext. Fixed from the literature, not fitted.
+        "l_flap",
         # Rdh54 roadblocks: density (per kb) of the per-cell Poisson map, and
         # whether they also stop Rad51 3' extension (else only Rad54 is blocked).
         # 0 = rdh54 deletion.
@@ -322,6 +318,7 @@ class Filament:
         self._k_clip: float = 0.0
         self._time_grid: kn.TimeGrid | None = None
         self.l_commit: int = -1
+        self.l_flap: int = -1
         self.rdh54_per_kb: float = -1.0
         self.rdh54_blocks_elongation: bool = True
         self.reject_stringency_S: float = 1.0
@@ -545,6 +542,7 @@ class Filament:
             rdh54_blocks_elongation: bool = True,
             k_dext: float,
             k_clip: float,
+            l_flap: int,
             l_mid: float,
             l_half: float,
             reject_stringency_S: float = 1.0,
@@ -577,9 +575,13 @@ class Filament:
         exponential at k_dext, so k_dext only sets the pace.
 
         k_clip is the clipping of the 3' flap of an internal joint (tail_3p >=
-        TAIL_CLIP_NT) by Rad1-Rad10, the step that must precede its kdext.
+        l_flap) by Rad1-Rad10, the step that must precede its kdext.
         koff2 competes with it the same way. k_clip = 0: internal joints never
-        extend (rad1 / saw1 / msh3 deletion).
+        extend (rad1 / saw1 / msh3 deletion). l_flap is the shortest such flap:
+        shorter tails are trimmed by Pol delta's own 3'->5' exonuclease
+        (Paques & Haber 1997, MCB 17:6765: Rad1-Rad10 and Msh2-Msh3 are needed
+        only for tails >= 30 nt). Fixed at 30, not fitted; l_flap larger than
+        the filament makes every joint terminal (no clip anywhere).
         """
         k_off1 = float(k_off1)
         k_dloop = float(k_dloop)
@@ -588,10 +590,16 @@ class Filament:
         rdh54_per_kb = float(rdh54_per_kb)
         k_dext = float(k_dext)
         k_clip = float(k_clip)
+        l_flap = int(l_flap)
         l_mid = float(l_mid)
         l_half = float(l_half)
         reject_stringency_S = float(reject_stringency_S)
 
+        if l_flap < 1:
+            raise ValueError(
+                f"l_flap ({l_flap}) must be >= 1: a terminal joint has tail_3p = 0, "
+                "and l_flap <= 0 would make it need a clip too."
+            )
         if l_commit < self.ksize:
             raise ValueError(
                 f"l_commit ({l_commit}) must be >= ksize ({self.ksize}): below the "
@@ -641,6 +649,7 @@ class Filament:
         self._k_clip = k_clip
         self._time_grid = time_grid
         self.l_commit = l_commit
+        self.l_flap = l_flap
         self.rdh54_per_kb = rdh54_per_kb
         self.rdh54_blocks_elongation = bool(rdh54_blocks_elongation)
         self.reject_stringency_S = reject_stringency_S
@@ -700,6 +709,7 @@ class Filament:
         new._k_clip = self._k_clip
         new._time_grid = self._time_grid
         new.l_commit = self.l_commit
+        new.l_flap = self.l_flap
         new.rdh54_per_kb = self.rdh54_per_kb
         new.rdh54_blocks_elongation = self.rdh54_blocks_elongation
         new.reject_stringency_S = self.reject_stringency_S
@@ -975,7 +985,7 @@ class Filament:
         new_dloop.uid = self._next_dloop_uid()
         new_dloop.tail_3p = self._tail_3p(
             fragment.end, genome.chr_sequences_bytes[chr_][strand], donor_end, mismatch_gap)
-        new_dloop.needs_clip = new_dloop.tail_3p >= TAIL_CLIP_NT
+        new_dloop.needs_clip = new_dloop.tail_3p >= self.l_flap
         self._set_fate_probs(new_dloop)
 
         tracker.add_dloop(t, new_dloop.donor_id, new_dloop.size)

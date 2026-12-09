@@ -108,7 +108,7 @@ class Simu:
                        # l_mid and l_half per joint (Filament._set_fate_probs)
         "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
-                       #         (Filament.TAIL_CLIP_NT; per D-loop, in _set_fate_probs)
+                       #         (tail_3p >= l_flap; per D-loop, in _set_fate_probs)
         "k_stop",      # 1/min   search stop after the first extension -> p_stop (0 = never)
         "p_on",
         "p_stop",

@@ -20,7 +20,7 @@ class Dloop(object):
         # 3' non-homologous tail (nt): filament 3' of the joint that cannot pair
         # with this donor in register (Filament._tail_3p). 0 = terminal joint.
         'tail_3p',
-        # True while an internal joint (tail_3p >= TAIL_CLIP_NT) still carries
+        # True while an internal joint (tail_3p >= l_flap) still carries
         # its 3' flap: it must be clipped (kclip, Rad1-Rad10) before kdext.
         'needs_clip',
         # Per-step fate probabilities, set by Filament._set_fate_probs at

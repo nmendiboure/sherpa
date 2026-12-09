@@ -82,6 +82,7 @@ PARAM_LABELS: dict[str, str] = {
     # extension and D-loop reversal: koff2 = kdext 2^(-(L - L_mid) / lambda_off2) S^mm
     "k_dext":               "$k_\\mathrm{dext}$",
     "k_clip":               "$k_\\mathrm{clip}$",
+    "l_flap":               "$L_\\mathrm{flap}$",     # shortest 3' flap that needs a clip
     "k_stop":               "$k_\\mathrm{stop}$",
     "l_mid":                "$L_\\mathrm{mid}$",          # joint length extended with probability 1/2
     "l_half":               "$\\lambda_\\mathrm{off2}$",  # koff2 halves every lambda_off2 nt
@@ -104,7 +105,7 @@ PARAM_UNITS: dict[str, str] = {
     "k_jump1_max": "min$^{-1}$", "k_jump2": "min$^{-1}$",
     "v_resec": "nt min$^{-1}$",
     "tau_open": "min", "tau_cut": "min",
-    "l_commit": "nt", "l_mid": "nt", "l_half": "nt",
+    "l_commit": "nt", "l_flap": "nt", "l_mid": "nt", "l_half": "nt",
     "mm_gap_rad51": "nt", "kmer_spacing": "nt",
     "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
 }
