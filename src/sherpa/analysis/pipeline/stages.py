@@ -73,7 +73,7 @@ def reduce_scores(sim, item, ctx):
                                      n_cells=ctx.get("n_cells", 0))
             row.update(d_dlc=float(d_dlc), crosslinker=int(xc))
         if exp_dle is not None:
-            dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+            dle = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
             if dle is None:
                 continue
             row["d_dle"] = float(SC.score_dle(dle, exp_dle, max_weight_ratio=ctx["max_weight_ratio"],
@@ -492,13 +492,13 @@ class NoiseFloorStage(Stage):
 
     def _reroll_dle(self, ctx, donor, uid, n_boot, rng):
         sim = _load(ctx, uid, ["ecdf"], donor)
-        curve = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+        curve = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
         if curve is None:
             return None
         curve = np.asarray(curve, float)
         n = int(ctx.n_cells)
-        # per-cell recombination times from the ECDF's increments, padded with the cells that never
-        # recombine (plateau < 1), then resampled: that is a re-run of the same theta
+        # per-cell first-extension times from the ECDF's increments, padded with the cells that never
+        # extend (plateau < 1), then resampled: that is a re-run of the same theta
         rec_t = np.repeat(np.arange(curve.size),
                           np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None))
         if rec_t.size == 0:
@@ -1078,7 +1078,7 @@ class CalibrationFiguresStage(_FiguresStage):
                 raw = np.asarray(m[xc], float)
                 f.update(xc=xc, curve=SC._smooth(raw, k), raw=raw if k > 0 else None)
             elif tag == "dle":
-                c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+                c = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
                 if c is None:
                     return None
                 f.update(curve=np.asarray(c, float), raw=None)

@@ -28,7 +28,7 @@ CMAP = "viridis"
 FS = dict(title=9, label=8, cbar=8, tick=7, text=7, legend=7)
 
 # the wording of the axes, said once, as the manuscript says it. The model's terminal event is
-# D-loop EXTENSION (the code keys still say "recombination"/"commit"); a pairing is a synaptic
+# D-loop EXTENSION (code keys: t_1st_dext per cell, t_dext per D-loop); a pairing is a synaptic
 # complex, a D-loop is nascent until extended; LYS2 is the target donor, anything else is
 # off-target. No "yield": the share of cells extending a D-loop is the extension FRACTION, and a
 # time read among the cells that got there is a median time, not a t1/2.
@@ -50,7 +50,7 @@ OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 
 # fidelity green, yield blue: the pair every dose-response draws
 C_FID, C_YLD = S.C["4c2h"], S.C["dlc"]
-# target donor green, off-target sites crimson: the substrate colours of Fig. 6 and 7
+# target donor green, off-target sites crimson: the substrate colours of the paper figures
 C_ONTARGET, C_OFFTARGET = "#1a7d3f", "#d81e5b"
 
 _RC = {
@@ -158,7 +158,7 @@ def suptitle(fig, text):
 
 
 def header(fig, axes, text):
-    """A ruled column header over a group of panels (the "tau_open = 180 min" of Fig. 3F)."""
+    """A ruled column header over a group of panels (e.g. "tau_open = 180 min")."""
     axes = list(np.atleast_1d(axes).ravel())
     fig.canvas.draw()
     inv = fig.transFigure.inverted()

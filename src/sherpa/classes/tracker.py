@@ -51,11 +51,11 @@ class Tracker(object):
         # D-loop event records (kept dict-shaped during the hot loop for O(1)
         # uid lookup/mutation; exported columnar by save_dloops_npz, sparse).
         "dloops",
-        # First extension (legacy "recombination" names: yield, fidelity and
-        # the first-passage times all read it), every extension as
+        # First extension in the cell (yield, fidelity and the first-passage
+        # times all read it), every extension as
         # (t, donor_id), and the step at which the search stopped (-1: never).
-        "t_recombination",
-        "recombination_donor",
+        "t_1st_dext",
+        "donor_1st_dext",
         "extensions",
         "t_stop",
         "summary",
@@ -109,7 +109,7 @@ class Tracker(object):
         #   n_koff2  -- nascent D-loop reversal      (l_mid, l_half)
         #   n_kclip  -- 3' flap clipped on an internal D-loop (k_clip)
         #   n_kext   -- elongations (jumps to the wall) that added >= 1 nt
-        #   n_recomb -- D-loop extensions (kdext); several per cell until k_stop
+        #   n_kdext  -- D-loop extensions (kdext); several per cell until k_stop
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
@@ -117,7 +117,7 @@ class Tracker(object):
             "n_koff2"  : 0,
             "n_kclip"  : 0,
             "n_kext"   : 0,
-            "n_recomb" : 0,
+            "n_kdext"  : 0,
         }
 
         for d in donors:
@@ -142,8 +142,8 @@ class Tracker(object):
         self.dloops: dict[int, dict[str, Any]] = {}
 
         ### EXTENSIONS
-        self.t_recombination: int       = -1
-        self.recombination_donor: str   = ""
+        self.t_1st_dext: int            = -1
+        self.donor_1st_dext: str        = ""
         self.extensions: list[tuple[int, int]] = []
         self.t_stop: int                = -1
         self.summary: dict[str, Any]    = {}
@@ -204,7 +204,7 @@ class Tracker(object):
 
     def donor_name_of(self, donor_id: int) -> str:
         """Map donor_id back to its string name. Boundary helper for the
-        JSON dloop records and recombination_donor field."""
+        JSON dloop records and donor_1st_dext field."""
         if donor_id < 0:
             return "H"
         return self.donors[donor_id]
@@ -269,7 +269,7 @@ class Tracker(object):
                 "n_kclip":  int(self.counter["n_kclip"]),
                 "n_kdloop": int(self.counter["n_kdloop"]),
                 "n_kext":   int(self.counter["n_kext"]),
-                "n_recomb": int(self.counter["n_recomb"]),
+                "n_kdext":  int(self.counter["n_kdext"]),
                 "n_moves":   int(np.count_nonzero(np.diff(mobility))),
             }
         )
@@ -277,19 +277,19 @@ class Tracker(object):
         # FIRST ASSOCIATION (GLOBAL)
         summary_stats["t_1st_association"] = first_nonzero_idx(cumu_n_bp_total)
 
-        # RECOMBINATION
-        if self.t_recombination != -1:
-            t_recomb        = self.t_recombination
-            recomb_donor    = self.recombination_donor
+        # FIRST D-LOOP EXTENSION
+        if self.t_1st_dext != -1:
+            t_1st_dext      = self.t_1st_dext
+            donor_1st_dext  = self.donor_1st_dext
         else:
-            # no recombination in this cell
-            t_recomb        = ""
-            recomb_donor    = ""
+            # no extension in this cell
+            t_1st_dext      = ""
+            donor_1st_dext  = ""
 
         # Global fields: first extension, and when the search stopped
-        recomb: dict[str, int | float | str] = {
-            "t_recombination"   : t_recomb,
-            "recomb_donor"      : recomb_donor,
+        dext: dict[str, int | float | str] = {
+            "t_1st_dext"        : t_1st_dext,
+            "donor_1st_dext"    : donor_1st_dext,
             "t_stop"            : self.t_stop if self.t_stop != -1 else "",
         }
 
@@ -304,8 +304,8 @@ class Tracker(object):
                 if t_ext < donor_t_1st_ext[donor_id]:
                     donor_t_1st_ext[donor_id] = t_ext
         for i, d in enumerate(donors):
-            recomb[f"{d}_t_recombination"] = donor_t_1st_ext[i]
-            recomb[f"{d}_n_extensions"]    = donor_n_ext[i]
+            dext[f"{d}_t_1st_dext"] = donor_t_1st_ext[i]
+            dext[f"{d}_n_kdext"]    = donor_n_ext[i]
 
         ########################
         # DLOOP-LEVEL STATISTICS
@@ -333,7 +333,7 @@ class Tracker(object):
 
         # Invariant guard: every extension leaves exactly one extended D-loop
         # record; dext() writes both. Counted in the single pass below.
-        n_rec_records = 0
+        n_dext_records = 0
 
         # Cap for still-active D-loops: if the search stopped, close them at
         # the stop; otherwise close at the last timepoint.
@@ -345,8 +345,8 @@ class Tracker(object):
             size = int(dloop["size"])
             t_creation = int(dloop["t_creation"])
             period = int(dloop["period"])
-            if int(dloop.get("t_recombination", -1)) >= 0:
-                n_rec_records += 1
+            if int(dloop.get("t_dext", -1)) >= 0:
+                n_dext_records += 1
 
             # If still active at end, close it at the cap timepoint.
             # Legacy semantics:
@@ -387,8 +387,8 @@ class Tracker(object):
                 if t_creation < donors_t_1st_dloop[d]:
                     donors_t_1st_dloop[d] = t_creation
 
-        assert n_rec_records == len(self.extensions), (
-            f"cell {self.id}: {n_rec_records} extended D-loop records for "
+        assert n_dext_records == len(self.extensions), (
+            f"cell {self.id}: {n_dext_records} extended D-loop records for "
             f"{len(self.extensions)} extensions"
         )
 
@@ -440,8 +440,8 @@ class Tracker(object):
             summary_stats[f"{d}_avg_dloop_size"] = avg_size_d
             summary_stats[f"{d}_t_1st_dloop"] = donors_t_1st_dloop[d]
 
-        # Merge recombination stats
-        summary_stats.update(recomb)
+        # Merge the extension stats
+        summary_stats.update(dext)
 
         #############################
         # OTHER DONOR-LEVEL METRICS #
@@ -555,7 +555,7 @@ class Tracker(object):
     # Columnar (struct-of-arrays) fields for one D-loop event record. Order is
     # arbitrary but fixed, used only to drive dloops_to_arrays()'s loop.
     _DLOOP_INT_FIELDS = (
-        "t_microhomology", "t_creation", "t_disruption", "t_recombination",
+        "t_microhomology", "t_creation", "t_disruption", "t_dext",
         "t_clip", "time_to_dloop", "period", "size", "n_mismatches", "tail_3p",
         "chr", "strand", "bin",
     )

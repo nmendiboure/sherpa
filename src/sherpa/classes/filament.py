@@ -717,7 +717,7 @@ class Filament:
     # ------------------------------------------------------------------
     def _add_dloop(self, dloop: dl.Dloop) -> None:
         """Register a D-loop, keyed by its monotonic uid. Every live D-loop is
-        nascent (koff2 vs kdext) until it reverses or commits to recombination."""
+        nascent (koff2 vs kdext) until it reverses or is extended (kdext)."""
         self.dloops[dloop.uid] = dloop
         self._dloop_nascent.add(dloop.uid)
 
@@ -983,7 +983,7 @@ class Filament:
             "t_microhomology": int(fragment.creation_time),
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
-            "t_recombination": -1,
+            "t_dext": -1,
             "t_clip": -1,
             "tail_3p": int(new_dloop.tail_3p),
             "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time) + 1,
@@ -1466,13 +1466,13 @@ class Filament:
         if dloop is None or uid not in self._dloop_nascent or dloop.needs_clip:
             return False
 
-        tracker.counter["n_recomb"] += 1
+        tracker.counter["n_kdext"] += 1
         tracker.extensions.append((t, dloop.donor_id))
-        if tracker.t_recombination == -1:
-            tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
-            tracker.t_recombination = t
+        if tracker.t_1st_dext == -1:
+            tracker.donor_1st_dext = tracker.donor_name_of(dloop.donor_id)
+            tracker.t_1st_dext = t
         rec = tracker.dloops[uid]
-        rec["t_recombination"] = t
+        rec["t_dext"] = t
         rec["period"] = t - int(rec["t_creation"]) + 1
 
         tracker.remove_dloop(t, dloop.donor_id, dloop.size)

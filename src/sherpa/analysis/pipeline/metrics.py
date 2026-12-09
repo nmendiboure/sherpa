@@ -20,7 +20,7 @@ import pandas as pd
 #   (b) dispersion of right-skewed positive distributions uses idr_log (fold-spread
 #       log10(q90/q10), decoupled from the median), not the raw idr.
 #   (c) per_cell = prevalence x per_pos_cell -> never a target (product of the other two).
-# the ontarget/offtarget split is kept ONLY where that contrast IS the question (recomb outcome, size,
+# the ontarget/offtarget split is kept ONLY where that contrast IS the question (extension outcome, size,
 # D-loop 1st passage); elsewhere a single global representative stands for its cluster.
 KEY_METRICS_FAMILIES = {
     # overall D-loop formation activity (prevalence)
@@ -33,8 +33,8 @@ KEY_METRICS_FAMILIES = {
     ],
     # D-loop extension outcome, target donor vs off-target sites (the on/off-target contrast)
     "EXTENSION OUTCOME": [
-        "ontarget__recomb__cellpos_rate__cond_dloop__rate",
-        "offtarget__recomb__cellpos_rate__cond_dloop__rate",
+        "ontarget__dext__cellpos_rate__cond_dloop__rate",
+        "offtarget__dext__cellpos_rate__cond_dloop__rate",
     ],
     # D-loop size, on-target vs off-target (off-target strongly param-determined, on-target much less -- a result)
     "D-LOOP SIZE": [
@@ -101,8 +101,8 @@ def pretty_label(metric: str) -> str:
 METRIC_UNITS = {
     "global__dloop__cellpos_rate__raw__logit":            "logit",
     "global__dloop__cellpos_frac_ontarget__cond_dloop__rate":  "fraction of D-loop$^+$ cells",
-    "ontarget__recomb__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
-    "offtarget__recomb__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
+    "ontarget__dext__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
+    "offtarget__dext__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
     "ontarget__dloop__size__event__median":                    "nt",
     "offtarget__dloop__size__event__median":                    "nt",
     "offtarget__dloop__size__event__idr_log":                   "$\\log_{10}$ fold q90/q10",
@@ -301,16 +301,16 @@ def process_single_uid(
     t_1st_dloop_arr     = row_or_empty(df_cell_stats, "t_1st_dloop")
     t_1st_offtarget_dloop_arr = row_or_empty(df_cell_stats, "t_1st_offtarget_dloop")
     t_1st_ontarget_dloop_arr = row_or_empty(df_cell_stats, "t_1st_ontarget_dloop")
-    t_rec_arr           = row_or_empty(df_cell_stats, "t_recombination")
+    t_1st_dext_arr           = row_or_empty(df_cell_stats, "t_1st_dext")
 
     same_len_ontarget = (n_ontarget_arr.size == n_dloop_arr.size) and (n_ontarget_arr.size > 0)
     same_len_offtarget = (n_offtarget_arr.size == n_dloop_arr.size) and (n_offtarget_arr.size > 0)
-    same_len_rec = (t_rec_arr.size == n_dloop_arr.size) and (t_rec_arr.size > 0)
+    same_len_dext = (t_1st_dext_arr.size == n_dloop_arr.size) and (t_1st_dext_arr.size > 0)
 
     mask_dloop_pos  = np.isfinite(n_dloop_arr) & (n_dloop_arr > 0)
     mask_ontarget_pos    = (np.isfinite(n_ontarget_arr) & (n_ontarget_arr > 0)) if same_len_ontarget else np.zeros_like(n_dloop_arr, dtype=bool)
     mask_offtarget_pos    = (np.isfinite(n_offtarget_arr) & (n_offtarget_arr > 0)) if same_len_offtarget else np.zeros_like(n_dloop_arr, dtype=bool)
-    mask_rec_pos    = (np.isfinite(t_rec_arr) & (t_rec_arr > 0)) if same_len_rec else np.zeros_like(n_dloop_arr, dtype=bool)
+    mask_dext_pos    = (np.isfinite(t_1st_dext_arr) & (t_1st_dext_arr > 0)) if same_len_dext else np.zeros_like(n_dloop_arr, dtype=bool)
 
     # ---------------- D-loop intensity (cell-level) ----------------
     n_dloop_count = safe_sum(n_dloop_arr)
@@ -368,7 +368,7 @@ def process_single_uid(
         rec["ontarget__dloop__time_association__cell__idr"]    = safe_idr(t_1st_assoc_ontarget)
 
     # ---------------- D-loop 1st passage (on-target + off-target): first D-loop on that donor, from sim
-    # start -- t_1st_ontarget/offtarget_dloop_arr already read above for the recomb delta below; exposed
+    # start -- t_1st_ontarget/offtarget_dloop_arr already read above for the extension delta below; exposed
     # directly here too so the elapsed time INCLUDES every failed fragment's turnover on the
     # way, which the per-event delta_creation-microhomology (paired to the winner only) hides.
     if t_1st_ontarget_dloop_arr.size == n_dloop_arr.size:
@@ -386,78 +386,78 @@ def process_single_uid(
         rec["global__dloop__cellpos_frac_offtarget__cond_dloop__rate"] = \
             cond_rate(float(n_offtarget_pos_cells), float(n_dloop_pos_cells))
 
-    # ---------------- Recombination (cell-level): global + conditional on D-loop ----------------
-    n_rec_pos_cells = int(np.count_nonzero(mask_rec_pos))
-    rec["global__recomb__cellpos_rate__raw__rate"]              = safe_rate(n_rec_pos_cells, n_cells)
-    rec["global__recomb__cellpos_rate__raw__logit"]             = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
-    rec["global__recomb__cellpos_rate__cond_dloop__rate"]       = cond_rate(float(n_rec_pos_cells), float(n_dloop_pos_cells))
+    # ---------------- D-loop extension (cell-level): global + conditional on D-loop ----------------
+    n_dext_pos_cells = int(np.count_nonzero(mask_dext_pos))
+    rec["global__dext__cellpos_rate__raw__rate"]              = safe_rate(n_dext_pos_cells, n_cells)
+    rec["global__dext__cellpos_rate__raw__logit"]             = safe_logit(rec["global__dext__cellpos_rate__raw__rate"], eps=eps_logit)
+    rec["global__dext__cellpos_rate__cond_dloop__rate"]       = cond_rate(float(n_dext_pos_cells), float(n_dloop_pos_cells))
     # Extensions go on after the first one until the search stops (k_stop).
-    n_ext_arr = row_or_empty(df_cell_stats, "n_recomb")
+    n_ext_arr = row_or_empty(df_cell_stats, "n_kdext")
     if n_ext_arr.size > 0:
-        rec["global__recomb__count__per_cell__mean"]            = safe_mean(n_ext_arr)
-        rec["global__recomb__count__per_pos_cell__mean"]        = safe_mean(n_ext_arr[n_ext_arr > 0])
+        rec["global__dext__count__per_cell__mean"]            = safe_mean(n_ext_arr)
+        rec["global__dext__count__per_pos_cell__mean"]        = safe_mean(n_ext_arr[n_ext_arr > 0])
 
-    # delta needs t_recombination and t_1st_dloop aligned to the cell axis; if a row is
+    # delta needs t_1st_dext and t_1st_dloop aligned to the cell axis; if a row is
     # missing/short, leave these absent (-> NaN) rather than crash (and drop) the whole sim.
-    if same_len_rec and t_1st_dloop_arr.size == n_dloop_arr.size:
-        delta_t_rec_1dlp = t_rec_arr[mask_rec_pos] - t_1st_dloop_arr[mask_rec_pos]
-        rec["global__time__delta_recomb-1st_dloop__cell__median"]  = safe_median(delta_t_rec_1dlp)
-        rec["global__time__delta_recomb-1st_dloop__cell__idr"]     = safe_idr(delta_t_rec_1dlp)
+    if same_len_dext and t_1st_dloop_arr.size == n_dloop_arr.size:
+        delta_t_dext_1dlp = t_1st_dext_arr[mask_dext_pos] - t_1st_dloop_arr[mask_dext_pos]
+        rec["global__time__delta_1st_dext-1st_dloop__cell__median"]  = safe_median(delta_t_dext_1dlp)
+        rec["global__time__delta_1st_dext-1st_dloop__cell__idr"]     = safe_idr(delta_t_dext_1dlp)
 
-    # ---------------- Recombination (cell-level): on-target/off-target and per-donor splits ----------------
-    recomb_donor_row = (
-        df_cell_stats.loc["recomb_donor", :]
-        if (df_cell_stats is not None and "recomb_donor" in df_cell_stats.index)
+    # ---------------- D-loop extension (cell-level): on-target/off-target and per-donor splits ----------------
+    donor_1st_dext_row = (
+        df_cell_stats.loc["donor_1st_dext", :]
+        if (df_cell_stats is not None and "donor_1st_dext" in df_cell_stats.index)
         else None
     )
-    if recomb_donor_row is not None and same_len_rec:
-        rec_donor_arr = recomb_donor_row.astype(str).to_numpy()
+    if donor_1st_dext_row is not None and same_len_dext:
+        dext_donor_arr = donor_1st_dext_row.astype(str).to_numpy()
 
         # Convention: donor == "H" means off-target D-loop extension
-        mask_rec_offtarget = mask_rec_pos & (rec_donor_arr == "H")
-        mask_rec_ontarget = mask_rec_pos & (rec_donor_arr != "H")
+        mask_dext_offtarget = mask_dext_pos & (dext_donor_arr == "H")
+        mask_dext_ontarget = mask_dext_pos & (dext_donor_arr != "H")
 
-        n_rec_offtarget_cells = int(np.count_nonzero(mask_rec_offtarget))
-        n_rec_ontarget_cells = int(np.count_nonzero(mask_rec_ontarget))
+        n_dext_offtarget_cells = int(np.count_nonzero(mask_dext_offtarget))
+        n_dext_ontarget_cells = int(np.count_nonzero(mask_dext_ontarget))
 
-        rec["offtarget__recomb__cellpos_rate__raw__rate"]             = safe_rate(n_rec_offtarget_cells, n_cells)
-        rec["offtarget__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["offtarget__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
-        rec["offtarget__recomb__cellpos_rate__cond_dloop__rate"]      = cond_rate(n_rec_offtarget_cells, n_dloop_pos_cells)
+        rec["offtarget__dext__cellpos_rate__raw__rate"]             = safe_rate(n_dext_offtarget_cells, n_cells)
+        rec["offtarget__dext__cellpos_rate__raw__logit"]            = safe_logit(rec["offtarget__dext__cellpos_rate__raw__rate"], eps=eps_logit)
+        rec["offtarget__dext__cellpos_rate__cond_dloop__rate"]      = cond_rate(n_dext_offtarget_cells, n_dloop_pos_cells)
 
         if t_1st_offtarget_dloop_arr.size == n_dloop_arr.size:
-            delta_t_offtarget_rec_1dlp = t_rec_arr[mask_rec_offtarget] - t_1st_offtarget_dloop_arr[mask_rec_offtarget]
-            rec["offtarget__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_offtarget_rec_1dlp)
-            rec["offtarget__time__delta_recomb-1st_dloop__cell__idr"]    = safe_idr(delta_t_offtarget_rec_1dlp)
+            delta_t_offtarget_dext_1dlp = t_1st_dext_arr[mask_dext_offtarget] - t_1st_offtarget_dloop_arr[mask_dext_offtarget]
+            rec["offtarget__time__delta_1st_dext-1st_dloop__cell__median"] = safe_median(delta_t_offtarget_dext_1dlp)
+            rec["offtarget__time__delta_1st_dext-1st_dloop__cell__idr"]    = safe_idr(delta_t_offtarget_dext_1dlp)
 
-        rec["ontarget__recomb__cellpos_rate__raw__rate"]             = safe_rate(n_rec_ontarget_cells, n_cells)
-        rec["ontarget__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["ontarget__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
-        rec["ontarget__recomb__cellpos_rate__cond_dloop__rate"]      = cond_rate(n_rec_ontarget_cells, n_dloop_pos_cells)
+        rec["ontarget__dext__cellpos_rate__raw__rate"]             = safe_rate(n_dext_ontarget_cells, n_cells)
+        rec["ontarget__dext__cellpos_rate__raw__logit"]            = safe_logit(rec["ontarget__dext__cellpos_rate__raw__rate"], eps=eps_logit)
+        rec["ontarget__dext__cellpos_rate__cond_dloop__rate"]      = cond_rate(n_dext_ontarget_cells, n_dloop_pos_cells)
 
         if t_1st_ontarget_dloop_arr.size == n_dloop_arr.size:
-            delta_t_ontarget_rec_1dlp = t_rec_arr[mask_rec_ontarget] - t_1st_ontarget_dloop_arr[mask_rec_ontarget]
-            rec["ontarget__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_ontarget_rec_1dlp)
-            rec["ontarget__time__delta_recomb-1st_dloop__cell__idr"]    = safe_idr(delta_t_ontarget_rec_1dlp)
+            delta_t_ontarget_dext_1dlp = t_1st_dext_arr[mask_dext_ontarget] - t_1st_ontarget_dloop_arr[mask_dext_ontarget]
+            rec["ontarget__time__delta_1st_dext-1st_dloop__cell__median"] = safe_median(delta_t_ontarget_dext_1dlp)
+            rec["ontarget__time__delta_1st_dext-1st_dloop__cell__idr"]    = safe_idr(delta_t_ontarget_dext_1dlp)
 
-        # Per-donor recombination rates (+ conditional on donor-specific D-loop-positive cells)
+        # Per-donor D-loop extension rates (+ conditional on donor-specific D-loop-positive cells)
         for d in donors:
             d_str = str(d)
             sc = f"donor__{_sanitize_token(d_str)}"
 
-            mask_rec_d = mask_rec_pos & (rec_donor_arr == d_str)
-            n_rec_d_cells = int(np.count_nonzero(mask_rec_d))
+            mask_dext_d = mask_dext_pos & (dext_donor_arr == d_str)
+            n_dext_d_cells = int(np.count_nonzero(mask_dext_d))
 
-            rec[f"{sc}__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_rec_d_cells, n_cells)
-            rec[f"{sc}__recomb__cellpos_rate__raw__logit"] = safe_logit(rec[f"{sc}__recomb__cellpos_rate__raw__rate"], eps=eps_logit)
+            rec[f"{sc}__dext__cellpos_rate__raw__rate"]  = safe_rate(n_dext_d_cells, n_cells)
+            rec[f"{sc}__dext__cellpos_rate__raw__logit"] = safe_logit(rec[f"{sc}__dext__cellpos_rate__raw__rate"], eps=eps_logit)
 
             if t_1st_dloop_arr.size == n_dloop_arr.size:
-                delta_t_d_rec_1dlp = t_rec_arr[mask_rec_d] - t_1st_dloop_arr[mask_rec_d]
-                rec[f"{sc}__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_d_rec_1dlp)
-                rec[f"{sc}__time__delta_recomb-1st_dloop__cell__idr"]    = safe_idr(delta_t_d_rec_1dlp)
+                delta_t_d_dext_1dlp = t_1st_dext_arr[mask_dext_d] - t_1st_dloop_arr[mask_dext_d]
+                rec[f"{sc}__time__delta_1st_dext-1st_dloop__cell__median"] = safe_median(delta_t_d_dext_1dlp)
+                rec[f"{sc}__time__delta_1st_dext-1st_dloop__cell__idr"]    = safe_idr(delta_t_d_dext_1dlp)
 
             dn_arr = row_or_empty(df_cell_stats, f"{d_str}_n_dloops")
             if dn_arr.size == n_dloop_arr.size:
                 # NOTE: currently conditional denominator is global n_dloop_pos_cells (kept as-is to preserve metrics)
-                rec[f"{sc}__recomb__cellpos_rate__cond_dloop__rate"] = cond_rate(n_rec_d_cells, n_dloop_pos_cells)
+                rec[f"{sc}__dext__cellpos_rate__cond_dloop__rate"] = cond_rate(n_dext_d_cells, n_dloop_pos_cells)
 
     # =====================================================================
     # EVENT-LEVEL (df_dloops_details): size/stay/time + event composition
@@ -471,7 +471,7 @@ def process_single_uid(
         stay_evt            = to_float_array(dlp["period"]) if "period" in dlp.columns else None
         t_creation_evt      = to_float_array(dlp["t_creation"]) if "t_creation" in dlp.columns else None
         t_mh_evt            = to_float_array(dlp["t_microhomology"]) if "t_microhomology" in dlp.columns else None
-        t_recomb_evt_full        = to_float_array(dlp["t_recombination"]) if "t_recombination" in dlp.columns else None
+        t_dext_evt_full        = to_float_array(dlp["t_dext"]) if "t_dext" in dlp.columns else None
 
         # ---------------- Global size distribution + load ----------------
         if size_evt is not None:
@@ -509,11 +509,11 @@ def process_single_uid(
             rec["global__dloop__time_microhomology__event__idr"]    = safe_idr(t_mh_evt)
             rec["global__dloop__time_microhomology__event__idr_log"] = safe_idr_log(t_mh_evt)
 
-        if t_recomb_evt_full is not None:
-            t_recomb_evt                                            = t_recomb_evt_full[np.isfinite(t_recomb_evt_full)]
-            rec["global__recomb__time__event__median"]              = safe_median(t_recomb_evt)
-            rec["global__recomb__time__event__idr"]                 = safe_idr(t_recomb_evt)
-            rec["global__recomb__time__event__idr_log"]             = safe_idr_log(t_recomb_evt)
+        if t_dext_evt_full is not None:
+            t_dext_evt                                            = t_dext_evt_full[np.isfinite(t_dext_evt_full)]
+            rec["global__dext__time__event__median"]              = safe_median(t_dext_evt)
+            rec["global__dext__time__event__idr"]                 = safe_idr(t_dext_evt)
+            rec["global__dext__time__event__idr_log"]             = safe_idr_log(t_dext_evt)
 
         # ---------------- Global deltas ----------------
         if (t_creation_evt is not None) and (t_mh_evt is not None):
@@ -521,15 +521,15 @@ def process_single_uid(
             rec["global__time__delta_creation-microhomology__event__median"]    = safe_median(delta_cm)
             rec["global__time__delta_creation-microhomology__event__idr"]       = safe_idr(delta_cm)
 
-        if (t_recomb_evt_full is not None) and (t_creation_evt is not None):
-            delta_rc = t_recomb_evt_full - t_creation_evt
-            rec["global__time__delta_recomb-creation__event__median"]           = safe_median(delta_rc)
-            rec["global__time__delta_recomb-creation__event__idr"]              = safe_idr(delta_rc)
+        if (t_dext_evt_full is not None) and (t_creation_evt is not None):
+            delta_rc = t_dext_evt_full - t_creation_evt
+            rec["global__time__delta_dext-creation__event__median"]           = safe_median(delta_rc)
+            rec["global__time__delta_dext-creation__event__idr"]              = safe_idr(delta_rc)
 
-        if (t_recomb_evt_full is not None) and (t_mh_evt is not None):
-            delta_rm = t_recomb_evt_full - t_mh_evt
-            rec["global__time__delta_recomb-microhomology__event__median"]      = safe_median(delta_rm)
-            rec["global__time__delta_recomb-microhomology__event__idr"]         = safe_idr(delta_rm)
+        if (t_dext_evt_full is not None) and (t_mh_evt is not None):
+            delta_rm = t_dext_evt_full - t_mh_evt
+            rec["global__time__delta_dext-microhomology__event__median"]      = safe_median(delta_rm)
+            rec["global__time__delta_dext-microhomology__event__idr"]         = safe_idr(delta_rm)
 
         # ---------------- Event composition + splits (on-target/off-target + per-donor) ----------------
         if "donor" in dlp.columns:
@@ -577,7 +577,7 @@ def process_single_uid(
                 rec["offtarget__dloop__n_bp__per_cell__mean"] = safe_div(bp_offtarget, n_cells)
                 rec["offtarget__dloop__n_bp__per_pos_cell__mean"] = safe_div(bp_offtarget, n_offtarget_pos_cells)
 
-            # -------- Timing split (on-target/off-target): creation / microhomology / recomb + key deltas --------
+            # -------- Timing split (on-target/off-target): creation / microhomology / extension + key deltas --------
             if t_creation_evt is not None:
                 tc_ontarget = t_creation_evt[ontarget_mask_evt]
                 tc_offtarget = t_creation_evt[offtarget_mask_evt]
@@ -600,16 +600,16 @@ def process_single_uid(
                 rec["offtarget__dloop__time_microhomology__event__idr"]       = safe_idr(tmh_offtarget)
                 rec["offtarget__dloop__time_microhomology__event__idr_log"]   = safe_idr_log(tmh_offtarget)
 
-            if t_recomb_evt_full is not None:
-                tr_ontarget = t_recomb_evt_full[ontarget_mask_evt]
-                tr_offtarget = t_recomb_evt_full[offtarget_mask_evt]
-                rec["ontarget__recomb__time__event__median"] = safe_median(tr_ontarget)
-                rec["ontarget__recomb__time__event__idr"]    = safe_idr(tr_ontarget)
-                rec["ontarget__recomb__time__event__idr_log"] = safe_idr_log(tr_ontarget)
+            if t_dext_evt_full is not None:
+                tr_ontarget = t_dext_evt_full[ontarget_mask_evt]
+                tr_offtarget = t_dext_evt_full[offtarget_mask_evt]
+                rec["ontarget__dext__time__event__median"] = safe_median(tr_ontarget)
+                rec["ontarget__dext__time__event__idr"]    = safe_idr(tr_ontarget)
+                rec["ontarget__dext__time__event__idr_log"] = safe_idr_log(tr_ontarget)
 
-                rec["offtarget__recomb__time__event__median"] = safe_median(tr_offtarget)
-                rec["offtarget__recomb__time__event__idr"]    = safe_idr(tr_offtarget)
-                rec["offtarget__recomb__time__event__idr_log"] = safe_idr_log(tr_offtarget)
+                rec["offtarget__dext__time__event__median"] = safe_median(tr_offtarget)
+                rec["offtarget__dext__time__event__idr"]    = safe_idr(tr_offtarget)
+                rec["offtarget__dext__time__event__idr_log"] = safe_idr_log(tr_offtarget)
 
             if (t_mh_evt is not None) and (t_creation_evt is not None):
                 dcm_ontarget = (t_creation_evt - t_mh_evt)[ontarget_mask_evt]
@@ -659,11 +659,11 @@ def process_single_uid(
                     rec[f"{d_key}__dloop__time_microhomology__event__idr"] = safe_idr(tmh_d)
                     rec[f"{d_key}__dloop__time_microhomology__event__idr_log"] = safe_idr_log(tmh_d)
 
-                if t_recomb_evt_full is not None and n_d_evt > 0:
-                    tr_d = t_recomb_evt_full[d_mask]
-                    rec[f"{d_key}__recomb__time__event__median"] = safe_median(tr_d)
-                    rec[f"{d_key}__recomb__time__event__idr"] = safe_idr(tr_d)
-                    rec[f"{d_key}__recomb__time__event__idr_log"] = safe_idr_log(tr_d)
+                if t_dext_evt_full is not None and n_d_evt > 0:
+                    tr_d = t_dext_evt_full[d_mask]
+                    rec[f"{d_key}__dext__time__event__median"] = safe_median(tr_d)
+                    rec[f"{d_key}__dext__time__event__idr"] = safe_idr(tr_d)
+                    rec[f"{d_key}__dext__time__event__idr_log"] = safe_idr_log(tr_d)
 
 
     # =====================================================================

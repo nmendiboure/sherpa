@@ -640,7 +640,7 @@ class Simu:
                 filament.dloop_clip(uid, t=t, tracker=tracker)
 
             for uid in kdext_uids:  # kdext -- extension, the joint leaves the filament
-                first = filament.dext(uid, t=t, tracker=tracker) and tracker.counter["n_recomb"] == 1
+                first = filament.dext(uid, t=t, tracker=tracker) and tracker.counter["n_kdext"] == 1
                 if first and p_stop > 0.0:
                     t_stop = t + int(np.random.geometric(p_stop))
 
