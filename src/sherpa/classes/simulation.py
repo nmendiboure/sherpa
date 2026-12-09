@@ -80,45 +80,50 @@ class Simu:
 
         # ------------------------------------------------------------------
         # Kinetic parameters.
-        #   r_*       physical rates (1/min), dt-independent
-        #   kon/koff* per-step Bernoulli probabilities derived from r_* in _build
+        #   k_X       rate of an event (1/min), dt-independent: a YAML parameter
+        #   koff1(n), koff2(L, m)  rates derived from them per fragment / D-loop
+        #   p_X       per-step Bernoulli probability 1 - exp(-k dt), built in
+        #             _build (here) or Filament._set_fate_probs (p_off, p_any)
+        #   See README, "Naming of parameters".
         #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
         #   after it forms, Filament.extend_to_walls)
         # ------------------------------------------------------------------
-        "r_on",        # 1/min   k-mer association              -> kon
-        "r_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
-        "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop per fragment
+        "k_on",        # 1/min   k-mer association              -> p_on
+        "k_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
+        "k_dloop",     # 1/min   nascent D-loop formation       -> kdloop per fragment
                        #         (both turned into each fragment's p_off and
                        #         p_any by Filament.bind_dataset_params)
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-                       # koff2 has no rate of its own: it is set from r_dext,
+                       # koff2 has no rate of its own: it is set from k_dext,
                        # l_mid and l_half per joint (Filament._set_fate_probs)
-        "r_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
-        "r_stop",      # 1/min   search stop after the first extension -> kstop (0 = never)
-        "kon",
-        "kstop",
+        "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
+        "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
+                       #         (Filament.TAIL_CLIP_NT; per D-loop, in _set_fate_probs)
+        "k_stop",      # 1/min   search stop after the first extension -> p_stop (0 = never)
+        "p_on",
+        "p_stop",
 
         # cis/trans telegraph. Two states, two rates:
-        #   r_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
+        #   k_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
         #                 the genome. NOT constant: the confinement opens as the
         #                 Rad51 filament grows (see tau_open), so this one is a
         #                 per-step array built in _run, not a scalar.
-        #   r_jump2    -> kjump2 = P(return | outside). Destination: any bin of
+        #   k_jump2    -> p_jump2 = P(return | outside). Destination: any bin of
         #                 the cis window (filament compaction). Constant.
-        "r_jump1_max",
-        "r_jump2",
-        "kjump2",
-        # min: opening time constant of the cis confinement, = L_open / r_resec.
+        "k_jump1_max",
+        "k_jump2",
+        "p_jump2",
+        # min: opening time constant of the cis confinement, = L_open / v_resec.
         "tau_open",
 
         "mm_gap_rad51",
         # Filament onset = t_cut. Nothing happens before it (no filament, no
-        # contacts). t_cut ~ Exp(t_cut_tau) is the only stochastic step; from
+        # contacts). t_cut ~ Exp(tau_cut) is the only stochastic step; from
         # there a deterministic resection front exposes the tract from its 3'
-        # end at r_resec, so the whole filament is ssDNA at t_cut + size/r_resec.
-        "t_cut_tau",
-        "r_resec",
+        # end at v_resec, so the whole filament is ssDNA at t_cut + size/v_resec.
+        "tau_cut",
+        "v_resec",
         # What a relocation costs the filament (Filament.shed):
         #   shed_frags    fragments (synaptic complexes) dissociate on every move
         #   anchor_dloops a D-loop holds the filament where it is: no jump while
@@ -201,23 +206,26 @@ class Simu:
         self.n_timepoints: int      = self.time_grid.n_timepoints
 
         # --- Rates (1/min) ----------------------------------------------------
-        self.r_on: float            = float(params["r_on"])
-        self.r_off1: float          = float(params["r_off1"])
-        self.r_dloop: float         = float(params["r_dloop"])
-        self.r_dext: float          = float(params["r_dext"])
-        self.r_stop: float          = float(params["r_stop"])
-        self.r_jump1_max: float     = float(params["r_jump1_max"])
-        self.r_jump2: float         = float(params["r_jump2"])
+        self.k_on: float            = float(params["k_on"])
+        self.k_off1: float          = float(params["k_off1"])
+        self.k_dloop: float         = float(params["k_dloop"])
+        self.k_dext: float          = float(params["k_dext"])
+        self.k_clip: float          = float(params["k_clip"])
+        self.k_stop: float          = float(params["k_stop"])
+        self.k_jump1_max: float     = float(params["k_jump1_max"])
+        self.k_jump2: float         = float(params["k_jump2"])
         self.tau_open: float        = float(params["tau_open"])
-        self.r_resec: float         = float(params["r_resec"])
 
-        # --- Per-step probabilities (filled in _build) ----------------------
-        self.kon: float             = 0.0
-        self.kstop: float           = 0.0
-        self.kjump2: float          = 0.0
+        # --- Speed (nt/min) ---------------------------------------------------
+        self.v_resec: float         = float(params["v_resec"])
+
+        # --- Per-step probabilities p_X = 1 - exp(-k_X dt) (filled in _build) -
+        self.p_on: float            = 0.0
+        self.p_stop: float          = 0.0
+        self.p_jump2: float         = 0.0
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
-        self.t_cut_tau: float       = float(params["t_cut_tau"])
+        self.tau_cut: float         = float(params["tau_cut"])
         if "reset_sc_level" in params:
             raise ValueError(
                 "reset_sc_level is gone: set shed_frags (true/false, fragments "
@@ -274,12 +282,12 @@ class Simu:
         # Calibration warnings are emitted once on RANK 0 by
         # commands.prepare_simulation_data; here we just do the math.
         # ------------------------------------------------------------------
-        self.kon     = self.time_grid.rate_to_prob(self.r_on)
-        self.kstop   = self.time_grid.rate_to_prob(self.r_stop)
-        # No kjump1 counterpart: r_jump1 is time-dependent (tau_open) and its
+        self.p_on    = self.time_grid.rate_to_prob(self.k_on)
+        self.p_stop  = self.time_grid.rate_to_prob(self.k_stop)
+        # No p_jump1 scalar: k_jump1 is time-dependent (tau_open) and its
         # clock starts at the cell's own cut time, so its per-step probability
         # is a per-cell array built in _run.
-        self.kjump2  = self.time_grid.rate_to_prob(self.r_jump2)
+        self.p_jump2 = self.time_grid.rate_to_prob(self.k_jump2)
         # koff1 vs kdloop are per fragment and koff2 vs kdext per D-loop:
         # Filament.bind_dataset_params builds both tables.
 
@@ -339,7 +347,7 @@ class Simu:
         Returns (t_cut, t_start). Everything is in step units; the TimeGrid does
         the conversion so both rescale automatically when dt changes.
 
-            t_cut   ~ Exp(t_cut_tau)   the only stochastic step
+            t_cut   ~ Exp(tau_cut)     the only stochastic step
             t_start = first step at or after the cut
 
         The filament does not wait for the whole tract to be resected: the 3'
@@ -347,17 +355,17 @@ class Simu:
         Waiting for the full tract delayed a 2 kb filament by 31 min against
         8 min for a 500 bp one, a penalty on long homology the cell does not pay.
         """
-        tau_steps = self.time_grid.minutes_to_steps(self.t_cut_tau)
+        tau_steps = self.time_grid.minutes_to_steps(self.tau_cut)
         t_cut     = float(np.random.exponential(scale=tau_steps))
         t_start   = min(int(np.ceil(t_cut)), self.n_timepoints)
         return t_cut, t_start
 
     def _resection_front_at(self, steps_since_cut: float) -> int:
-        """Exo1 exposes r_resec nt/min from the 3' end (index size-1, the DSB)
-        toward the 5' end (index 0): front = size - floor(r_resec * (t - t_cut)),
+        """Exo1 exposes v_resec nt/min from the 3' end (index size-1, the DSB)
+        toward the 5' end (index 0): front = size - floor(v_resec * (t - t_cut)),
         floored at 0 once the whole tract is ssDNA. The run loop inlines this
         same expression; this is the readable copy, used once at onset."""
-        exposed = int(self.r_resec * self.time_grid.dt_minutes * steps_since_cut)
+        exposed = int(self.v_resec * self.time_grid.dt_minutes * steps_since_cut)
         return max(self.filament.size - exposed, 0)
 
 
@@ -380,29 +388,29 @@ class Simu:
 
     def _sample_events(
         self,
-    ) -> tuple[list[int], list[int], list[int], list[int], int]:
+    ) -> tuple[list[int], list[int], list[int], list[int], list[int], int]:
         """Draw all stochastic events for the current step and resolve which
         entities they hit, on the start-of-step pools.
 
-          kon             Binomial(n_free, kon) on free k-mer sites
+          kon             Binomial(n_free, p_on) on free k-mer sites
           koff1 / kdloop  draw_frag_fates, each fragment against its own law
-          koff2 / kdext   draw_dloop_fates, each D-loop against its own law
+          koff2 / kclip / kdext   draw_dloop_fates, each D-loop against its own law
 
         Each entity gets at most one fate per step. Elongation is instantaneous
         and applied in extend_to_walls before this method.
 
-        Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon).
+        Returns (koff1_uids, kdloop_uids, koff2_uids, kclip_uids, kdext_uids, n_kon).
         """
         filament = self.filament
         n_free = filament.n_kon_trials()
         n_kon = (
-            int(np.random.binomial(n_free, self.kon))
-            if (self.kon > 0.0 and n_free > 0)
+            int(np.random.binomial(n_free, self.p_on))
+            if (self.p_on > 0.0 and n_free > 0)
             else 0
         )
         koff1_uids, kdloop_uids = filament.draw_frag_fates()
-        koff2_uids, kdext_uids = filament.draw_dloop_fates()
-        return koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon
+        koff2_uids, kclip_uids, kdext_uids = filament.draw_dloop_fates()
+        return koff1_uids, kdloop_uids, koff2_uids, kclip_uids, kdext_uids, n_kon
 
     def run(self):
         """
@@ -492,8 +500,8 @@ class Simu:
         # useless as a probe (no k-mer of it matches a donor, hence not
         # simulated), but its LENGTH licenses the trans search -- Dumont 2024,
         # "long-range resection drives this transition from local to genome-wide
-        # search". Hence a Hill on L_npf = r_resec * (t - t_cut), linear in t so
-        # never materialised: tau_open IS L_open / r_resec.
+        # search". Hence a Hill on L_npf = v_resec * (t - t_cut), linear in t so
+        # never materialised: tau_open IS L_open / v_resec.
 
         # The hardcoded n_hill exponent 2 is a shape assumption;
         # 1 peaks at t=0 and never confines.
@@ -502,7 +510,7 @@ class Simu:
         x        = np.arange(t_start, t_end, dtype=np.float64) - t_cut
         tau_o    = self.time_grid.minutes_to_steps(self.tau_open)
         gate     = (x ** n_hill) / (tau_o ** n_hill + x * x)
-        kjump1_t = -np.expm1(-(self.r_jump1_max * gate) * self.time_grid.dt_minutes)
+        p_jump1_t = -np.expm1(-(self.k_jump1_max * gate) * self.time_grid.dt_minutes)
 
         # Initial viewpoint = DSB bin (confined).
         dsb_bin_id = self.filament.dsb_bin_id
@@ -513,7 +521,7 @@ class Simu:
         tracker          = self.tracker
         tracker_mobility = tracker.mobility
         genome           = self.genome
-        kjump2           = self.kjump2
+        p_jump2          = self.p_jump2
         shed_frags       = self.shed_frags
         anchor           = self.anchor_dloops
         shed_dloops      = not anchor
@@ -523,14 +531,18 @@ class Simu:
         sample_events    = self._sample_events
         extend_all       = filament.extend_to_walls
         advance_resec    = filament.advance_resection
-        resec_per_step   = self.r_resec * self.time_grid.dt_minutes   # nt exposed per step
+        resec_per_step   = self.v_resec * self.time_grid.dt_minutes   # nt exposed per step
         fil_size         = filament.size
 
-        # The search stops a Geometric(kstop) number of steps after the FIRST
+        # The search stops a Geometric(p_stop) number of steps after the FIRST
         # extension: Srs2, recruited by PCNA, strips Rad51 upstream of the
-        # extended joint (Mendiboure 2026). Extensions in between are recorded.
-        # r_stop = 0 (srs2 deletion): the search runs to the end.
-        kstop            = self.kstop
+        # extended joint (Mendiboure 2026). Nothing is left 3' of it (terminal
+        # joint, or internal one already clipped), so that ends the search. Until
+        # then the filament keeps its fragments and D-loops where it is, and
+        # further extensions are recorded; they do not redraw the delay (it is
+        # memoryless, a redraw would not change its law).
+        # k_stop = 0: no post-extension inactivation (one of the srs2 defects).
+        p_stop           = self.p_stop
         t_stop           = t_end
 
         for idx, t in enumerate(range(t_start, t_end)):
@@ -541,9 +553,9 @@ class Simu:
                 advance_resec(fil_size - int(resec_per_step * (t - t_cut)))
 
             # Telegraph, running from filament onset (t_start). Leaving the DSB
-            # bin is gated by kjump1_t (the NPF has to grow first); returning is
+            # bin is gated by p_jump1_t (the NPF has to grow first); returning is
             # not. The confined time fraction is therefore
-            # r_jump2/(r_jump1(t)+r_jump2), a time-dependent OUTPUT. It is NOT
+            # k_jump2/(k_jump1(t)+k_jump2), a time-dependent OUTPUT. It is NOT
             # the intra contact fraction: an unconfined filament still lands on
             # the broken chromosome now and then, and those contacts are intra.
             # An anchored filament does not jump: its D-loops hold it in place
@@ -553,12 +565,12 @@ class Simu:
             if anchor and filament.dloops:
                 pass
             elif filament.current_bin_id == dsb_bin_id:
-                if r_move < kjump1_t[idx]:
+                if r_move < p_jump1_t[idx]:
                     filament.move(int(any_choices[idx]))
                     if do_shed:
                         filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
             else:
-                if r_move < kjump2:
+                if r_move < p_jump2:
                     filament.move(dsb_bin_id)
                     if do_shed:
                         filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
@@ -579,7 +591,7 @@ class Simu:
 
             # --- sample events ---
             (koff1_uids, kdloop_uids, koff2_uids,
-             kdext_uids, n_kon) = sample_events()
+             kclip_uids, kdext_uids, n_kon) = sample_events()
 
             # --- apply events in a FIXED order ---
             # No shuffle: one uniform per entity settles its fate, so the
@@ -612,10 +624,13 @@ class Simu:
             for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
                 filament.dloop_disruption(uid, t=t, tracker=tracker)
 
+            for uid in kclip_uids:  # kclip -- 3' flap clipped, the joint can now extend
+                filament.dloop_clip(uid, t=t, tracker=tracker)
+
             for uid in kdext_uids:  # kdext -- extension, the joint leaves the filament
                 first = filament.dext(uid, t=t, tracker=tracker) and tracker.counter["n_recomb"] == 1
-                if first and kstop > 0.0:
-                    t_stop = t + int(np.random.geometric(kstop))
+                if first and p_stop > 0.0:
+                    t_stop = t + int(np.random.geometric(p_stop))
 
             if t % capture_every == 0:
                 time_record = t // capture_every

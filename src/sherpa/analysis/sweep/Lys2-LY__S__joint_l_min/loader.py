@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
+from sherpa.utils import rename_legacy_params
 
 # the events every sim archives, unprefixed = any donor, "LYS2_" prefixed = the target donor
 _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
@@ -36,7 +37,7 @@ def resolve_batch(batch_dir):
 
     frames, uid2dir, cfg = [], {}, None
     for leaf in leaves:
-        frames.append(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str}))
+        frames.append(rename_legacy_params(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str})))
         for sub in leaf.iterdir():
             if sub.is_dir() and (sub / "records" / "aggregated").is_dir():
                 uid2dir[sub.name] = sub

@@ -45,7 +45,7 @@ SIZE = COMM.Get_size()
 #   n_timepoints   = snap(round(n_hours * 3600 / dt), multiple_of=capture_every)
 #   capture_every  = round(capture_every_min * 60 / dt)            # in steps
 #
-# r_* are first-order rates in 1/min; kinetics.TimeGrid
+# k_* are first-order rates in 1/min; kinetics.TimeGrid
 # converts them to per-step probabilities.
 DF_PARAMS = (
     pd.DataFrame(
@@ -65,18 +65,19 @@ DF_PARAMS = (
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
-            ("t_cut_tau",                    "float",    "continuous"),
-            ("r_resec",                      "float",    "continuous"),
+            ("tau_cut",                      "float",    "continuous"),
+            ("v_resec",                      "float",    "continuous"),
             ("tau_open",                     "float",    "continuous"),
-            ("r_on",                         "float",    "continuous"),
-            ("r_off1",                       "float",    "continuous"),
-            ("r_dloop",                      "float",    "continuous"),
-            ("r_dext",                       "float",    "continuous"),
-            ("r_stop",                       "float",    "continuous"),
+            ("k_on",                         "float",    "continuous"),
+            ("k_off1",                       "float",    "continuous"),
+            ("k_dloop",                      "float",    "continuous"),
+            ("k_dext",                       "float",    "continuous"),
+            ("k_clip",                       "float",    "continuous"),
+            ("k_stop",                       "float",    "continuous"),
             ("rdh54_per_kb",                 "float",    "continuous"),
             ("rdh54_blocks_elongation",      "bool",     "categorical"),
-            ("r_jump1_max",                  "float",    "continuous"),
-            ("r_jump2",                      "float",    "continuous"),
+            ("k_jump1_max",                  "float",    "continuous"),
+            ("k_jump2",                      "float",    "continuous"),
             ("shed_frags",                   "bool",     "categorical"),
             ("anchor_dloops",                "bool",     "categorical"),
             ("seed_zero",                    "int",      "categorical"),
@@ -87,18 +88,49 @@ DF_PARAMS = (
     .sort_index()
 )
 
+# Names that older batches and YAMLs used, and their current name (README, "Naming of
+# parameters": k_X rate in 1/min, v_X speed in nt/min, tau_X time constant in min). The
+# simulation refuses the old keys (commands.prepare_simulation_data); the analyses read old
+# batches through rename_legacy_params, so every column carries the current name.
+LEGACY_PARAM_NAMES: Dict[str, str] = {
+    "r_on": "k_on",
+    "r_off1": "k_off1",
+    "r_dloop": "k_dloop",
+    "r_dext": "k_dext",
+    "r_clip": "k_clip",
+    "r_stop": "k_stop",
+    "r_jump1_max": "k_jump1_max",
+    "r_jump2": "k_jump2",
+    "r_resec": "v_resec",
+    "t_cut_tau": "tau_cut",
+    # removed parameters, kept for the batches that swept them
+    "r_off2": "k_off2",
+    "r_elong": "v_elong",
+}
+
+
+def rename_legacy_params(df: pd.DataFrame) -> pd.DataFrame:
+    """Columns of an older batch's parameter table under their current names
+    (LEGACY_PARAM_NAMES). A table that already uses them comes back unchanged.
+    A column present under both names keeps the current one."""
+    ren = {old: new for old, new in LEGACY_PARAM_NAMES.items()
+           if old in df.columns and new not in df.columns}
+    return df.rename(columns=ren) if ren else df
+
+
 # Rate- and density-like parameters that span decades and are sampled on a log grid. Analyses that
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_dloop",
-    "r_on",
-    "r_off1",
-    "r_dext",
-    "r_off2",       # batches run before l_mid (X0100, X1000); the simulation refuses it
-    "r_stop",
-    "r_jump1_max",
-    "r_jump2",
+    "k_dloop",
+    "k_on",
+    "k_off1",
+    "k_dext",
+    "k_clip",
+    "k_off2",       # batches run before l_mid (X0100, X1000); the simulation refuses it
+    "k_stop",
+    "k_jump1_max",
+    "k_jump2",
     "rdh54_per_kb",
 })
 

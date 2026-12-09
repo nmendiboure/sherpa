@@ -103,17 +103,19 @@ class Tracker(object):
         self.dsb_bin_id: int          = dsb_bin_id
 
         # Per-event counters. Each mirrors a kinetic process:
-        #   n_kon    -- k-mer association            (r_on)
-        #   n_koff1  -- fragment dissociation        (r_off1)
-        #   n_kdloop -- nascent D-loop formation     (r_dloop)
+        #   n_kon    -- k-mer association            (k_on)
+        #   n_koff1  -- fragment dissociation        (k_off1)
+        #   n_kdloop -- nascent D-loop formation     (k_dloop)
         #   n_koff2  -- nascent D-loop reversal      (l_mid, l_half)
+        #   n_kclip  -- 3' flap clipped on an internal D-loop (k_clip)
         #   n_kext   -- elongations (jumps to the wall) that added >= 1 nt
-        #   n_recomb -- D-loop extensions (kdext); several per cell until r_stop
+        #   n_recomb -- D-loop extensions (kdext); several per cell until k_stop
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
             "n_kdloop" : 0,
             "n_koff2"  : 0,
+            "n_kclip"  : 0,
             "n_kext"   : 0,
             "n_recomb" : 0,
         }
@@ -264,6 +266,7 @@ class Tracker(object):
                 "n_kon":    int(self.counter["n_kon"]),
                 "n_koff1":  int(self.counter["n_koff1"]),
                 "n_koff2":  int(self.counter["n_koff2"]),
+                "n_kclip":  int(self.counter["n_kclip"]),
                 "n_kdloop": int(self.counter["n_kdloop"]),
                 "n_kext":   int(self.counter["n_kext"]),
                 "n_recomb": int(self.counter["n_recomb"]),
@@ -465,7 +468,7 @@ class Tracker(object):
 
         # Two different splits, on purpose. n_time_at_dsb is the telegraph
         # occupancy (the confinement state); n_time_intra is chromosomal, the
-        # sshic convention. The first identifies r_jump1/r_jump2, the second is
+        # sshic convention. The first identifies k_jump1/k_jump2, the second is
         # what the data measures.
         mobility_cut    = mobility[:t_re]
         is_intra        = np.isin(mobility_cut, intra_bins_id)
@@ -539,7 +542,7 @@ class Tracker(object):
         """
         Save the summary to JSON (human readable, fast enough, no zlib).
         D-loop events are saved separately by `save_dloops_npz` -- for
-        dloop-heavy cells (permissive l_commit/r_dloop corners can
+        dloop-heavy cells (permissive l_commit/k_dloop corners can
         produce tens of thousands of events per cell) a dict-of-dicts JSON
         export repeats every field name per record and dwarfs the summary.
 
@@ -553,7 +556,8 @@ class Tracker(object):
     # arbitrary but fixed, used only to drive dloops_to_arrays()'s loop.
     _DLOOP_INT_FIELDS = (
         "t_microhomology", "t_creation", "t_disruption", "t_recombination",
-        "time_to_dloop", "period", "size", "n_mismatches", "chr", "strand", "bin",
+        "t_clip", "time_to_dloop", "period", "size", "n_mismatches", "tail_3p",
+        "chr", "strand", "bin",
     )
 
     def dloops_to_arrays(self) -> dict[str, NDArray]:

@@ -15,6 +15,7 @@ from sherpa.analysis import figures as FIG
 from sherpa.analysis.figures.behaviour import order_params, order_targets
 from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
+from sherpa.utils import rename_legacy_params
 
 
 
@@ -153,8 +154,8 @@ def _merge_scores(ctx, donor) -> pd.DataFrame:
     missing a 4C score keeps its curve scores and is simply not accepted on 4C."""
     m = None
     for t in _observables(ctx):
-        s = pd.read_csv(ctx.out / _score_file(ctx, t, donor), sep="\t",
-                        dtype={"uid": str})[["uid", f"d_{t}"]]
+        s = rename_legacy_params(pd.read_csv(ctx.out / _score_file(ctx, t, donor), sep="\t",
+                        dtype={"uid": str}))[["uid", f"d_{t}"]]
         if m is None:
             m = s
         else:
@@ -183,7 +184,7 @@ class ImportanceStage(Stage):
         table_p = d / "metrics_table.tsv"
         n_drop = 0
         if table_p.exists() and not ctx.recompute:            # heavy stream cached; --recompute re-streams
-            df = pd.read_csv(table_p, sep="\t", dtype={"uid": str})
+            df = rename_legacy_params(pd.read_csv(table_p, sep="\t", dtype={"uid": str}))
         else:
             uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
             dfp_i = ctx.df_params.set_index("uid", drop=False)
@@ -340,7 +341,7 @@ class FitStage(Stage):
 
     def _fourc_fit_sensitivity(self, ctx, d, f4):
         """Which parameters move the 4C distance -- this is where the mobility knobs (tau_open,
-        r_jump1_max, r_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
+        k_jump1_max, k_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
         for the same reason the DLC/DLE fit sensitivity is."""
         if not ctx.changing:
             return
@@ -412,7 +413,7 @@ class NoiseFloorStage(Stage):
         for donor in ctx.donors:
             for f in ctx.curves:                 # only the curves given: DLC, DLE, or both
                 obj = f.upper()
-                tab =pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+                tab =rename_legacy_params(pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str}))
                 fits = []
                 for _, r in tab.nsmallest(top_k, f"d_{f}").iterrows():   # returned sorted
                     rng = self._fit_rng(ctx, obj, r["uid"])
@@ -436,7 +437,7 @@ class NoiseFloorStage(Stage):
         # 4C is donor-independent, so its channels are rolled once (not per donor).
         for ch in ctx.fourc_channels:
             obj = ch["tag"].upper()
-            tab = pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t", dtype={"uid": str})
+            tab = rename_legacy_params(pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t", dtype={"uid": str}))
             fits = []
             for _, r in tab.nsmallest(top_k, f"d_{ch['tag']}").iterrows():
                 rng = self._fit_rng(ctx, obj, r["uid"])
@@ -899,7 +900,7 @@ class PosteriorStage(Stage):
         """Do the two curve experiments, fitted SEPARATELY, prefer the same theta? Read this next
         to fit/fit_sensitivity, which asks the same of every sim rather than of the accepted
         ones: a posterior median over a small accepted set is fragile (on X1's 26 DLE-accepted sims
-        the marginal median of r_dext was 0.5 while the best fit sat at 0.09), so where the two
+        the marginal median of k_dext was 0.5 while the best fit sat at 0.09), so where the two
         disagree, trust the one built on the whole design."""
         md = ents["dlc"].set_index("param")["post_median"]
         me = ents["dle"].set_index("param")["post_median"]
@@ -976,7 +977,7 @@ class ImportanceFiguresStage(_FiguresStage):
         """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
         table sitting next to it, and caching a derived table only creates a second thing that can
         go stale."""
-        df = pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str})
+        df = rename_legacy_params(pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str}))
         if not all(p in df.columns for p in ctx.changing):
             df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
         return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
@@ -1015,7 +1016,7 @@ class CalibrationFiguresStage(_FiguresStage):
                   if (cal / f"{t}_scores_{donor}.tsv").exists()})
         nf_p = ctx.out / "noisefloor/noise_floor.tsv"
         if nf_p.exists():
-            D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
+            D["nf"] = rename_legacy_params(pd.read_csv(nf_p, sep="\t", dtype={"uid": str}))
         joint = self._joint(ctx, donor)
         if joint is not None:
             D["joint"] = joint
@@ -1053,7 +1054,7 @@ class CalibrationFiguresStage(_FiguresStage):
             return {}
         rank, rows, top = {}, {}, {}
         for tag, (p, col) in tables.items():
-            t = (pd.read_csv(p, sep="\t", dtype={"uid": str})
+            t = (rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
                  .sort_values(col, kind="mergesort").reset_index(drop=True))
             rank[tag] = {str(u): i + 1 for i, u in enumerate(t["uid"])}   # rank = sorted position
             top[tag] = [str(u) for u in t["uid"].head(n)]
@@ -1115,7 +1116,7 @@ class CalibrationFiguresStage(_FiguresStage):
         for ch in ctx.fourc_channels:
             p = cal / f"{ch['tag']}_scores.tsv"
             if p.exists():
-                tables[ch["tag"]] = pd.read_csv(p, sep="\t", dtype={"uid": str})
+                tables[ch["tag"]] = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
         own = []
         for ch in ctx.fourc_channels:
             t = tables.get(ch["tag"])
@@ -1167,7 +1168,7 @@ class CalibrationFiguresStage(_FiguresStage):
         p = ctx.out / f"jointfit/pareto_{donor}.tsv"
         if ctx.exp_dlc is None or ctx.exp_dle is None or not p.exists():
             return None
-        table = pd.read_csv(p, sep="\t", dtype={"uid": str})
+        table = rename_legacy_params(pd.read_csv(p, sep="\t", dtype={"uid": str}))
         if not {"d_dlc", "d_dle"} <= set(table.columns):   # jointfit last ran on one curve only
             return None
         q = float(ctx.cfg.accept_quantile)
@@ -1183,7 +1184,7 @@ class CalibrationFiguresStage(_FiguresStage):
 
         Each row carries its TAG as well as its label, so the figure colours by observable without
         parsing display text (which silently greyed every 4C row when it did)."""
-        m = pd.read_csv(ctx.out / f"jointfit/pareto_{donor}.tsv", sep="\t", dtype={"uid": str})
+        m = rename_legacy_params(pd.read_csv(ctx.out / f"jointfit/pareto_{donor}.tsv", sep="\t", dtype={"uid": str}))
         rows = [(f"all {len(ctx.sim_dirs)} $\\theta$", len(ctx.sim_dirs), None)]
         for k in ["dlc", "dle"] + [ch["tag"] for ch in ctx.fourc_channels]:
             if f"in_{k}" in m.columns:
@@ -1229,7 +1230,7 @@ class CalibrationFiguresStage(_FiguresStage):
             fa = post / f"accepted_{tag}_{donor}.tsv"
             if tag not in ents or not fa.exists():
                 continue
-            acc = pd.read_csv(fa, sep="\t", dtype={"uid": str})
+            acc = rename_legacy_params(pd.read_csv(fa, sep="\t", dtype={"uid": str}))
             ent = ents[tag]
             D.update({"posterior_tag": tag, "ent": ent, "accepted": acc,
                       "spec": S.sloppy_spectrum(acc, ctx.changing, logp, lo, hi,

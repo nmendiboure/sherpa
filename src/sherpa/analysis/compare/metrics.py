@@ -111,7 +111,7 @@ def common_frame(views: Sequence[BatchView], params: Sequence[str]) -> Dict[str,
     log10 first for the rate parameters (per utils.LOG_PARAMS).
 
     Union, not the first batch's range -- a later batch can widen a range as well as narrow it
-    (e.g. extend r_dloop past where an earlier batch stopped), and framed on the first batch alone
+    (e.g. extend k_dloop past where an earlier batch stopped), and framed on the first batch alone
     that widening would misread as "outside the axis" instead of as exploring further.
     """
     logp = set(getattr(utils, "LOG_PARAMS", set()))

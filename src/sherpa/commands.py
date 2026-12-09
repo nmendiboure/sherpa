@@ -523,18 +523,31 @@ def prepare_simulation_data(args):
                 return max(float(x) for x in v) if v else 0.0
             return float(v)
 
+        # Renamed keys (README "Naming of parameters"): k_X rate in 1/min, v_X
+        # speed, tau_X time constant. Removed ones (r_off2, r_elong) are refused
+        # with their own message by Orchestrator._bind_filament.
+        old = {k: v for k, v in ut.LEGACY_PARAM_NAMES.items()
+               if k in params and v in ut.DF_PARAMS.index}
+        if old:
+            raise ValueError(
+                "Parameters renamed: "
+                + ", ".join(f"{k} -> {v}" for k, v in old.items())
+                + ". Rates are now k_X (1/min), the resection a speed v_resec "
+                "(nt/min), the cut a time constant tau_cut (min). Rename the keys."
+            )
+
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
-            for k in ("r_on", "r_off1",
-                      "r_dloop", "r_jump1_max", "r_jump2", "r_dext", "r_stop")
+            for k in ("k_on", "k_off1",
+                      "k_dloop", "k_jump1_max", "k_jump2", "k_dext", "k_clip", "k_stop")
             if k in params
         }
         # koff2 is fastest on the shortest clean joint (l_commit matched nt).
-        if all(k in params for k in ("r_dext", "l_commit", "l_mid", "l_half")):
+        if all(k in params for k in ("k_dext", "l_commit", "l_mid", "l_half")):
             def _lowest(v):
                 return min(float(x) for x in v) if isinstance(v, list) else float(v)
             bernoulli_rates["koff2(l_commit)"] = (
-                _worst_case(params["r_dext"])
+                _worst_case(params["k_dext"])
                 * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_commit"]))
                           / _lowest(params["l_half"]))
             )
@@ -544,8 +557,8 @@ def prepare_simulation_data(args):
         strict_rates = bool(params.get("strict_rates", False))
         time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
 
-        # Filament onset (t_cut ~ Exp(t_cut_tau), then a resection front that
-        # exposes the tract from its 3' end at r_resec) and the opening of the
+        # Filament onset (t_cut ~ Exp(tau_cut), then a resection front that
+        # exposes the tract from its 3' end at v_resec) and the opening of the
         # cis confinement. A non-positive tau makes the exponential degenerate;
         # a tract still unresected at the horizon silently yields a run where
         # most of it never searches rather than an error.
@@ -553,13 +566,13 @@ def prepare_simulation_data(args):
             vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
             return min(vals), max(vals)
 
-        cut_tau_lo, cut_tau_hi = _extremes(params["t_cut_tau"])
-        resec_lo, _            = _extremes(params["r_resec"])
+        cut_tau_lo, cut_tau_hi = _extremes(params["tau_cut"])
+        resec_lo, _            = _extremes(params["v_resec"])
         tau_open_lo, _         = _extremes(params["tau_open"])
         if cut_tau_lo <= 0.0 or resec_lo <= 0.0:
             raise ValueError(
-                f"t_cut_tau ({params['t_cut_tau']} min) and r_resec "
-                f"({params['r_resec']} nt/min) must be > 0."
+                f"tau_cut ({params['tau_cut']} min) and v_resec "
+                f"({params['v_resec']} nt/min) must be > 0."
             )
         if tau_open_lo <= 0.0:
             raise ValueError(
@@ -568,14 +581,14 @@ def prepare_simulation_data(args):
                 f"zero at t = t_cut. To disable the gate, set it very small."
             )
         horizon_min = float(params["n_hours"]) * 60.0
-        # Mean time to a fully resected tract = mean(t_cut) + size/r_resec; tau
+        # Mean time to a fully resected tract = mean(t_cut) + size/v_resec; tau
         # IS the mean of an exponential. flt_sequence is in scope here (read
         # from the YAML above).
         resected_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
         if resected_avg_hi >= horizon_min:
             print(
                 f"[PRP] :: [WARN ] : mean full resection ({resected_avg_hi:.0f} min = "
-                f"t_cut_tau {cut_tau_hi:.0f} + {len(flt_sequence)}nt / r_resec "
+                f"tau_cut {cut_tau_hi:.0f} + {len(flt_sequence)}nt / v_resec "
                 f"{resec_lo:.0f}) >= the {horizon_min:.0f} min horizon: most cells "
                 f"never expose the whole filament.",
                 flush=True,

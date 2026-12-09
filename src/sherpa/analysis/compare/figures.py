@@ -311,7 +311,7 @@ def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Pat
                 # in z-order too: a batch whose data adds nothing beyond its own (already
                 # narrowed) prior has posterior == prior, and a same-size marker there would
                 # paint over the ring and erase the "no further shrinkage" reading entirely --
-                # exactly the parameters (r_off1, r_on, r_dloop, tau_open, r_off2, r_jump2 in the
+                # exactly the parameters (k_off1, k_on, k_dloop, tau_open, k_off2, k_jump2 in the
                 # last link of this chain) where that erasure would hide the finding, not just
                 # the marker.
                 ax.plot([pri], [y], "o", ms=5.2, mfc="white", mec=col, mew=1.1, zorder=4)
