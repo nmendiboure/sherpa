@@ -63,7 +63,17 @@ def _sanitize_param(k, v):
             return float(v)
         elif ut.DF_PARAMS.loc[k, "type"] == "bool":
             return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
+        elif ut.DF_PARAMS.loc[k, "type"] == "str":
+            return str(v).strip().lower()
     return v
+
+
+def _coherent(params: dict) -> bool:
+    """False for a parameter set the model refuses: D-loops dropped on a jump
+    while the fragments, less stable, are kept (README, 'Moves of the filament').
+    The design generators skip such points, so a grid may list every value of
+    frags_on_move and dloops_on_move."""
+    return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")
 
 
 def _u_to_index(u: float, m: int) -> int:
@@ -138,6 +148,9 @@ def _qmc_grid_sampling(
         full_params = fixed_params.copy()
         full_params.update(param_set)
         full_params = {k: _sanitize_param(k, v) for k, v in full_params.items()}
+        if not _coherent(full_params):
+            n_excluded += 1
+            continue
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
         uid = ut.get_unique_hashuid(sub_dict)
@@ -335,6 +348,8 @@ def create_dataset(
             new_params.update({k: variable_params[k][i] for k in param_keys})
 
             new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
+            if not _coherent(new_params):
+                continue
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
             uid = ut.get_unique_hashuid(sub_dict)
 
@@ -372,6 +387,8 @@ def create_dataset(
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
             new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
+            if not _coherent(new_params):
+                continue
 
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
             uid = ut.get_unique_hashuid(sub_dict)
@@ -523,17 +540,19 @@ def prepare_simulation_data(args):
                 return max(float(x) for x in v) if v else 0.0
             return float(v)
 
-        # Renamed keys (README "Naming of parameters"): k_X rate in 1/min, v_X
-        # speed, tau_X time constant. Removed ones (r_off2, r_elong) are refused
-        # with their own message by Orchestrator._bind_filament.
-        old = {k: v for k, v in ut.LEGACY_PARAM_NAMES.items()
-               if k in params and v in ut.DF_PARAMS.index}
-        if old:
+        for key, levels in ut.CATEGORICAL_LEVELS.items():
+            vals = params.get(key)
+            vals = vals if isinstance(vals, list) else [vals]
+            bad = [v for v in vals if str(v).strip().lower() not in levels]
+            if bad:
+                raise ValueError(f"{key} must be one of {list(levels)}, got {bad}.")
+        fixed_move = {k: str(params[k]).strip().lower() for k in ("frags_on_move", "dloops_on_move")
+                      if k in params and not isinstance(params[k], list)}
+        if len(fixed_move) == 2 and not _coherent(fixed_move):
             raise ValueError(
-                "Parameters renamed: "
-                + ", ".join(f"{k} -> {v}" for k, v in old.items())
-                + ". Rates are now k_X (1/min), the resection a speed v_resec "
-                "(nt/min), the cut a time constant tau_cut (min). Rename the keys."
+                "dloops_on_move: drop with frags_on_move: keep would let the fragments "
+                "survive a jump that the D-loops, more stable, do not. Keep the D-loops "
+                "too, or drop the fragments. (In a sweep, such points are skipped.)"
             )
 
         bernoulli_rates: dict[str, float] = {

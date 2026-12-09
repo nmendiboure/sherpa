@@ -15,6 +15,7 @@ import sherpa.classes.genome as gn
 import sherpa.classes.kinetics as kn
 import sherpa.classes.tracker as tr
 import sherpa.plot as plot
+import sherpa.utils as _ut
 
 
 
@@ -27,6 +28,14 @@ def _as_bool(value, name: str) -> bool:
     if isinstance(value, str) and value.strip().lower() in ("true", "false", "1", "0"):
         return value.strip().lower() in ("true", "1")
     raise ValueError(f"{name} must be true or false, got {value!r}")
+
+
+def _as_choice(value, name: str) -> str:
+    """A categorical YAML value (utils.CATEGORICAL_LEVELS), lower-cased."""
+    v = str(value).strip().lower()
+    if v not in _ut.CATEGORICAL_LEVELS[name]:
+        raise ValueError(f"{name} must be one of {list(_ut.CATEGORICAL_LEVELS[name])}, got {value!r}")
+    return v
 
 
 class Simu:
@@ -124,12 +133,15 @@ class Simu:
         # end at v_resec, so the whole filament is ssDNA at t_cut + size/v_resec.
         "tau_cut",
         "v_resec",
-        # What a relocation costs the filament (Filament.shed):
-        #   shed_frags    fragments (synaptic complexes) dissociate on every move
-        #   anchor_dloops a D-loop holds the filament where it is: no jump while
-        #                 one exists. False: D-loops dissociate on a jump instead.
-        "shed_frags",
-        "anchor_dloops",
+        # What a jump does to what the filament holds (Filament.shed):
+        #   frags_on_move   drop: the fragments (synapses) dissociate; keep: they
+        #                   stay paired on their donor
+        #   dloops_on_move  drop: the D-loops dissociate (booked as koff2); keep:
+        #                   they stay on their donor while the filament moves on;
+        #                   anchor: a D-loop holds the filament, no jump while one
+        #                   exists
+        "frags_on_move",
+        "dloops_on_move",
         # ------------------------------------------------------------------
         # Plotting
         # ------------------------------------------------------------------
@@ -226,15 +238,16 @@ class Simu:
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.tau_cut: float         = float(params["tau_cut"])
-        if "reset_sc_level" in params:
+        # What a jump of the filament does to what it holds (README, "Moves of
+        # the filament").
+        self.frags_on_move: str     = _as_choice(params["frags_on_move"], "frags_on_move")
+        self.dloops_on_move: str    = _as_choice(params["dloops_on_move"], "dloops_on_move")
+        if self.dloops_on_move == "drop" and self.frags_on_move == "keep":
             raise ValueError(
-                "reset_sc_level is gone: set shed_frags (true/false, fragments "
-                "dissociate on a move) and anchor_dloops (true = no jump while "
-                "a D-loop exists, false = D-loops dissociate on a jump). The old "
-                "level 1, D-loops riding along on a jump, has no equivalent."
+                "dloops_on_move: drop with frags_on_move: keep would let the "
+                "fragments survive a jump that the D-loops, more stable, do not. "
+                "Keep the D-loops too, or drop the fragments."
             )
-        self.shed_frags: bool       = _as_bool(params["shed_frags"], "shed_frags")
-        self.anchor_dloops: bool    = _as_bool(params["anchor_dloops"], "anchor_dloops")
 
         # ------------------------------------------------------------------
         # Plotting
@@ -373,7 +386,6 @@ class Simu:
         if "force_seed" in parameters:
             self.seed = parameters["force_seed"]
         else:
-            import sherpa.utils as _ut
             seed0 = int(parameters["seed_zero"])
             uid_int = _ut.uid_to_seed_int(self.uid)
             # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
@@ -522,9 +534,9 @@ class Simu:
         tracker_mobility = tracker.mobility
         genome           = self.genome
         p_jump2          = self.p_jump2
-        shed_frags       = self.shed_frags
-        anchor           = self.anchor_dloops
-        shed_dloops      = not anchor
+        shed_frags       = self.frags_on_move == "drop"
+        anchor           = self.dloops_on_move == "anchor"
+        shed_dloops      = self.dloops_on_move == "drop"
         do_shed          = shed_frags or shed_dloops
         mismatch_gap     = self.mm_gap_rad51
         capture_every    = self.capture_every

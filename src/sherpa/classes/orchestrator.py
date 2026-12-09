@@ -210,44 +210,6 @@ class SimulationsOrchestrator:
             )
 
     def _bind_filament(self, dparams: dict) -> None:
-        old = [k for k in ("dloop_min_size", "joint_l_min",
-                           "joint_hill_n", "koff2_l_min", "koff2_hill_n") if k in dparams]
-        if old:
-            raise ValueError(
-                f"Parameters {old} are gone: dloop_min_size is now l_commit, "
-                "and the Hill gate on kdext is replaced by a "
-                "length-dependent koff2 (l_mid, l_half). See yaml/Lys2_LY.yaml."
-            )
-        old = [k for k in ("r_off2", "k_off2", "koff2_ref_nt") if k in dparams]
-        if old:
-            raise ValueError(
-                f"Parameters {old} are gone: koff2 is now set by l_mid, the "
-                "matched length at which a clean joint extends with probability "
-                "1/2, and l_half. k_off2 at koff2_ref_nt converts as "
-                "l_mid = koff2_ref_nt + l_half * log2(k_off2 / k_dext). "
-                "See yaml/Lys2_LY.yaml."
-            )
-        old = [k for k in ("l_min", "koff1_clip_nt") if k in dparams]
-        if old:
-            raise ValueError(
-                f"Parameters {old} are gone: one commitment length l_commit now "
-                "sets both the koff1 plateau (old koff1_clip_nt) and the length "
-                "needed to invade (old l_min). Rename l_min to l_commit and drop "
-                "koff1_clip_nt. See yaml/Lys2_LY.yaml."
-            )
-        old = [k for k in ("r_elong", "v_elong") if k in dparams]
-        if old:
-            raise ValueError(
-                f"Parameter {old} is gone: Rad51 elongation is instantaneous, a "
-                "fragment jumps to its wall (mismatch rule, Rdh54, end of either "
-                "sequence) the step after it forms. Remove the key."
-            )
-        if "n_dext" in dparams:
-            raise ValueError(
-                "Parameter n_dext is gone: D-loop extension is one exponential "
-                "event at k_dext (DLC and DLE did not constrain the number of "
-                "steps, X1000 posterior = prior). Remove the key."
-            )
         self.filament.bind_dataset_params(
             k_off1=dparams["k_off1"],
             k_dloop=dparams["k_dloop"],

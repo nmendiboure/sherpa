@@ -58,22 +58,13 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
 
 
 def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
-    """Read each requested member as bytes, keyed by its *requested* suffix.
-
-    stats/dloops are requested as ``*.tsv.gz`` (current default); sims aggregated
-    before the gzip switch only have the plain ``*.tsv`` on disk, so we fall back
-    to that legacy name and still store the bytes under the ``.tsv.gz`` key --
-    `_parse_blobs` sniffs the gzip magic number rather than trusting the name.
-    """
+    """Read each requested member that exists as bytes, keyed by its suffix."""
     blobs: Dict[str, bytes] = {}
     for suf in suffixes:
-        candidates = [suf, suf[:-3]] if suf.endswith(".gz") else [suf]
-        for cand in candidates:
-            path = os.path.join(sim_dir, cand)
-            if os.path.isfile(path):
-                with open(path, "rb") as fh:
-                    blobs[suf] = fh.read()
-                break
+        path = os.path.join(sim_dir, suf)
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                blobs[suf] = fh.read()
     return blobs
 
 
