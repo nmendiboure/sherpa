@@ -1,11 +1,13 @@
 """Command line interface for the sherpa package"""
 
+import argparse
 import cProfile
 import itertools
 import json
 import os
 import re
 import shutil
+import textwrap
 from datetime import datetime
 from os.path import exists, join
 from typing import Any, Optional
@@ -13,7 +15,6 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 import yaml
-from docopt import docopt
 from mpi4py import MPI
 from scipy.stats import qmc
 
@@ -448,17 +449,12 @@ def prepare_simulation_data(args):
     now = datetime.now()
     current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
 
-    path_to_yaml   = str(args["--yaml"])
-    path_to_fasta  = str(args["--fasta"])
-    path_to_kmerus = str(args["--kmerus"])
-    path_to_outdir = str(args["--outdir"])
-    path_to_tmpdir = args.get("--tmpdir")
-    batch_name      = args.get("--name")
-    if path_to_tmpdir == "None":
-        path_to_tmpdir = None
-
-    if batch_name == "None":
-        batch_name = None
+    path_to_yaml   = str(args.yaml)
+    path_to_fasta  = str(args.fasta)
+    path_to_kmerus = str(args.kmerus)
+    path_to_outdir = str(args.outdir)
+    path_to_tmpdir = getattr(args, "tmpdir", None)
+    batch_name      = getattr(args, "name", None)
     if batch_name:
         path_to_batch = join(path_to_outdir, batch_name)
     else:
@@ -650,50 +646,78 @@ def prepare_simulation_data(args):
     return yaml_data, genome, filament, donors, ksize, binning, path_to_batch, path_to_tmpdir
 
 
+def _exit_if_failed(failed_uids: list[str]) -> None:
+    """End with status 1 on every rank if a simulation failed, so that mpiexec, Slurm and the
+    `if [ $? -ne 0 ]` of the bash/ scripts see the job as failed. The orchestrator has already
+    finished everything else and logged the failed uids."""
+    if failed_uids:
+        raise SystemExit(1)
+
+
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Keeps the line breaks of descriptions and help texts (wrapping what is too long) and
+    appends an option's default when it tells something (not None, False or empty)."""
+
+    def _split_lines(self, text, width):
+        lines = []
+        for raw in text.splitlines():
+            indent = raw[:len(raw) - len(raw.lstrip())]
+            follow = indent + "  " if indent else ""      # an indented item hangs under itself
+            lines += textwrap.wrap(raw, width, subsequent_indent=follow) or [""]
+        return lines
+
+    def _get_help_string(self, action):
+        text = action.help or ""
+        d = action.default
+        if (action.option_strings and "%(default)" not in text and "(default:" not in text
+                and d is not None and d is not False and d != [] and d is not argparse.SUPPRESS):
+            text += " (default: %(default)s)"
+        return text
+
+
 class AbstractCommand:
-    """Base class for the commands"""
+    """One subcommand: `add_arguments` declares its command line, `execute` runs it on the
+    parsed namespace. The class docstring is the description `sherpa <command> -h` prints."""
 
-    def __init__(self, command_args, global_args):
-        """
-        Initialize the commands.
+    summary = ""   # one line in `sherpa -h`
 
-        :param command_args: arguments of the command
-        :param global_args: arguments of the program
-        """
-        self.args = docopt(self.__doc__, argv=command_args)
-        self.global_args = global_args
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+
+    @staticmethod
+    def add_arguments(parser: argparse.ArgumentParser) -> None:
+        raise NotImplementedError
 
     def execute(self):
-        """Execute the commands"""
         raise NotImplementedError
 
 
 class Aggregate(AbstractCommand):
     """
-    Usage:
-        aggregate -s SIMU_DIR  [-f FORMAT] [-k KMERUS] [--savez]
-
-    Arguments:
-        -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
-
-    Options:
-        -f FORMAT, --format FORMAT                          Format of the plots [default: pdf]
-
-        -k KMERUS, --kmerus KMERUS                          kmerus the simulation ran on, read for its Hi-C
-                                                            by the 'position' plot only [default: None]
-
-        --savez                                             Save aggregated data in .npz files [default: False]
+    Pool the cells of one simulation into records/aggregated/ and draw its figures.
     """
+
+    summary = "pool the cells of one simulation: DLC, DLE, 4C, D-loop sizes, plots"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-s", "--simu", required=True, metavar="SIMU_DIR",
+                       help="simulation directory (<batch>/<uid>)")
+        p.add_argument("-f", "--format", default="pdf", help="format of the plots")
+        p.add_argument("-k", "--kmerus", metavar="KMERUS",
+                       help="kmerus the simulation ran on, read for its Hi-C by the 'position' plot only")
+        p.add_argument("--savez", action="store_true",
+                       help="no effect, kept so older command lines still parse: "
+                            "the aggregated .npz files are always written")
 
     def execute(self):
         if RANK == 0:
-            if not exists(self.args["--simu"]):
-                raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
-            simu = self.args["--simu"]
+            if not exists(self.args.simu):
+                raise FileNotFoundError(f"Directory not found: {self.args.simu}")
+            simu = self.args.simu
 
-            format_ = self.args["--format"]
-            kmerus = self.args["--kmerus"]
-            kmerus = None if kmerus in (None, "None") else kmerus
+            format_ = self.args.format
+            kmerus = self.args.kmerus
         else:
             simu, format_, kmerus = [None] * 3
 
@@ -713,21 +737,22 @@ class Aggregate(AbstractCommand):
 
 class Compress(AbstractCommand):
     """
-    Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived
-
-    Usage:
-        compress -s SIMU_DIR [-r]
-
-    Arguments:
-        -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
-
-    Options:
-        -r, --remove                                        Remove the uncompressed files [default: False]
+    Archive the outputs of one simulation into <SIMU_DIR>.tar, to share or store it. The archive
+    is not gzipped: its .npz are already compressed. `sherpa extract` unpacks it.
     """
 
+    summary = "archive the outputs of one simulation into <uid>.tar"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-s", "--simu", required=True, metavar="SIMU_DIR",
+                       help="simulation directory (<batch>/<uid>)")
+        p.add_argument("-r", "--remove", action="store_true",
+                       help="remove the simulation folder once archived")
+
     def execute(self):
-        simu_dir = self.args["--simu"]
-        rm = self.args["--remove"]
+        simu_dir = self.args.simu
+        rm = self.args.remove
         if not exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")
         ut.compress(folder=simu_dir, rm=rm)
@@ -745,50 +770,36 @@ class Kmerize(AbstractCommand):
       each with the Hi-C bin it falls in
     - the Hi-C matrix at the requested resolution and its bins
     See sherpa/kmerization.py for the layout.
-
-    Usage:
-        kmerize -b BINNING -g GENOME -k KSIZE -m MCOOL -o OUTPUT [-F] [--plot-hic] [--balanced]
-
-    Arguments:
-        -b BINNING, --binning BINNING
-            Requested genomic binning. Must match one resolution present in the .mcool file.
-            Examples: 1000bp, 1kb, 2kb, 5kb, 10kb, 20kb [default: 20kb]
-
-        -g GENOME, --genome GENOME
-            Path to the genome FASTA file.
-
-        -k KSIZE, --ksize KSIZE
-            Size of the k-mer [default: 8]
-
-        -m MCOOL, --mcool MCOOL
-            Path to the input .mcool file.
-
-        -o OUTPUT, --output OUTPUT
-            Path to the output directory.
-
-    Options:
-        -F, --force
-            Force overwrite of the output NPZ file [default: False]
-
-        --plot-hic
-            Plot the Hi-C matrix used for k-merization [default: False]
-
-        --balanced
-            Use ICE-balanced Hi-C values from the .mcool file (requires a 'weight'
-            column in the cooler bin table). If the column is missing, fall back
-            to raw counts with a warning. [default: False]
     """
+
+    summary = "index every k-mer of a genome on the bins of a Hi-C map: the kmerus `run` reads"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--binning", required=True,
+                       help="bin size, one resolution of the .mcool: 1000bp, 1kb, 5kb, 20kb ...")
+        p.add_argument("-g", "--genome", required=True, help="genome FASTA file")
+        p.add_argument("-m", "--mcool", required=True, help="multi-resolution Hi-C map (.mcool)")
+        p.add_argument("-o", "--output", required=True, help="directory the kmerus is written into")
+        p.add_argument("-k", "--ksize", type=int, default=8, help="k-mer size")
+        p.add_argument("-F", "--force", action="store_true",
+                       help="overwrite an existing kmerus directory")
+        p.add_argument("--plot-hic", action="store_true",
+                       help="plot the Hi-C matrix used for the index")
+        p.add_argument("--balanced", action="store_true",
+                       help="use ICE-balanced values (the cooler's 'weight' column); "
+                            "falls back to raw counts with a warning if it is missing")
 
     def execute(self):
         km.kmerize(
-            genome_path=self.args["--genome"],
-            mcool_path=self.args["--mcool"],
-            ksize=int(self.args["--ksize"]),
-            force=self.args["--force"],
-            binning=self.args["--binning"],
-            plot=self.args["--plot-hic"],
-            output_dir=self.args["--output"],
-            use_balanced=self.args["--balanced"],
+            genome_path=self.args.genome,
+            mcool_path=self.args.mcool,
+            ksize=self.args.ksize,
+            force=self.args.force,
+            binning=self.args.binning,
+            plot=self.args.plot_hic,
+            output_dir=self.args.output,
+            use_balanced=self.args.balanced,
         )
 
 class Merge(AbstractCommand):
@@ -804,25 +815,23 @@ class Merge(AbstractCommand):
     Leaf batches are auto-detected under each -b directory whatever the nesting depth
     (flat HPC run, or shard_*/ sub-directories of a sliding-cursor QMC study), so the
     same command works for both layouts.
-
-    Usage:
-        merge -o OUTPUT -b BATCH_DIRS...
-
-    Arguments:
-        -o OUTPUT, --output OUTPUT                   Output directory for the merged batch.
-                                                     Will hold completed_datasets.tsv,
-                                                     parameters_space.tsv, manifest.tsv,
-                                                     and config.yaml.
-
-        -b BATCH_DIRS..., --batch BATCH_DIRS...      One or more batch directories to merge
-                                                     (repeatable). Pass e.g. the three
-                                                     batch_qmc_* dirs; each is scanned
-                                                     recursively for its leaf batches.
     """
 
+    summary = "merge batches or shards into one analysis-ready directory (manifest.tsv)"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-o", "--output", required=True,
+                       help="directory of the merged batch: completed_datasets.tsv, "
+                            "parameters_space.tsv, manifest.tsv, config.yaml")
+        p.add_argument("-b", "--batch", required=True, nargs="+", action="extend",
+                       metavar="BATCH_DIR",
+                       help="batch directories to merge (-b A B or -b A -b B), each scanned "
+                            "recursively for its leaf batches")
+
     def execute(self):
-        outdir     = self.args["--output"]
-        batch_dirs = self.args["--batch"]
+        outdir     = self.args.output
+        batch_dirs = self.args.batch
 
         if not outdir:
             raise ValueError("You must provide an output directory with -o / --output.")
@@ -836,7 +845,7 @@ class Merge(AbstractCommand):
 
 class Extract(AbstractCommand):
     """
-    Extract <uid>.tar.gz simulation archives in place, each into a sibling <uid>/
+    Extract <uid>.tar simulation archives (or older <uid>.tar.gz) in place, each into a sibling <uid>/
     directory (<leaf>/<uid>/records/...), so the loader can read them straight from
     disk without going through the archive.
 
@@ -844,32 +853,27 @@ class Extract(AbstractCommand):
     (flat HPC run, or shard_*/ sub-directories), exactly like `merge`. Extraction is
     idempotent (already-extracted sims are skipped) and parallel.
 
-    WARNING: by default each .tar.gz is REMOVED once it has extracted successfully
+    WARNING: by default each archive is REMOVED once it has extracted successfully
     (per-archive, only on success). Pass --keep-tar to keep the archives.
-
-    Usage:
-        extract -b BATCH_DIRS... [--keep-tar] [--workers WORKERS]
-
-    Arguments:
-        -b BATCH_DIRS..., --batch BATCH_DIRS...      One or more batch directories to scan
-                                                     for archives (repeatable). Pass e.g.
-                                                     the three batch_qmc_* dirs.
-
-    Options:
-        --keep-tar                                   Keep each <uid>.tar.gz after extraction.
-                                                     By default archives are deleted on
-                                                     successful extraction. [default: False]
-
-        --workers WORKERS                            Process-pool size for parallel extraction.
-                                                     [default: None]
     """
 
-    def execute(self):
-        batch_dirs = self.args["--batch"]
-        keep_tar   = bool(self.args["--keep-tar"])
+    summary = "extract <uid>.tar archives in place, into <uid>/ directories"
 
-        raw_workers = self.args.get("--workers")
-        workers = None if raw_workers in (None, "None") else int(raw_workers)
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--batch", required=True, nargs="+", action="extend",
+                       metavar="BATCH_DIR",
+                       help="batch directories to scan for archives (-b A B or -b A -b B)")
+        p.add_argument("--keep-tar", action="store_true",
+                       help="keep each archive; by default it is deleted once extracted")
+        p.add_argument("--workers", type=int,
+                       help="process-pool size for the extraction (default: one per CPU)")
+
+    def execute(self):
+        batch_dirs = self.args.batch
+        keep_tar   = self.args.keep_tar
+
+        workers    = self.args.workers
 
         if not batch_dirs:
             raise ValueError("You must provide at least one batch directory with -b / --batch.")
@@ -883,22 +887,18 @@ class Extract(AbstractCommand):
 class Profile(AbstractCommand):
     """
     Profile one simulation.
-
-    Usage:
-        profile -f FASTA -k KMERUS -o OUTPUT -y YAML [-A]
-
-    Arguments:
-        -f FASTA, --fasta FASTA                 Path to the genome fasta file
-
-        -k KMERUS, --kmerus KMERUS              Path to the kmerus directory
-
-        -o OUTDIR, --outdir OUTDIR              Path to the output directory
-
-        -y YAML, --yaml YAML                    Path to YAML configuration input file.
-
-    Options:
-        -A, --aggregate                         Aggregate the results of the simulation
     """
+
+    summary = "profile one simulation (cProfile, for snakeviz or tuna)"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
+        p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
+        p.add_argument("-o", "--outdir", required=True, help="output directory")
+        p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
+        p.add_argument("-A", "--aggregate", action="store_true",
+                       help="aggregate the cells of each simulation once they are done")
 
     def execute(self):
         (yaml_data,
@@ -967,7 +967,7 @@ class Profile(AbstractCommand):
             df_complete_path=df_complete_path,
         )
 
-        orchestrator.run()
+        failed = orchestrator.run()
         profiler.disable()
         profiler.dump_stats(join(path_to_batch, "profiler.stats"))
         print("#############################")
@@ -975,138 +975,102 @@ class Profile(AbstractCommand):
         print("#############################")
         print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
         print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
+        _exit_if_failed(failed)
 
 class Run(AbstractCommand):
     """
-    Run the simulations with MPI on the number of cells.
-
-    Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML
-        [-A] [-B INT] [-C]
-        [-E DATAFRAME...] [-m MODE]
-        [-N NAME] [-P ON] [--keep-traj] [-T TMPDIR]
-        [-c CURSOR] [--shard-id ID] [--n-shards K] [--stride S]
-        [--part-id P] [--n-parts M]
-
-
-    Arguments:
-
-        -f FASTA, --fasta FASTA                 Path to the genome fasta file
-
-        -k KMERUS, --kmerus KMERUS              Path to the kmerus directory
-
-        -o OUTDIR, --outdir OUTDIR              Path to the output directory
-
-        -y YAML, --yaml YAML                    Path to YAML configuration input file.
-
-    Options:
-        -A, --aggregate                         Aggregate the results of the simulation
-
-        -B, INT, --budget INT                   Budget of the max number of combinations (dataset) to run
-                                                in combinatorial mode [default: 4000]
-
-        -C, --compress                          Compress the outputs of the simulation
-
-
-        -E DATAFRAME, --existing DATAFRAME      Path to an existing simulation parameters space dataframe.
-                                                In the case of huge amount of simulation, it allows to not
-                                                re-run the existing simulations. At the end of the run, the new
-                                                simulations will be added to the existing dataframe in a merged batch.
-
-        -K, --keep-traj                         Keep all individual files (occupancy, trajectories, statistics)
-                                                By default, they are removed once aggregated, to save space.
-
-        -m MODE, --mode MODE                    Modes to run the simulations batch.
-                                                Options are:
-                                                "sequential" : run the simulations in sequential mode
-                                                    (1-to-1 match across parameter lists). Lists must have the same length.
-                                                "qmc" : quasi-Monte-Carlo space-filling design (Sobol sequence
-                                                    snapped on the discrete grids). For exploration and surrogate
-                                                    training. NOT a Saltelli design for variance-based Sobol indices.
-                                                "factorial" : run the simulations in combinatorial with no space reduction.
-                                                    All combinations across parameter lists are created. Be very careful,
-                                                    as the number of combinations can explode very quickly.
-                                                [default: sequential]
-
-        -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
-                                                [default: None]
-
-        -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
-                                                or over datasets themselves.
-
-        -T TMPDIR, --tmpdir TMPDIR              TMP dir to store some simulations.
-                                                This option should be considered only on cluster.
-                                                This option only work with parallelization over datasets (see -P).
-                                                TMPDIR is in general the SSD attached to each node, for fast IOPS.
-                                                At the end of a simulation, data are moved to mandatory output dir (-o Argument). [default: None]
-
-        -c CURSOR, --cursor-start CURSOR        QMC only. Advance the Sobol stream by CURSOR points before drawing.
-                                                Use this to extend a previous batch: pass the cursor_end of the
-                                                previous run (see sobol_design.json). [default: 0]
-
-        --shard-id ID                           QMC only. Index of this shard (0-based). Implies cursor-start =
-                                                shard-id * stride. Mutually exclusive with --cursor-start. [default: 0]
-
-        --n-shards K                            QMC only. Total number of shards in the study. Used together
-                                                with --shard-id. [default: 1]
-
-        --stride S                              QMC only. Number of Sobol points consumed in this draw.
-                                                Defaults to next_pow2(budget * 3). All shards of a study MUST
-                                                share the same stride for the union to be a clean Sobol prefix. [default: None]
-
-        --part-id P                             Factorial only. Index of this part (0-based). The full grid is cut
-                                                into --n-parts interleaved slices and this job runs slice P.
-                                                [default: 0]
-
-        --n-parts M                             Factorial only. Number of parts the grid is split into (one job /
-                                                node each). The union of the M parts is exactly the full factorial
-                                                design: no overlap, nothing lost, no cursor to carry over.
-                                                [default: 1]
-
+    Run the simulations of one YAML: every parameter set of its design, n_cells cells each.
+    On one process they run in turn; under mpiexec, -P spreads them over the ranks.
     """
+
+    summary = "run the simulations of one YAML"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
+        p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
+        p.add_argument("-o", "--outdir", required=True, help="output directory")
+        p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
+        p.add_argument("-A", "--aggregate", action="store_true",
+                       help="aggregate the cells of each simulation once they are done")
+
+        design = p.add_argument_group("design")
+        design.add_argument("-m", "--mode", choices=["sequential", "qmc", "factorial"],
+                            default="sequential",
+                            help="how the parameter lists of the YAML are combined:\n"
+                                 "  sequential: 1-to-1 match, lists of the same length\n"
+                                 "  qmc: scrambled Sobol design snapped on the grids, -B points;"
+                                 " not a Saltelli design (no variance-based Sobol indices)\n"
+                                 "  factorial: every combination, refused above -B")
+        design.add_argument("-B", "--budget", type=int, default=4000, metavar="INT",
+                            help="number of parameter sets drawn in qmc mode, largest grid "
+                                 "accepted in factorial mode; ignored in sequential mode")
+        design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
+                            metavar="TSV",
+                            help="parameter spaces already run (parameters_space.tsv or "
+                                 "completed_datasets.tsv): their uids are skipped, so the batch "
+                                 "holds only new points. Same seed_zero as the YAML. Join the "
+                                 "batches afterwards with `sherpa merge`")
+
+        qmc = p.add_argument_group("qmc shards")
+        qmc.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
+                         help="advance the Sobol stream by CURSOR points before drawing; to "
+                              "extend a batch, pass its cursor_end (sobol_design.json)")
+        qmc.add_argument("--shard-id", type=int, default=0, metavar="ID",
+                         help="index of this shard (0-based): the draw starts at "
+                              "CURSOR + ID * stride")
+        qmc.add_argument("--n-shards", type=int, default=1, metavar="K",
+                         help="number of shards in the study")
+        qmc.add_argument("--stride", type=int, metavar="S",
+                         help="Sobol points consumed by this draw (default: next power of 2 "
+                              "of 3 x budget). Every shard of a study must share it")
+
+        fac = p.add_argument_group("factorial parts")
+        fac.add_argument("--part-id", type=int, default=0, metavar="P",
+                         help="index of this part (0-based): the grid is cut into --n-parts "
+                              "interleaved slices and this job runs slice P")
+        fac.add_argument("--n-parts", type=int, default=1, metavar="M",
+                         help="number of parts; their union is exactly the full grid")
+
+        out = p.add_argument_group("execution and outputs")
+        out.add_argument("-N", "--name",
+                         help="name of the batch folder in OUTDIR (default: a timestamp)")
+        out.add_argument("-P", "--parallelize-on", choices=["cells", "datasets"], metavar="ON",
+                         help="cells | datasets: spread the cells of each parameter set over "
+                              "the MPI ranks, or the parameter sets themselves. Required under "
+                              "mpiexec -n > 1; on a single process everything runs in turn")
+        out.add_argument("-C", "--compress", action="store_true",
+                         help="archive each simulation folder into <uid>.tar "
+                              "(unpack with `sherpa extract`)")
+        out.add_argument("-K", "--keep-traj", action="store_true",
+                         help="keep the records of each cell (trajectories, statistics, "
+                              "occupancy). Without -K they are removed once aggregated (-A); "
+                              "without -A they are kept")
+        out.add_argument("-T", "--tmpdir",
+                         help="scratch directory (a node's local SSD) where each simulation is "
+                              "written, then archived (implies -C) and moved to OUTDIR. "
+                              "With -P cells, single node only")
 
     def execute(self):
 
-        parallelize_on = self.args["--parallelize-on"]
-        if parallelize_on not in {"cells", "datasets"} and SIZE > 1:
+        # -m and -P are checked by argparse (choices), the integers typed by it.
+        if self.args.parallelize_on is None and SIZE > 1:
             raise ValueError(
                 "Script executed with MPI, you must choose to parallelize either on cells or datasets. "
                 "Use --parallelize-on cells|datasets or run without MPI."
             )
 
-        mode = self.args["--mode"]  # "sequential", "qmc", "factorial"
-        if mode not in {"sequential", "qmc", "factorial"}:
-            raise ValueError(
-                f"Unknown mode: {mode}. "
-                "Allowed: sequential, qmc, factorial."
-            )
-
-        # Parse budget (relevant for combinatorial modes)
-        raw_budget = self.args["--budget"]
-        try:
-            budget = int(raw_budget)
-        except (TypeError, ValueError):
-            raise ValueError(f"--budget must be an integer (got '{raw_budget}')")
-
+        mode   = self.args.mode
+        budget = self.args.budget
         if budget <= 0:
             raise ValueError(f"--budget must be > 0 (got {budget})")
 
-        # Parse QMC cursor / shard options
-        def _opt_int(key, default):
-            raw = self.args.get(key)
-            if raw is None or raw == "None":
-                return default
-            try:
-                return int(raw)
-            except (TypeError, ValueError):
-                raise ValueError(f"{key} must be an integer (got '{raw}')")
-
-        cursor_start_cli = _opt_int("--cursor-start", 0)
-        shard_id         = _opt_int("--shard-id", 0)
-        n_shards         = _opt_int("--n-shards", 1)
-        stride_cli       = _opt_int("--stride", None)
-        part_id          = _opt_int("--part-id", 0)
-        n_parts          = _opt_int("--n-parts", 1)
+        cursor_start_cli = self.args.cursor_start
+        shard_id         = self.args.shard_id
+        n_shards         = self.args.n_shards
+        stride_cli       = self.args.stride
+        part_id          = self.args.part_id
+        n_parts          = self.args.n_parts
 
         if n_shards < 1 or shard_id < 0 or shard_id >= n_shards:
             raise ValueError(f"Invalid shard config: --shard-id={shard_id}, --n-shards={n_shards}")
@@ -1134,7 +1098,7 @@ class Run(AbstractCommand):
             cursor_start     = 0
 
         # Parse existing parameter spaces (for additivity)
-        existing_df_paths = self.args.get("--existing") or []
+        existing_df_paths = self.args.existing
         existing_df_list: list[pd.DataFrame] = []
         for p in existing_df_paths:
             if not exists(p):
@@ -1280,7 +1244,7 @@ class Run(AbstractCommand):
             df_complete_path=df_complete_path,
         )
 
-        orchestrator.run()
+        _exit_if_failed(orchestrator.run())
 
 class Compare(AbstractCommand):
     """
@@ -1338,63 +1302,54 @@ class Compare(AbstractCommand):
 
     Batches are compared IN THE ORDER GIVEN, which must be the chain order: the first one is X0,
     the design nothing had been learned from yet, and every entropy is read against it.
-
-    Usage:
-        compare -o OUTPUT -c CALIB_DIRS... [--p_point PCT] [--set SET] [--donor DONOR] [--labels LABELS]
-
-    Arguments:
-        -o OUTPUT, --output OUTPUT              Output directory for the tables and figures.
-
-        -c CALIB_DIRS..., --calib CALIB_DIRS... Two or more calibration folders
-                                                (<batch>/calib-<name>, repeatable), in chain
-                                                order: the first is the reference design X0.
-
-    Options:
-        --p_point PCT                           Percentage of each batch's OWN ranking kept as
-                                                "the best fits", per observable. A percentage and
-                                                not a count, because the batches differ in size.
-                                                [default: 5]
-
-        --set SET                               Acceptance set the entropy chain reads
-                                                (posterior/accepted_<SET>_<donor>.tsv). 'all' is
-                                                the conjunction of every observable, the strictest
-                                                the pipeline writes. [default: all]
-
-        --donor DONOR                           Donor to compare. Default: the first donor of each
-                                                batch's config.yaml. [default: None]
-
-        --labels LABELS                         Comma-separated display names, one per -c, in the
-                                                same order. Default: derived from the directory
-                                                names (in2p3_batch_qmc_X2100_merged -> X2100).
-                                                [default: None]
     """
+
+    summary = "compare the calibrations of several batches (a calibration chain)"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-o", "--output", required=True,
+                       help="directory of the tables and figures")
+        p.add_argument("-c", "--calib", required=True, nargs="+", action="extend",
+                       metavar="CALIB_DIR",
+                       help="two or more calibration folders (<batch>/calib-<name>) in chain "
+                            "order: the first is the reference design X0")
+        p.add_argument("--p_point", "--p-point", dest="p_point", type=float, default=5.0,
+                       metavar="PCT",
+                       help="percentage of each batch's OWN ranking kept as the best fits, per "
+                            "observable (a percentage: the batches differ in size)")
+        p.add_argument("--set", default="all",
+                       help="acceptance set the entropy chain reads "
+                            "(posterior/accepted_<SET>_<donor>.tsv); 'all' is the conjunction "
+                            "of every observable")
+        p.add_argument("--donor",
+                       help="donor to compare (default: the first donor of each batch)")
+        p.add_argument("--labels",
+                       help="comma-separated display names, one per -c (default: from the "
+                            "directory names, in2p3_batch_qmc_X2100_merged -> X2100)")
 
     def execute(self):
         from sherpa.analysis.compare.config import CompareConfig
         from sherpa.analysis.compare import report
 
-        calibs = self.args["--calib"]
+        calibs = self.args.calib
         if len(calibs) < 2:
             raise ValueError("Comparing needs at least two calibrations: "
                              "-c <batch>/calib-<name> -c <batch>/calib-<name> ...")
         for c in calibs:
             ut.check_if_exists(c)
 
-        donor = self.args["--donor"]
-        donor = None if donor in (None, "None") else donor
-        labels = self.args["--labels"]
-        labels = None if labels in (None, "None") else [s.strip() for s in labels.split(",")]
+        donor = self.args.donor
+        labels = self.args.labels
+        labels = None if labels is None else [s.strip() for s in labels.split(",")]
 
-        try:
-            p_point = float(self.args["--p_point"])
-        except (TypeError, ValueError):
-            raise ValueError(f"--p_point must be a number (got '{self.args['--p_point']}')")
+        p_point = self.args.p_point
         if not 0.0 < p_point <= 100.0:
             raise ValueError(f"--p_point must lie in (0, 100] (got {p_point})")
 
         cfg = CompareConfig(calib_dirs=[os.path.abspath(c) for c in calibs],
-                            output=self.args["--output"], labels=labels, donor=donor,
-                            p_point=p_point, posterior_set=self.args["--set"])
+                            output=self.args.output, labels=labels, donor=donor,
+                            p_point=p_point, posterior_set=self.args.set)
         report.run(cfg)
 
 
@@ -1426,65 +1381,54 @@ class Combine(AbstractCommand):
     every construct -- and top<K>_on_<L>_curves.pdf: those theta on L in red, the same theta
     on the other constructs in blue. With --same-y, every panel of one observable shares its y
     scale (all DLC panels on one axis, all DLE on another).
-
-    Usage:
-        combine -o OUTPUT -n NAME -c CALIB_DIRS... [--labels LABELS] [--min-common N] [--top K]
-                [--same-y]
-
-    Arguments:
-        -o OUTPUT, --output OUTPUT              Root of the combinations; writes OUTPUT/combine-NAME/.
-
-        -n NAME, --name NAME                    Name of this combination (e.g. L_LY_L500_JS).
-
-        -c CALIB_DIRS..., --calib CALIB_DIRS... Two or more calibration folders (<batch>/calib-<name>,
-                                                repeatable), one per construct.
-
-    Options:
-        --labels LABELS                         Comma-separated construct labels, one per -c, in the
-                                                same order. Default: each batch's filament name
-                                                (L, LY, L500, ...). [default: None]
-
-        --min-common N                          Fewest theta that must be simulated in every batch.
-                                                [default: 30]
-
-        --top K                                 Per construct, how many of its best theta are
-                                                drawn on every construct. [default: 10]
-
-        --same-y                                In top_by_construct/, one y scale per observable
-                                                across constructs. Default: each panel its own.
     """
+
+    summary = "theta that reproduce several constructs at once (L, LY, L500 ...)"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-o", "--output", required=True,
+                       help="root of the combinations; writes OUTPUT/combine-NAME/")
+        p.add_argument("-n", "--name", required=True,
+                       help="name of this combination (e.g. L_LY_L500_JS)")
+        p.add_argument("-c", "--calib", required=True, nargs="+", action="extend",
+                       metavar="CALIB_DIR",
+                       help="two or more calibration folders (<batch>/calib-<name>), "
+                            "one per construct")
+        p.add_argument("--labels",
+                       help="comma-separated construct labels, one per -c (default: each "
+                            "batch's filament name)")
+        p.add_argument("--min-common", type=int, default=30, metavar="N",
+                       help="fewest theta that must be simulated in every batch")
+        p.add_argument("--top", type=int, default=10, metavar="K",
+                       help="per construct, how many of its best theta are drawn on every "
+                            "construct")
+        p.add_argument("--same-y", action="store_true",
+                       help="in top_by_construct/, one y scale per observable across "
+                            "constructs (default: each panel its own)")
 
     def execute(self):
         import re
         from sherpa.analysis.combine import CombineConfig, run
 
-        calibs = self.args["--calib"]
+        calibs = self.args.calib
         if len(calibs) < 2:
             raise ValueError("Combining needs at least two calibrations: "
                              "-c <batch>/calib-<name> -c <batch>/calib-<name> ...")
         for c in calibs:
             ut.check_if_exists(c)
-        name = str(self.args["--name"]).strip()
+        name = self.args.name.strip()
         if name.startswith("combine-"):
             name = name[len("combine-"):]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name):
             raise ValueError(f"-n '{name}': use letters, digits and _ . + - only")
-        labels = _opt(self.args, "--labels")
+        labels = self.args.labels
         labels = [x.strip() for x in labels.split(",")] if labels else None
-        try:
-            min_common, top = int(self.args["--min-common"]), int(self.args["--top"])
-        except (TypeError, ValueError):
-            raise ValueError("--min-common and --top must be integers")
+        min_common, top = self.args.min_common, self.args.top
         run(CombineConfig(calib_dirs=[os.path.abspath(c) for c in calibs], name=name,
-                          output_root=os.path.abspath(self.args["--output"]), labels=labels,
+                          output_root=os.path.abspath(self.args.output), labels=labels,
                           min_common=min_common, top_n=top,
-                          same_y=bool(self.args["--same-y"])))
-
-
-def _opt(args, key):
-    """docopt hands back the string 'None' for an option left at its None default."""
-    v = args[key]
-    return None if v in (None, "None") else v
+                          same_y=self.args.same_y))
 
 
 def _run_analysis(cfg, registry, sel, recompute):
@@ -1521,36 +1465,34 @@ class Importance(AbstractCommand):
     A sequential orchestrator drives the stages (no MPI); the only parallelism is the per-sim
     process pool inside the streaming stage, so `-t 1` gives a fully in-process,
     PyCharm/pydev-debuggable run. Every knob lives in analysis/pipeline/config.py.
-
-    Usage:
-        importance -b BATCH_DIR [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
-
-    Arguments:
-        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
-
-    Options:
-        -o OUTDIR, --output OUTDIR          Root holding the analyses; writes OUTDIR/importance/
-                                            (default: the batch dir). [default: None]
-
-        -t THREADS, --threads THREADS       Worker processes; 1 = serial & debuggable. [default: 8]
-
-        --explain                           Also write SHAP beeswarm + 2-way PDP deep-dives
-                                            (explain.pdf) on the best-predicted metrics. [default: False]
-
-        --recompute                         Re-run stages even if their outputs already exist.
-                                            [default: False]
     """
+
+    summary = "what the parameters do to the model: per-parameter sensitivity, no experiment"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--batch", required=True,
+                       help="merged dir (manifest.tsv) or an extracted batch dir")
+        p.add_argument("-o", "--output",
+                       help="root holding the analyses; writes OUTPUT/importance/ "
+                            "(default: the batch dir)")
+        p.add_argument("-t", "--threads", type=int, default=8,
+                       help="worker processes; 1 = serial and debuggable")
+        p.add_argument("--explain", action="store_true",
+                       help="also write SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)")
+        p.add_argument("--recompute", action="store_true",
+                       help="re-run stages even if their outputs already exist")
 
     def execute(self):
         from sherpa.analysis.pipeline.config import AnalysisConfig
         from sherpa.analysis.pipeline import stages as st
 
-        batch = self.args["--batch"]
+        batch = self.args.batch
         ut.check_if_exists(batch)
-        cfg = AnalysisConfig(batch_dir=batch, output_root=_opt(self.args, "--output"),
-                             n_threads=int(self.args["--threads"]),
-                             explain=bool(self.args["--explain"]))
-        _run_analysis(cfg, st.IMPORTANCE_STAGES, "all", bool(self.args["--recompute"]))
+        cfg = AnalysisConfig(batch_dir=batch, output_root=self.args.output,
+                             n_threads=self.args.threads,
+                             explain=self.args.explain)
+        _run_analysis(cfg, st.IMPORTANCE_STAGES, "all", self.args.recompute)
 
 
 class Calibrate(AbstractCommand):
@@ -1574,77 +1516,80 @@ class Calibrate(AbstractCommand):
     refused -- pick another NAME, or pass --recompute to overwrite it. Leaving every experiment
     (and --dlc-smoothing-k) out reuses the recorded ones, so `calibrate -b B -n NAME -s figures`
     redraws a calibration without retyping its files.
-
-    Usage:
-        calibrate -b BATCH_DIR -n NAME [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [--sem] [--dlc-smoothing-k K] [-o OUTDIR] [-t THREADS] [--recompute]
-
-    Arguments:
-        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
-
-        -n NAME, --name NAME                Name of this calibration -> folder calib-NAME
-                                            (e.g. DLC_JS, DLC_DLE_AP-4C_AD404).
-
-    Options:
-        -s STAGES, --stages STAGES          'all', or a comma list of
-                                            {fit,noisefloor,jointfit,posterior,figures}.
-                                            [default: all]
-
-        --dlc EXP_DLC                       Experimental WT DLC TSV; scored on its own, with or
-                                            without --dle. [default: None]
-
-        --dle EXP_DLE                       Experimental WT DLE TSV; scored on its own, with or
-                                            without --dlc. [default: None]
-
-        --4c2h EXP_4C_2H                    Donorless 4C profile at 2 h (chr/chr_bins/.../<freq>). [default: None]
-
-        --4c4h EXP_4C_4H                    Donorless 4C profile at 4 h (same columns). [default: None]
-
-        --sem                               Score the WT curves with sd/sqrt(n) where the file has
-                                            n > 1, instead of the SD. [default: False]
-
-        --dlc-smoothing-k K                 Half-width of the moving average applied to each
-                                            SIMULATED DLC curve before it is scored and drawn;
-                                            0 = raw curve. Default: the value calib-NAME recorded,
-                                            else 20. [default: None]
-
-        -o OUTDIR, --output OUTDIR          Root holding the analyses; writes OUTDIR/calib-NAME/
-                                            (default: the batch dir). [default: None]
-
-        -t THREADS, --threads THREADS       Worker processes; 1 = serial & debuggable. [default: 8]
-
-        --recompute                         Re-run stages even if their outputs already exist. If
-                                            the experiments or settings differ from calib-NAME's
-                                            record, the folder is wiped and redone from fit.
-                                            [default: False]
     """
+
+    summary = "calibrate a batch against one set of experiments, into <batch>/calib-NAME/"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--batch", required=True,
+                       help="merged dir (manifest.tsv) or an extracted batch dir")
+        p.add_argument("-n", "--name", required=True,
+                       help="name of this calibration -> folder calib-NAME (e.g. DLC_JS)")
+        p.add_argument("-s", "--stages", default="all",
+                       help="'all', or a comma list of {fit,noisefloor,jointfit,posterior,figures}")
+        exp = p.add_argument_group("experiments (each scored on its own)")
+        exp.add_argument("--dlc", metavar="TSV", help="experimental WT DLC")
+        exp.add_argument("--dle", metavar="TSV", help="experimental WT DLE")
+        exp.add_argument("--4c2h", dest="exp_4c_2h", metavar="TSV",
+                         help="donorless 4C profile at 2 h")
+        exp.add_argument("--4c4h", dest="exp_4c_4h", metavar="TSV",
+                         help="donorless 4C profile at 4 h")
+        exp.add_argument("--sem", action="store_true",
+                         help="score the WT curves with sd/sqrt(n) where n > 1, instead of the sd")
+        exp.add_argument("--dlc-smoothing-k", type=int, metavar="K",
+                         help="half-width of the moving average applied to each SIMULATED DLC "
+                              "curve; 0 = raw (default: the value calib-NAME recorded, else 20)")
+        p.add_argument("-o", "--output",
+                       help="root holding the analyses; writes OUTPUT/calib-NAME/ "
+                            "(default: the batch dir)")
+        p.add_argument("-t", "--threads", type=int, default=8,
+                       help="worker processes; 1 = serial and debuggable")
+        p.add_argument("--recompute", action="store_true",
+                       help="re-run stages even if their outputs already exist; if the "
+                            "experiments or settings differ from calib-NAME's record, the "
+                            "folder is wiped and redone from fit")
 
     def execute(self):
         import re
         from sherpa.analysis.pipeline.config import AnalysisConfig, CALIB_PREFIX
         from sherpa.analysis.pipeline import stages as st
 
-        batch = self.args["--batch"]
+        batch = self.args.batch
         ut.check_if_exists(batch)
-        name = str(self.args["--name"]).strip()
+        name = self.args.name.strip()
         if name.startswith(CALIB_PREFIX):          # -n calib-DLC_JS and -n DLC_JS are the same
             name = name[len(CALIB_PREFIX):]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name):
             raise ValueError(f"-n '{name}': use letters, digits and _ . + - only "
                              f"(it becomes the folder name {CALIB_PREFIX}{name})")
-        exps = {k: _opt(self.args, k) for k in ("--dlc", "--dle", "--4c2h", "--4c4h")}
+        exps = {"--dlc": self.args.dlc, "--dle": self.args.dle,
+                "--4c2h": self.args.exp_4c_2h, "--4c4h": self.args.exp_4c_4h}
         for f in exps.values():
             if f:
                 ut.check_if_exists(f)
-        k = _opt(self.args, "--dlc-smoothing-k")
-        try:
-            k = None if k is None else int(k)
-        except ValueError:
-            raise ValueError(f"--dlc-smoothing-k must be an integer, got '{k}'")
+        k = self.args.dlc_smoothing_k
         cfg = AnalysisConfig(batch_dir=batch, calib_name=name,
                              exp_dlc=exps["--dlc"], exp_dle=exps["--dle"],
                              exp_4c_2h=exps["--4c2h"], exp_4c_4h=exps["--4c4h"],
-                             use_sem=bool(self.args["--sem"]), k_smoothing=k,
-                             output_root=_opt(self.args, "--output"),
-                             n_threads=int(self.args["--threads"]))
-        _run_analysis(cfg, st.CALIBRATION_STAGES, self.args["--stages"],
-                      bool(self.args["--recompute"]))
+                             use_sem=self.args.sem, k_smoothing=k,
+                             output_root=self.args.output,
+                             n_threads=self.args.threads)
+        _run_analysis(cfg, st.CALIBRATION_STAGES, self.args.stages,
+                      self.args.recompute)
+
+
+# Subcommands in the order `sherpa -h` lists them: build, simulate, collect, analyse.
+COMMANDS: dict[str, type[AbstractCommand]] = {
+    "kmerize": Kmerize,
+    "run": Run,
+    "profile": Profile,
+    "aggregate": Aggregate,
+    "compress": Compress,
+    "extract": Extract,
+    "merge": Merge,
+    "importance": Importance,
+    "calibrate": Calibrate,
+    "compare": Compare,
+    "combine": Combine,
+}

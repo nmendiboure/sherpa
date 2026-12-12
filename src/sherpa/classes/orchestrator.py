@@ -50,7 +50,7 @@ class SimulationsOrchestrator:
             df_complete_path,
     ):
         # Inputs (keep original names)
-        self.args: dict[str, Any]       = args
+        self.args: Any                  = args   # argparse.Namespace of `run` or `profile`
         self.list_datasets: list[dict]  = list_datasets
         self.list_hash: list[int]       = list_hash
         self.n_cells: int               = n_cells
@@ -64,15 +64,20 @@ class SimulationsOrchestrator:
         self.df_complete_path: str      = df_complete_path
 
         # Flags (keep original arg keys)
-        self._parallize_on: bool | str | None   = args.get("--parallelize-on", False)
-        self._aggregate: bool                   = args.get("--aggregate", False)
-        self._compress: bool                    = args.get("--compress", False)
-        self._keep_traj: bool                   = args.get("--keep-traj", True)
-        self._kmerus: str | None                = args.get("--kmerus")
+        # `profile` declares neither -P, -C nor -K: it runs sequentially and keeps everything
+        self._parallize_on: str | None          = getattr(args, "parallelize_on", None)
+        self._aggregate: bool                   = getattr(args, "aggregate", False)
+        self._compress: bool                    = getattr(args, "compress", False)
+        self._keep_traj: bool                   = getattr(args, "keep_traj", True)
+        self._kmerus: str | None                = getattr(args, "kmerus", None)
 
 
         # Verbosity (tuned per-mode)
         self._verbose: bool                     = False
+
+        # Simulations a worker crashed on (kept on the master): neither aggregated nor
+        # marked completed, so `run -E completed_datasets.tsv` runs them again
+        self._failed_uids: list[str]            = []
 
         if self.path_to_tmp:
             if self._parallize_on == "cells" and RANK > 0:
@@ -89,23 +94,40 @@ class SimulationsOrchestrator:
     # ----------------------------------------------------------------------
     # Public entrypoint
     # ----------------------------------------------------------------------
-    def run(self) -> None:
+    def run(self) -> list[str]:
+        """Run every simulation. Returns, on every rank, the uids a worker crashed on."""
         if RANK == 0:
             start_time = time.time()
         else:
             start_time = None
 
-        if  self._parallize_on == "cells":
+        # The master/workers schemes need at least one worker besides rank 0: on a single
+        # process they would simulate nothing, so -P falls back to the sequential loop.
+        parallelize_on = self._parallize_on
+        if parallelize_on in ("cells", "datasets") and SIZE == 1:
+            print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : -P {parallelize_on} needs mpiexec -n >= 2; "
+                  f"single process, running sequentially.", flush=True)
+            parallelize_on = None
+
+        if parallelize_on == "cells":
             self._parallelize_on_cells()
-        elif self._parallize_on == "datasets":
+        elif parallelize_on == "datasets":
             self._parallelize_on_datasets()
         else:
             self._run_sequential()
 
+        failed = COMM.bcast(self._failed_uids, root=0)
+
         if RANK == 0:
             end_time = time.time()
             elapsed = end_time - start_time
+            if failed:
+                print(f"[ORC] :: [ERROR] :: [ALL] :: [RANK{RANK}] : {len(failed)}/{len(self.list_hash)} "
+                      f"simulation(s) failed (tracebacks above), neither aggregated nor written to "
+                      f"completed_datasets.tsv: {' '.join(failed)}. Run again with "
+                      f"-E completed_datasets.tsv to redo only them.", flush=True)
             print(f"[ORC] :: [DONE ] :: [ALL] :: [RANK{RANK}] : All simulations completed in {elapsed:.2f} s", flush=True)
+        return failed
 
 
     # ----------------------------------------------------------------------------
@@ -155,8 +177,10 @@ class SimulationsOrchestrator:
             kmerus_path=self._kmerus,
         )
 
-    def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
-        """Apply keep/remove policy and optional compression."""
+    def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str],
+                            aggregated: bool) -> None:
+        """Apply keep/remove policy and optional compression. The records of each cell are
+        removed only if this simulation was `aggregated`: otherwise they are all there is."""
         trajs_dir = data_dirs["trajs"]
         stats_dir = data_dirs["stats"]
         occup_dir = data_dirs["occup"]
@@ -169,8 +193,12 @@ class SimulationsOrchestrator:
         if self._parallize_on == "cells" and SIZE > 1 and RANK != 0:
             return
 
-        # ---- Prune outputs (if requested) ----
-        if not self._keep_traj:
+        # ---- Prune outputs: only once they are aggregated, or they would be lost ----
+        if not self._keep_traj and not aggregated:
+            print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Individual records kept: they are removed "
+                  f"only once aggregated. Run `sherpa aggregate` on {simulation_dir} later.",
+                  flush=True)
+        elif not self._keep_traj:
             targets = (
                 (trajs_dir, "Removing individual trajectories (npz matrices)"),
                 (stats_dir, "Removing individual statistics (json files)"),
@@ -292,7 +320,13 @@ class SimulationsOrchestrator:
                             closed_workers += 1
 
                         elif tag == ERROR:
-                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed on "
+                                  f"simulation {uid} with traceback:\n {data}", flush=True)
+                            # a crashed worker leaves its loop and sends nothing more: count it as closed,
+                            # or the master waits for it forever
+                            closed_workers += 1
+                            if uid not in self._failed_uids:
+                                self._failed_uids.append(uid)
 
 
                 else:
@@ -322,7 +356,7 @@ class SimulationsOrchestrator:
                                 COMM.send(None, dest=0, tag=TERMINATE)
                                 break
 
-                        except (RuntimeError, ValueError, TypeError):
+                        except Exception:  # any error: the master must hear of it, or it waits forever
                             full_trace = traceback.format_exc()
                             COMM.send(full_trace, dest=0, tag=ERROR)
                             break
@@ -342,8 +376,21 @@ class SimulationsOrchestrator:
             # POST RUN : AGGREGATION + PRUNING + COMPRESSION + METADATA UPDATE
             ###########################################################################
 
+            # A cell missing: the simulation is not aggregated (its curves would be computed on
+            # fewer cells than n_cells) nor marked completed. It is still archived and moved,
+            # so its records are not lost with the node's scratch.
+            failed = COMM.bcast(uid in self._failed_uids, root=0)
+            if failed:
+                if RANK == 0:
+                    print(f"[ORC] :: [ERROR] :: [RUN] :: [RANK{RANK}] : Simulation {uid} incomplete: "
+                          f"not aggregated, not marked completed.", flush=True)
+                self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs,
+                                         aggregated=False)
+                continue
+
             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
-            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
+            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs,
+                                     aggregated=self._aggregate)
 
             if RANK == 0:
                 end_time2 = time.time()
@@ -406,10 +453,18 @@ class SimulationsOrchestrator:
                     elif tag == TERMINATE:
                         closed_workers += 1
                     elif tag == ERROR:
-                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                        failed_uid, trace = data
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed on "
+                              f"simulation {failed_uid} with traceback:\n {trace}", flush=True)
+                        # a crashed worker leaves its loop and sends nothing more: count it as closed,
+                        # or the master waits for it forever
+                        closed_workers += 1
+                        if failed_uid is not None and failed_uid not in self._failed_uids:
+                            self._failed_uids.append(failed_uid)
 
             else:
                 while True:
+                    uid = None   # the simulation this worker holds, named if it crashes
                     try:
                         COMM.send(None, dest=0, tag=WORK_REQUEST)
                         task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
@@ -457,7 +512,8 @@ class SimulationsOrchestrator:
                                       f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
 
                             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
-                            self._prune_and_compress(simulation_dir=simulation_dir,data_dirs=data_dirs,)
+                            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs,
+                                                     aggregated=self._aggregate)
 
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                             self._append_row_locked(self.df_complete_path, row_to_write)
@@ -471,9 +527,8 @@ class SimulationsOrchestrator:
                             COMM.send(None, dest=0, tag=TERMINATE)
                             break
 
-                    except (RuntimeError, ValueError, TypeError):
-                        full_trace = traceback.format_exc()
-                        COMM.send(full_trace, dest=0, tag=ERROR)
+                    except Exception:  # any error: the master must hear of it, or it waits forever
+                        COMM.send((uid, traceback.format_exc()), dest=0, tag=ERROR)
                         break
 
             COMM.Barrier()
@@ -490,7 +545,7 @@ class SimulationsOrchestrator:
             self._bind_filament(dparams)
 
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
-            simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
+            simulation_dir = os.path.join(self.path_to_tmp or self.path_to_batch, f"{uid}")
             data_dirs = self._make_data_dirs(simulation_dir)
 
             # bcast keeps same pattern even when SIZE==1 (harmless)
@@ -518,6 +573,8 @@ class SimulationsOrchestrator:
                   f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
 
             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
+            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs,
+                                     aggregated=self._aggregate)
 
             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
             self._append_row_locked(self.df_complete_path, row_to_write)
