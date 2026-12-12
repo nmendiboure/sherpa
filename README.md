@@ -22,6 +22,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 | `src/sherpa/` | the package. `classes/` = model (filament, fragment, D-loop, simulation, orchestrator), `kmerization.py`, `aggregate.py`, `analysis/` = importance, calibration, compare, combine, sweep figures |
 | `yaml/` | run configurations (see [Configurations](#configurations)) |
 | `test_data/` | genomes, Hi-C, experimental DLC / DLE / 4C used for calibration |
+| `tests/` | pytest suite: design of experiments, UIDs, kmerus, command line, end-to-end runs |
 | `bash/` | local MPI script and Slurm scripts (in2p3, IFB, PSMN) |
 | `scratch/` | one-off scripts and standalone plots, not part of the package |
 
@@ -39,7 +40,18 @@ cd sherpa && mamba env create -f environment.yml
 mamba activate sherpa_env && pip install -e .
 ```
 
-Python 3.14, NumPy 2.4, mpi4py on MPICH. `pip install -e .` installs the `sherpa` command.
+Python 3.14, NumPy 2.5, mpi4py on MPICH. `pip install -e .` installs the `sherpa` command. Extras:
+`.[test]` for pytest, `.[profile]` for snakeviz and tuna, `.[hic]` for hicstuff (`bash/hicstuff_rebin_sparse`).
+
+The tests run in a few seconds on a synthetic genome built on the fly (no `test_data/` needed):
+
+```bash
+python -m pytest
+```
+
+`tests/test_run.py` compares a seeded run with the fingerprint in `tests/golden/tiny_run.json`, so it
+fails on any change of the simulated numbers. After a deliberate change of the model, regenerate it
+with `SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py` and commit the new file.
 
 ## Quick start
 
@@ -78,21 +90,22 @@ calib-*/ ──combine──> parameter sets that fit several constructs at once
 
 ## Commands
 
-`sherpa <command> -h` prints every option. The usual forms:
+`sherpa <command> -h` prints every option. An option that takes several paths takes them at once
+or repeated (`-c A B` or `-c A -c B`). The usual forms:
 
 | Command | Typical call | Does |
 |---|---|---|
 | `kmerize` | `sherpa kmerize -b 5kb -k 8 -g G.fa -m H.mcool -o kmerus/ [--balanced] [--plot-hic] [-F]` | k-mer index of the genome on the Hi-C bins, see [Kmerus](#kmerus) |
 | `run` | `mpiexec -n N sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -P cells -A` | simulates every parameter set of the yaml |
 | `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT` | one run under the profiler |
-| `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS --savez` | pools the cells of one uid: DLC, DLE, 4C, D-loop sizes, plots. `-k` only feeds the `position` plot |
+| `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS` | pools the cells of one uid: DLC, DLE, 4C, D-loop sizes, plots. `-k` only feeds the `position` plot |
 | `compress` | `sherpa compress -s OUT/NAME/<uid> -r` | `<uid>.tar` (plain tar: the `.npz` are already compressed), same as `run -C` |
 | `extract` | `sherpa extract -b OUT/STUDY [--keep-tar] [--workers 16]` | unpacks every `<uid>.tar` (or older `.tar.gz`) to `<uid>/`, then deletes the archive unless `--keep-tar` |
 | `merge` | `sherpa merge -o OUT/STUDY_merged -b OUT/STUDY` | one batch from many shards or parts: `completed_datasets.tsv` + `manifest.tsv`. Simulations are not moved |
 | `importance` | `sherpa importance -b BATCH -t 16 [--explain]` | one random forest per observable, permutation importance, Spearman signs, into `BATCH/importance/` |
 | `calibrate` | `sherpa calibrate -b BATCH -n NAME --dlc DLC.tsv --dle DLE.tsv --4c2h 4C_2h.tsv --4c4h 4C_4h.tsv -t 16` | fit → noisefloor → jointfit → posterior → figures, into `BATCH/calib-NAME/` |
-| `compare` | `sherpa compare -o OUT/cmp -c X1/calib-A X2/calib-A X3/calib-A` | calibrations of a chain of batches, in chain order (the first is the prior design) |
-| `combine` | `sherpa combine -o OUT -n L_LY_L500 -c L/calib-A LY/calib-A L500/calib-A` | parameter sets accepted by several constructs, matched by uid |
+| `compare` | `sherpa compare -o OUT/cmp -c X1/calib-A -c X2/calib-A -c X3/calib-A` | calibrations of a chain of batches, in chain order (the first is the prior design) |
+| `combine` | `sherpa combine -o OUT -n L_LY_L500 -c L/calib-A -c LY/calib-A -c L500/calib-A` | parameter sets accepted by several constructs, matched by uid |
 
 There is no `analyze` command. The analysis is `importance` (model only) and `calibrate` (model vs data),
 then `compare` and `combine` on calibrations. `importance` and `calibrate` run serially with `-t 1`, for a debugger.
@@ -104,10 +117,10 @@ then `compare` and `combine` on calibrations. `importance` and `calibrate` run s
 | `-m sequential` (default) | one parameter set per position of the yaml lists, all lists the same length |
 | `-m factorial` | every combination of the lists. Split it over jobs with `--part-id P --n-parts M` |
 | `-m qmc -B 1000` | scrambled Sobol design snapped on the yaml grids, `-B` sets per job. Shards: `--shard-id k --n-shards K [--stride S]`, continuation: `-c CURSOR` |
-| `-P cells` / `-P datasets` | MPI over the cells of each parameter set, or over parameter sets. Required as soon as `mpiexec -n` > 1 |
-| `-A`, `-C`, `-K` | aggregate at the end / one `.tar` per uid / keep per-cell files after aggregation |
-| `-T TMPDIR` | write on the node's local disk, move at the end (`-P datasets` only) |
-| `-E params.tsv` | skip the parameter sets already in that table |
+| `-P cells` / `-P datasets` | MPI over the cells of each parameter set, or over parameter sets. Required as soon as `mpiexec -n` > 1, ignored on a single process |
+| `-A`, `-C`, `-K` | aggregate at the end / one `.tar` per uid / keep per-cell files after aggregation (without `-A` they are always kept) |
+| `-T TMPDIR` | write on the node's local disk, archive and move at the end (implies `-C`; with `-P cells`, single node only) |
+| `-E params.tsv` | skip the parameter sets already in that table (same `seed_zero`); join the batches with `merge` |
 
 A parameter set is identified by its **uid**, a hash of the model parameters (`n_cells`, `seed_zero`
 and `force_seed` excluded). Two batches drawn from the same `parameters` block share uids.

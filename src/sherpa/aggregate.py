@@ -490,7 +490,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # ==========================================================
     df_stats = pd.DataFrame({k: summary_cols[k] for k in (summary_keys_ref or [])}, index=stats_index)
     if not df_stats.empty:
-        df_stats.sort_index(inplace=True)
+        df_stats = df_stats.sort_index()
 
     cols = [
         "cell",
