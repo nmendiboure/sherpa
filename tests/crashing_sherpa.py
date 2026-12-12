@@ -10,8 +10,8 @@ TypeError were reported to the master.
 import os
 import sys
 
-import sherpa.classes.simulation as sm
-import sherpa.main as main
+import sherpa.cli as main
+import sherpa.model.simulation as sm
 
 key, value = os.environ["SHERPA_TEST_CRASH"].split("=")
 _init = sm.Simu.__init__

@@ -8,14 +8,16 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 
-import sherpa.utils as utils
 import sherpa.analysis.io.loader as L
-from sherpa.analysis.io.mapreduce import stream_map_reduce
+import sherpa.design as dsg
 from sherpa.analysis import figures as FIG
 from sherpa.analysis.figures.behaviour import order_params, order_targets
 from sherpa.analysis.figures.style import set_label
-from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
-
+from sherpa.analysis.io.mapreduce import stream_map_reduce
+from sherpa.analysis.pipeline import fourc as FC
+from sherpa.analysis.pipeline import metrics as M
+from sherpa.analysis.pipeline import score as SC
+from sherpa.analysis.pipeline import sensitivity as S
 
 
 def pareto_mask_minimize(df, c1, c2):
@@ -480,7 +482,7 @@ class NoiseFloorStage(Stage):
         if ctx.n_cells and n != int(ctx.n_cells):
             raise ValueError(f"{uid}: dlc_raw has {n} cells, batch declares n_cells={ctx.n_cells}; "
                              f"aggregate divides by n_cells, so the re-rolls would be off-scale")
-        # utils.crosslink_capture, in place in float32: 1 - exp(-bp/xc) per cell and timepoint.
+        # kn.crosslink_capture, in place in float32: 1 - exp(-bp/xc) per cell and timepoint.
         # Dense on purpose: most cells hold a joint at SOME time, so restricting the product to
         # those rows saves nothing and the fancy indexing costs more than it saves.
         P = mat.astype(np.float32)
@@ -489,7 +491,7 @@ class NoiseFloorStage(Stage):
             np.expm1(P, out=P)
             np.negative(P, out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
-        curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslinks
+        curves = (W @ P) / np.float32(n)               # identical to kn.apply_crosslinks
         return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                        k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
@@ -870,7 +872,7 @@ class PosteriorStage(Stage):
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
         thr = {**{t: SC.accept(e, quantile=q) for t, e in ctx.curves.items()},
                **{ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in ctx.fourc_channels}}
-        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        logp = set(dsg.LOG_PARAMS)
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
         seed = ctx.cfg.stage_seed(self.name)
@@ -1004,7 +1006,7 @@ class CalibrationFiguresStage(_FiguresStage):
         pipeline still produces every panel it legitimately can."""
         donor = ctx.donors[0]
         cal = ctx.out / "fit"
-        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        logp = set(dsg.LOG_PARAMS)
         D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
                    "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
                    "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing}}

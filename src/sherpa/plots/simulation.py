@@ -1,34 +1,18 @@
+"""Figures of one simulation (one parameter set), drawn from its aggregated records.
+"""
+
 import math
 import os
 from os.path import join
-from typing import List, Tuple, Dict
+from typing import Dict, List, Tuple
 
-import matplotlib as mpl
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.colors import BoundaryNorm, ListedColormap
-from matplotlib.colors import to_rgb
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import MultipleLocator, FormatStrFormatter
-from numpy import load as np_load
-from numpy.lib.npyio import NpzFile
+from matplotlib.ticker import FormatStrFormatter, MultipleLocator
 
-from sherpa.utils import MPL_CARLITO_FONT
+from sherpa.plots.style import CHR_COLORS_HEX, ROMAN
 
-mpl.rcParams.update(MPL_CARLITO_FONT)
-mpl.use('agg')
-
-DEFAULT_COLOR_SCALE = 'YlOrBr'
-
-
-CHR_COLORS_HEX = [
-    '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
-    '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
-]
-
-ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
 
 def _smooth_ratio(arr: np.ndarray, window: int) -> np.ndarray:
     """
@@ -822,7 +806,6 @@ def plot_period_histogram(
     plt.close(fig)
 
 
-
 def _bin_counts(mat) -> Dict[str, int]:
     """{bin: count} of the bins present, like Counter(mat) but without a Python
     loop over the rows (tens of millions on D-loop heavy sims)."""
@@ -970,6 +953,7 @@ def plot_bins_grouped_histogram(
     plt.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
+
 def plot_size_histograms(
     sizes: np.ndarray,
     bins: np.ndarray,
@@ -1112,6 +1096,7 @@ def plot_size_histograms(
         plt.savefig(output_path, format=plot_format, dpi=dpi)
         plt.close(fig)
 
+
 def plot_inter_donors_ratio(
         arr1: np.ndarray,
         arr2: np.ndarray,
@@ -1133,6 +1118,7 @@ def plot_inter_donors_ratio(
         dpi: int = 96,
 ):
     import math
+
     import matplotlib.ticker as mticker
 
     # ---- 0. Coerce & validate ----
@@ -1318,415 +1304,6 @@ def plot_inter_donors_ratio(
     plt.savefig(join(outdir, filename), format=plot_format, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
 
-def plot_hic_map(
-        mat: np.ndarray,
-        bins: List[str],
-        title: str = "",
-        outpath: str = "",
-        log_scale: bool = False,
-        balanced: bool = False,
-        vmin: float | None = None,
-        vmax: float | None = None,
-        width: int = 24,
-        height: int = 18,
-        dpi: int = 300,
-        color_scale: str = DEFAULT_COLOR_SCALE,
-        plot_format: str = "png"
-) -> None:
-    def _log10_1p(x: np.ndarray) -> np.ndarray:
-        return np.log1p(x) / np.log(10)
-
-    def _log10(x: np.ndarray) -> np.ndarray:
-        return np.log10(x)
-
-    # ---------- 1) matrice (log-scale éventuel) ----------
-    z = np.asarray(mat, dtype=float)
-
-    if log_scale:
-        # Balanced matrices have values << 1: log1p(x) ≈ x gives no dynamic range.
-        # Use log10 directly; raw count matrices use log1p to handle zeros gracefully.
-        _transform = _log10 if balanced else _log10_1p
-        with np.errstate(invalid="ignore", divide="ignore"):
-            z = _transform(z)
-
-        if vmin is not None and vmin > 0:
-            vmin_plot = float(_transform(np.array([vmin], dtype=float))[0])
-        else:
-            finite = z[np.isfinite(z)]
-            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
-
-        if vmax is not None:
-            vmax_plot = float(_transform(np.array([vmax], dtype=float))[0])
-        else:
-            finite = z[np.isfinite(z)]
-            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
-    else:
-        finite = z[np.isfinite(z)]
-        if vmin is None:
-            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
-        else:
-            vmin_plot = vmin
-
-        if vmax is None:
-            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
-        else:
-            vmax_plot = vmax
-
-    z = np.ma.masked_invalid(z)
-    # ---------- 2) couleurs & ticks ----------
-    n = len(bins)
-    x_colors, ticks, pos = [], [], []
-    prev, start = None, 0
-    for i, b in enumerate(bins):
-        c = int(b.split(":")[0])
-        x_colors.append(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-        if prev is None or prev != c:
-            if prev is not None:
-                pos.append((i + start)/2)
-            ticks.append(c)
-            start, prev = i, c
-    pos.append((n + start)/2)
-    rgb = np.array([to_rgb(h) for h in x_colors])   # hex → RGB
-
-    # ---------- 3) figure + GridSpec ----------
-    fig = plt.figure(figsize=(width, height), dpi=dpi)
-    gs = GridSpec(
-        2, 3,
-        width_ratios  =[0.03, 0.93, 0.02],  # colorbar + fine
-        height_ratios =[0.93, 0.03],
-        wspace=0.0, hspace=0.             #   <- espace minimal
-    )
-    ax_left = fig.add_subplot(gs[0, 0])
-    ax_heat = fig.add_subplot(gs[0, 1])
-    ax_cbar = fig.add_subplot(gs[0, 2])
-    ax_bot  = fig.add_subplot(gs[1, 1])
-
-    # ---------- 4) barre verticale ----------
-    ax_left.imshow(rgb[:, None, :], aspect='auto', interpolation='none')
-    ax_left.set_xticks([]);  ax_left.set_yticks(pos)
-    roman_y = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
-    ax_left.set_yticklabels(roman_y, fontsize=18, va='center')
-    ax_left.tick_params(axis='y', length=0, pad=4)
-    for lbl, c in zip(ax_left.get_yticklabels(), ticks):
-        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-    for s in ax_left.spines.values(): s.set_visible(False)
-    ax_left.invert_xaxis()
-
-    # ---------- 5) barre horizontale ----------
-    ax_bot.imshow(rgb[None, :, :], aspect='auto', interpolation='none')
-    ax_bot.set_yticks([]);  ax_bot.set_xticks(pos)
-    roman_x = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
-    ax_bot.set_xticklabels(roman_x, fontsize=18)
-    ax_bot.tick_params(axis='x', length=0, pad=4)
-    for lbl, c in zip(ax_bot.get_xticklabels(), ticks):
-        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-    for s in ax_bot.spines.values(): s.set_visible(False)
-
-    # ---------- 6) heatmap carrée ----------
-    im = ax_heat.imshow(
-        z, cmap=color_scale,
-        vmin=vmin_plot,
-        vmax=vmax_plot,
-        origin='upper',
-        aspect='equal',
-        interpolation='none'
-    )
-    ax_heat.set_xticks([]); ax_heat.set_yticks([])
-    ax_heat.set_title(title, pad=10)
-
-    # ---------- 7) colorbar fine ----------
-    fig.colorbar(im, cax=ax_cbar)
-    ax_cbar.tick_params(labelsize=10)
-    for s in ax_cbar.spines.values(): s.set_visible(False)
-
-    # ---------- 8) alignements fins ----------
-    fig.canvas.draw()  # positions finales
-    heat_pos = ax_heat.get_position()  # bbox réelle de la matrice
-
-    gap = 0.01  # ≈ 2 mm sur une figure 1×1
-    left_w = ax_left.get_position().width
-    ax_left.set_position([heat_pos.x0 - gap - left_w,
-                          heat_pos.y0,
-                          left_w,
-                          heat_pos.height])
-
-    # (b) barre horizontale même largeur que la matrice
-    bot_h = ax_bot.get_position().height
-    ax_bot.set_position([heat_pos.x0,
-                         ax_bot.get_position().y0 - gap,
-                         heat_pos.width,
-                         bot_h])
-
-    # (c) colorbar collée côté droit (même hauteur) :
-    cbar_w = ax_cbar.get_position().width
-    ax_cbar.set_position([heat_pos.x1 + gap,
-                          heat_pos.y0,
-                          cbar_w,
-                          heat_pos.height])
-    # ---------- 9) note log-scale ----------
-    if log_scale:
-        plt.figtext(0.99, 0.01, "Log Scale", ha='right')
-
-    # ---------- 10) sauvegarde ----------
-    if plot_format not in outpath:
-        base, ext = os.path.splitext(outpath)
-        outpath = f"{base}.{plot_format}"
-
-    fig.savefig(outpath, format=plot_format, bbox_inches='tight')
-    plt.close(fig)
-
-
-def plot_occupancy(
-    occupancy_npz: NpzFile | str,
-    *,
-    outdir: str,
-    n_hours: int | None = None,
-    plot_format: str = "pdf",
-    width: int = 16,
-    height: int = 11,
-    dpi: int = 192
-) -> None:
-
-    # ---- Load data ----
-    if isinstance(occupancy_npz, str):
-        occupancy_npz = np_load(occupancy_npz, allow_pickle=True)
-
-    mat = np.asarray(occupancy_npz["occupancy"])
-    if mat.size == 0:
-        return
-
-    mat_max = np.nanmax(mat)
-    if not np.isfinite(mat_max) or mat_max == 0:
-        return
-
-    flt_name = str(occupancy_npz["filament_name"][0])
-    capture_every = int(occupancy_npz["capture_every"][0])
-    c_id = int(occupancy_npz["cell_id"][0])
-
-    os.makedirs(outdir, exist_ok=True)
-    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
-
-    colors_mat_all = {
-        0: (1.0, 1.0, 1.0),                     # Free site
-        1: (10 / 255, 130 / 255, 200 / 255),    # Off-target synaptic complex
-        2: (50 / 255, 200 / 255, 100 / 255),    # On-target synaptic complex
-        3: (0.0, 0.0, 1.0),                     # Off-target D-loop
-        4: (60 / 255, 120 / 255, 60 / 255),     # On-target D-loop
-    }
-
-    labels_dict = {
-        0: "Free site",
-        1: "Off-target synaptic complex",
-        2: "On-target synaptic complex",
-        3: "Off-target D-loop",
-        4: "On-target D-loop",
-    }
-
-    # ---- Colormap only for states present in the matrix ----
-    unique_states_mat = np.unique(mat)
-    states_mat_in_data = sorted(s for s in colors_mat_all.keys() if s in unique_states_mat)
-    if not states_mat_in_data:
-        return
-
-    cmap_list = [colors_mat_all[s] for s in states_mat_in_data]
-    boundaries = [states_mat_in_data[0] - 0.5] + [s + 0.5 for s in states_mat_in_data]
-    cmap = ListedColormap(cmap_list)
-    norm = BoundaryNorm(boundaries, len(cmap_list))
-
-    # ---- Plot ----
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    plt.gca().set_facecolor('white')
-
-    im = ax.imshow(
-        mat,
-        cmap=cmap,
-        norm=norm,
-        origin="upper",
-        aspect="auto",
-        interpolation="nearest",
-    )
-
-    ax.set_title(f"Occupancy matrix of {flt_name}, cell {c_id}", fontsize=20, pad=20)
-
-    # X-axis
-    ax.set_xlim(0, mat.shape[1])
-    ax.set_xlabel("ssDNA filament length (nt)", fontsize=16)
-    ax.tick_params(axis="x", labelsize=12)
-
-    # Y-axis: hours if provided, else "no. unit"
-    n_rows = mat.shape[0]
-
-    if n_hours is not None:
-        if float(n_hours) <= 0:
-            raise ValueError("n_hours must be > 0 when provided.")
-
-        ax.set_ylabel("Time (hours)", fontsize=16)
-
-        # Nice integer hour ticks: 0..n_hours (inclusive)
-        hour_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
-
-        # Map hour -> row coordinate (0 at top, n_rows at bottom)
-        y_ticks = (hour_ticks / float(n_hours)) * float(n_rows)
-
-        # Small margin above 0 and below max for breathing space
-        margin_frac = 0.02
-        y_margin = float(n_rows) * margin_frac
-        ax.set_ylim(n_rows + y_margin, -y_margin)
-
-        ax.set_yticks(y_ticks)
-        ax.set_yticklabels([str(int(h)) for h in hour_ticks], fontsize=12)
-
-    else:
-        ax.set_ylabel("Time (no. unit)", fontsize=16)
-
-        # Keep row 0 at the top
-        ax.set_ylim(n_rows, 0)
-
-        # Tick every 100 rows (original behavior)
-        y_tickvals = np.arange(0, n_rows, 100)[::-1]
-        y_ticktext = [str(int(i) * capture_every) for i in y_tickvals]
-        ax.set_yticks(y_tickvals)
-        ax.set_yticklabels(y_ticktext, fontsize=12)
-
-    # Legend: only states present
-    legend_handles = []
-    for state in states_mat_in_data:
-        color = colors_mat_all.get(state)
-        if color is None:
-            continue
-        legend_handles.append(mpatches.Patch(color=color, label=labels_dict[state]))
-
-    if legend_handles:
-        ax.legend(
-            handles=legend_handles,
-            loc="upper center",
-            bbox_to_anchor=(0.5, 1.15),
-            fancybox=True,
-            shadow=False,
-            ncol=len(legend_handles),
-            fontsize=20,
-        )
-
-    plt.tight_layout()
-    fig.savefig(
-        output_path,
-        format=plot_format,
-        dpi=dpi,
-        bbox_inches="tight",
-        transparent=False,
-    )
-    plt.close(fig)
-
-
-def plot_trajectories(
-    mat             : np.ndarray,
-    attr            : str,
-    filament_name   : str,
-    cell_id         : int,
-    outdir          : str,
-    plot_format     : str = "png",
-    y_max           : int | None = None,
-    x_max           : int | None = None,
-    n_hours         : int | None = None,
-    width           : int = 14,
-    height          : int = 12,
-    dpi             : int = 96,
-) -> None:
-    """
-    Plot a single trajectory.
-    """
-    os.makedirs(outdir, exist_ok=True)
-    output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
-
-    mat = np.asarray(mat).ravel()
-    if mat.size == 0:
-        return
-
-    n_avail = mat.size
-
-    # Reference duration in "steps" (timeline length)
-    if x_max is None:
-        x_ref = n_avail
-    else:
-        x_ref = int(max(1, x_max))
-
-    # Number of points we can actually plot
-    n_plot = int(min(n_avail, x_ref))
-    if n_plot <= 0:
-        return
-
-    # Y max based on available data
-    if y_max is None:
-        finite = mat[np.isfinite(mat[:n_plot])]
-        y_max = int(np.nanmax(finite)) if finite.size else 1
-    y_max = max(1, int(y_max))
-
-    # ---- Build x axis (steps or hours) ----
-    if n_hours is not None:
-        if x_ref <= 0:
-            raise ValueError("x_max must be > 0 when n_hours is provided.")
-        if float(n_hours) <= 0:
-            raise ValueError("n_hours must be > 0 when provided.")
-
-        # IMPORTANT: normalize time on x_ref, not on the available length
-        hours_per_step = float(n_hours) / float(x_ref)
-
-        x = np.arange(n_plot, dtype=float) * hours_per_step
-        x_label = "Time (hours)"
-        x_limit = float(n_hours)
-
-        # Force integer hour ticks 0..n_hours (inclusive)
-        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
-
-    else:
-        x = np.arange(n_plot, dtype=int)
-        x_label = "Time (steps)"
-        x_limit = float(x_ref)
-        x_ticks = None
-
-    # ---- Plot ----
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
-
-    ax.plot(
-        x,
-        mat[:n_plot],
-        lw=2,
-        color="tab:blue",
-        label=f"{filament_name} – cell {cell_id}",
-    )
-
-    ax.set_title(f"Trajectory: {filament_name} (cell {cell_id})", fontsize=22, pad=20)
-    ax.set_xlabel(x_label, fontsize=20, labelpad=25)
-    ax.set_ylabel(attr, fontsize=20, labelpad=25)
-
-    # Small x margin for breathing space
-    margin_frac = 0.02
-    x_margin = x_limit * margin_frac
-    ax.set_xlim(-x_margin, x_limit + x_margin)
-
-    ax.set_ylim(0, y_max + 1)
-
-    # Y ticks
-    y_ticks = np.linspace(0, y_max, 10)
-    ax.set_yticks(y_ticks)
-    ax.set_yticklabels([f"{int(t)}" for t in y_ticks], fontsize=16)
-
-    # X ticks (hours)
-    if x_ticks is not None:
-        ax.set_xticks(x_ticks)
-        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=18)
-    else:
-        ax.tick_params(axis="x", labelsize=18)
-
-    ax.grid(True, color="lightgray", linewidth=1, alpha=0.7)
-    ax.legend(frameon=False, fontsize=16)
-
-    plt.tight_layout()
-    plt.savefig(output_path, format=plot_format)
-    plt.close(fig)
-
 
 def plot_aggregated_frac_bp(
         mat             : np.ndarray,
@@ -1829,6 +1406,7 @@ def plot_aggregated_frac_bp(
     fig.tight_layout()
     fig.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
+
 
 def plot_aggr_log10_ontarget_offtarget_frac_bp(
     ontarget_arr         : np.ndarray,

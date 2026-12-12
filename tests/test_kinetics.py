@@ -3,8 +3,7 @@
 import numpy as np
 import pytest
 
-import sherpa.classes.kinetics as kn
-import sherpa.utils as ut
+import sherpa.model.kinetics as kn
 
 
 def test_time_grid_from_minutes():
@@ -31,14 +30,14 @@ def test_time_grid_needs_duration_and_step():
 
 def test_crosslink_capture():
     bp = np.array([0.0, 500.0, 1e9])
-    np.testing.assert_allclose(ut.crosslink_capture(bp, 500), [0.0, 1 - np.exp(-1), 1.0])
+    np.testing.assert_allclose(kn.crosslink_capture(bp, 500), [0.0, 1 - np.exp(-1), 1.0])
     # xc <= 1 is the reference channel: raw bp
-    np.testing.assert_array_equal(ut.crosslink_capture(bp, 1), bp)
+    np.testing.assert_array_equal(kn.crosslink_capture(bp, 1), bp)
 
 
 def test_apply_crosslinks_matches_dense_mean():
     rng = np.random.default_rng(0)
     arr = rng.integers(0, 2000, size=(20, 7)) * (rng.random((20, 7)) < 0.2)
-    out = ut.apply_crosslinks(arr, [1, 250, 1000], n_cells=20)
+    out = kn.apply_crosslinks(arr, [1, 250, 1000], n_cells=20)
     for i, xc in enumerate([1, 250, 1000]):
-        np.testing.assert_allclose(out[i], ut.crosslink_capture(arr, xc).mean(axis=0), rtol=1e-6)
+        np.testing.assert_allclose(out[i], kn.crosslink_capture(arr, xc).mean(axis=0), rtol=1e-6)

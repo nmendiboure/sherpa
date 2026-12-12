@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import sherpa.main as main
+import sherpa.cli as main
 
 GOLDEN = join(os.path.dirname(__file__), "golden", "tiny_run.json")
 
@@ -232,7 +232,7 @@ def mpi_run(n_ranks, tiny_genome, config, outdir, *extra, crash=None):
     that simulation raise (tests/crashing_sherpa.py). Returns the CompletedProcess."""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(
         [join(os.path.dirname(TESTS), "src"), os.environ.get("PYTHONPATH", "")])}
-    entry = ["-m", "sherpa.main"]
+    entry = ["-m", "sherpa"]
     if crash:
         env["SHERPA_TEST_CRASH"] = crash
         entry = [join(TESTS, "crashing_sherpa.py")]

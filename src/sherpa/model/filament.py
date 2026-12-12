@@ -1,4 +1,5 @@
-""" Filament class"""
+"""Filament class
+"""
 
 import math
 import random
@@ -9,21 +10,22 @@ from typing import Final
 import numpy as np
 from numpy.typing import NDArray
 
-import sherpa.classes.dloop as dl
-import sherpa.classes.donor as dn
-import sherpa.classes.fragment as fg
-import sherpa.classes.genome as gn
-import sherpa.classes.kinetics as kn
-import sherpa.classes.occupancy as oc
-import sherpa.classes.tracker as tr
 import sherpa.kmerization as km
-from sherpa.classes.indexset import IndexedSet
+import sherpa.model.genome as gn
+import sherpa.model.joints as jt
+import sherpa.model.kinetics as kn
+import sherpa.model.tracker as tr
+from sherpa.model.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
+
+
 DEFAULT_HEIGHT  = 1080
+
 
 # Rad51 monomer footprint on ssDNA (canonical, used to size koff1_adj triplets).
 RAD51_SIZE_NT   = 3
+
 
 # kon: draws before giving up on finding an unblocked site (see kmer_sampling).
 # A backstop, not a tuning knob: kon only fires when free sites exist, so the
@@ -32,8 +34,14 @@ _KON_MAX_TRIES = 128
 
 
 UInt32Array = NDArray[np.uint32]
+
+
 UInt16Array = NDArray[np.uint16]
+
+
 BoolArray   = NDArray[np.bool_]
+
+
 FloatArray  = NDArray[np.float64]
 
 
@@ -369,10 +377,10 @@ class Filament:
         # Fragments / D-loops
         # ---------------------------------------------------------------------
         self._fragment_ids: IndexedSet          = IndexedSet()
-        self.fragments: dict[int, fg.Fragment]  = {}
+        self.fragments: dict[int, jt.Fragment]  = {}
 
         self._dloop_nascent: IndexedSet         = IndexedSet()
-        self.dloops: dict[int, dl.Dloop]        = {}
+        self.dloops: dict[int, jt.Dloop]        = {}
 
         self._extending: IndexedSet             = IndexedSet()
         self._dloop_uid_counter: int            = 0
@@ -380,7 +388,7 @@ class Filament:
         # ---------------------------------------------------------------------
         # Occupancy tracker
         # ---------------------------------------------------------------------
-        self.occupancy: oc.Occupancy = oc.Occupancy(
+        self.occupancy: tr.Occupancy = tr.Occupancy(
             n_tp=self._n_timepoints,
             capture=self._capture_every,
             flt_size=self.size,
@@ -450,7 +458,7 @@ class Filament:
         self._bin_w = np.zeros(self._n_bins, dtype=np.float64)
         self._rebuild_bin_cdf()
 
-    def bind_donors(self, donors: list[dn.Donor], bins_names: list[str]) -> None:
+    def bind_donors(self, donors: list[gn.Donor], bins_names: list[str]) -> None:
         """Which donor each pair of the association table lands in, once.
 
         Whether a locus belongs to a donor depends only on the pair (chromosome
@@ -725,7 +733,7 @@ class Filament:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
-    def _add_dloop(self, dloop: dl.Dloop) -> None:
+    def _add_dloop(self, dloop: jt.Dloop) -> None:
         """Register a D-loop, keyed by its monotonic uid. Every live D-loop is
         nascent (koff2 vs kdext) until it reverses or is extended (kdext)."""
         self.dloops[dloop.uid] = dloop
@@ -746,7 +754,7 @@ class Filament:
         self._dloop_uid_counter += 1
         return uid
 
-    def _add_fragment(self, fragment: fg.Fragment) -> None:
+    def _add_fragment(self, fragment: jt.Fragment) -> None:
         """Register a new fragment. `_fragment_ids` mirrors the keys of
         `fragments`, because _floyd_sample needs O(1) access BY INDEX and a
         plain dict cannot do that."""
@@ -769,7 +777,7 @@ class Filament:
                 n_closed += 1
         self._n_open -= n_closed
 
-    def _set_frag_fate_probs(self, fragment: fg.Fragment) -> None:
+    def _set_frag_fate_probs(self, fragment: jt.Fragment) -> None:
         """Read the fragment's (p_off, p_any) from its MATCHED length: an
         isolated tolerated mismatch does not count as stabilizing duplex
         (Danilowicz/Prentiss energetics). extend_to_walls inlines it."""
@@ -823,18 +831,18 @@ class Filament:
         obstacles.update(d.start for d in self.dloops.values())
         return obstacles
 
-    def _remove_fragment(self, uid: int) -> fg.Fragment:
+    def _remove_fragment(self, uid: int) -> jt.Fragment:
         """Unregister a fragment; returns the removed object."""
         frag = self.fragments.pop(uid)
         self._fragment_ids.discard(uid)
         return frag
 
-    def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
+    def _remove_dloop_by_uid(self, uid: int) -> jt.Dloop:
         dlp = self.dloops.pop(uid)
         self._dloop_nascent.discard(uid)
         return dlp
 
-    def _set_fate_probs(self, dloop: dl.Dloop) -> None:
+    def _set_fate_probs(self, dloop: jt.Dloop) -> None:
         """Per-step probabilities of the two fates of a nascent joint: koff2 or
         its forward step. Set at its creation, and again after a clip (its size
         and mismatches never change, only the forward step does).
@@ -968,7 +976,7 @@ class Filament:
             return
         donor_start = donor_end - dloop_size + 1
 
-        new_dloop = dl.Dloop(
+        new_dloop = jt.Dloop(
             start=dloop_start,
             end=fragment.end,
             roadblock=roadblock_type,
@@ -1031,7 +1039,7 @@ class Filament:
         n = np.random.poisson(self.size * self.rdh54_per_kb / 1000.0)
         self._rdh54 = np.sort(np.random.randint(0, self.size, n)).tolist()
 
-    def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, str]:
+    def find_5_prime_roadblock(self, fragment: jt.Fragment) -> tuple[int, str]:
         """Most 3' position that bounds the D-loop on the 5' side.
 
         Returns (dloop_start, roadblock_type). Considers:
@@ -1081,7 +1089,7 @@ class Filament:
 
         return best_start, best_type
 
-    def _set_wall(self, fragment: fg.Fragment, genome: gn.Genome, mismatch_gap: int) -> None:
+    def _set_wall(self, fragment: jt.Fragment, genome: gn.Genome, mismatch_gap: int) -> None:
         """Fix the permanent 3' wall of a fresh fragment, once for its whole life.
 
         Everything that can stop Rad51 for good is known as soon as the seed is
@@ -1107,15 +1115,15 @@ class Filament:
         avail_flt = self.size - frag_start
         avail_don = len(donor_bytes) - don_start
         budget = min(avail_flt, avail_don)
-        reason = (fg.EdgeReason.DONOR_END if avail_don <= avail_flt
-                  else fg.EdgeReason.FILAMENT_END)
+        reason = (jt.EdgeReason.DONOR_END if avail_don <= avail_flt
+                  else jt.EdgeReason.FILAMENT_END)
 
         # Rdh54 sits in a Rad51-free gap: pairing cannot run through it.
         if self.rdh54_blocks_elongation:
             j = bisect_left(self._rdh54, frag_start)
             if j < len(self._rdh54) and self._rdh54[j] < frag_start + budget:
                 budget = self._rdh54[j] - frag_start
-                reason = fg.EdgeReason.RDH54
+                reason = jt.EdgeReason.RDH54
 
         # Homology rule, base by base: a scalar byte loop, since an off-target
         # tract stops after a few nt and only donor tracts run long.
@@ -1125,7 +1133,7 @@ class Filament:
             if flt_bytes[q] != donor_bytes[don_start + i]:
                 if mismatches and q - mismatches[-1] <= mismatch_gap:
                     budget = i
-                    reason = fg.EdgeReason.MISMATCH
+                    reason = jt.EdgeReason.MISMATCH
                     break
                 mismatches.append(q)
 
@@ -1133,7 +1141,7 @@ class Filament:
         fragment.wall_reason = reason
         fragment.mismatch_pos = mismatches
 
-    def _extend_to_wall(self, fragment: fg.Fragment, tracker: tr.Tracker, t: int,
+    def _extend_to_wall(self, fragment: jt.Fragment, tracker: tr.Tracker, t: int,
                         obstacles) -> int:
         """Grow ONE fragment at once up to its wall, or up to the first entity
         in the way. Returns the nt added.
@@ -1149,7 +1157,7 @@ class Filament:
         for q in range(fragment.end + 1, stop + 1):
             if q in obstacles:
                 stop = q - 1
-                reason = fg.EdgeReason.OBSTACLE
+                reason = jt.EdgeReason.OBSTACLE
                 blocker = q
                 break
 
@@ -1189,7 +1197,7 @@ class Filament:
         # fragment. See _obstacle_positions.
         obstacles = self._obstacle_positions()
         fate_table = self._frag_fate_table
-        OBSTACLE = fg.EdgeReason.OBSTACLE
+        OBSTACLE = jt.EdgeReason.OBSTACLE
 
         # Fragments that reached their wall are collected here and removed
         # after the loop, so the IndexedSet can be iterated in place.
@@ -1399,7 +1407,7 @@ class Filament:
 
         # uid == start, deliberately: it is what lets `self.fragments` serve as
         # the fragment-start index read by _obstacle_positions. Keep them equal.
-        fragment                    = fg.Fragment(uid=match)
+        fragment                    = jt.Fragment(uid=match)
         fragment.creation_time      = t
         fragment.start              = match
         fragment.end                = match + self.ksize - 1

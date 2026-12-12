@@ -25,15 +25,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mmap as _mmap
 import os
 import re
-import mmap as _mmap
 import shutil
 from os.path import basename, dirname, exists, isdir, join
 
 import numpy as np
 
-import sherpa.classes.genome as gn
+import sherpa.model.genome as gn
 
 FORMAT = "kmerus"
 VERSION = 2
@@ -207,7 +207,7 @@ def load_hic(mcool_path: str, bin_size: int, use_balanced: bool):
 def plot_hic(hic, chr_bins, bin_size, is_balanced, mcool_path):
     # Balanced maps get their tails clipped (2nd / 99.5th percentile of log10 > 0),
     # raw maps keep the full range.
-    from sherpa.plot import plot_hic_map
+    from sherpa.plots.hic import plot_hic_map
 
     vmin, vmax = 0.0, None
     pos = hic[np.isfinite(hic) & (hic > 0)]

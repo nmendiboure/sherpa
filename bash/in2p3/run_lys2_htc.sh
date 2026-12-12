@@ -13,7 +13,6 @@ YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/F/Lys2-LY__r_jump.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
-MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -32,7 +31,7 @@ echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Using node TMPDIR: $NODE_TMPDIR"
 
 # Run with output to local TMPDIR
-mpiexec -n ${SLURM_NTASKS} python3 $MAINPY run \
+mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \

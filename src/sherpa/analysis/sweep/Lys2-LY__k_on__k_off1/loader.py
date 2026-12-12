@@ -10,7 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from sherpa.utils import code_categories
+
+from sherpa.design import code_categories
 
 # Occupancy is cropped at the first extension (Tracker._finalize), so every rate below is per unit
 # of the cell's PRE-OUTCOME lifetime, not per 8 h window.

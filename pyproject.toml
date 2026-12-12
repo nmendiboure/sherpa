@@ -32,7 +32,7 @@ Homepage = "https://github.com/nmendiboure/sherpa"
 where = ["src"]
 
 [project.scripts]
-sherpa = "sherpa.main:main"
+sherpa = "sherpa.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest==9.2.0"]

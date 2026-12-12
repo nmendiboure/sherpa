@@ -1,4 +1,6 @@
-""" Simulation class for the simulation of the homology search process """
+"""Simulation class for the simulation of the homology search process
+"""
+
 import os
 import random
 import warnings
@@ -9,14 +11,13 @@ from typing import List
 import numpy as np
 import yaml
 
-import sherpa.classes.donor as dn
-import sherpa.classes.filament as fl
-import sherpa.classes.genome as gn
-import sherpa.classes.kinetics as kn
-import sherpa.classes.tracker as tr
-import sherpa.plot as plot
-import sherpa.utils as _ut
-
+import sherpa.design as design
+import sherpa.model.filament as fl
+import sherpa.model.genome as gn
+import sherpa.model.kinetics as kn
+import sherpa.model.tracker as tr
+import sherpa.plots.cell as cell_plots
+import sherpa.plots.simulation as sim_plots
 
 
 def _as_bool(value, name: str) -> bool:
@@ -31,10 +32,10 @@ def _as_bool(value, name: str) -> bool:
 
 
 def _as_choice(value, name: str) -> str:
-    """A categorical YAML value (utils.CATEGORICAL_LEVELS), lower-cased."""
+    """A categorical YAML value (design.CATEGORICAL_LEVELS), lower-cased."""
     v = str(value).strip().lower()
-    if v not in _ut.CATEGORICAL_LEVELS[name]:
-        raise ValueError(f"{name} must be one of {list(_ut.CATEGORICAL_LEVELS[name])}, got {value!r}")
+    if v not in design.CATEGORICAL_LEVELS[name]:
+        raise ValueError(f"{name} must be one of {list(design.CATEGORICAL_LEVELS[name])}, got {value!r}")
     return v
 
 
@@ -165,7 +166,7 @@ class Simu:
         dataset: dict,
         genome: gn.Genome,
         filament: fl.Filament,
-        donors: list[dn.Donor],
+        donors: list[gn.Donor],
         directories: dict[str, str],
         make_plot: bool = False,
         verbose: bool = False,
@@ -185,7 +186,7 @@ class Simu:
         self.genome: gn.Genome = genome
         self.filament: fl.Filament = filament.spawn_replicate()
         self.tracker: tr.Tracker = tr.Tracker.default()
-        self.donors: list[dn.Donor] = donors
+        self.donors: list[gn.Donor] = donors
 
         # ------------------------------------------------------------------
         # Global metadata
@@ -293,7 +294,7 @@ class Simu:
         # ------------------------------------------------------------------
         # Convert rates (1/min) -> per-step Bernoulli probabilities.
         # Calibration warnings are emitted once on RANK 0 by
-        # commands.prepare_simulation_data; here we just do the math.
+        # run.prepare.prepare_simulation_data; here we just do the math.
         # ------------------------------------------------------------------
         self.p_on    = self.time_grid.rate_to_prob(self.k_on)
         self.p_stop  = self.time_grid.rate_to_prob(self.k_stop)
@@ -387,7 +388,7 @@ class Simu:
             self.seed = parameters["force_seed"]
         else:
             seed0 = int(parameters["seed_zero"])
-            uid_int = _ut.uid_to_seed_int(self.uid)
+            uid_int = design.uid_to_seed_int(self.uid)
             # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
             # statistically independent streams even for adjacent (uid, cell_id).
             # MT19937 backs np.random / random, so the scalar hot-path draws are
@@ -686,7 +687,7 @@ class Simu:
                 else:
                     y_max = None
 
-                plot.plot_trajectories(
+                cell_plots.plot_trajectories(
                     mat             =   npz_traj[attr],
                     attr            =   attr,
                     filament_name   =   self.filament.name,
@@ -709,7 +710,7 @@ class Simu:
             )
 
             if "occupancy_states_cell" in self.plot_types:
-                plot.plot_occupancy(
+                cell_plots.plot_occupancy(
                     occupancy_npz   = occu_npz_path,
                     outdir          =   self.plots_dir,
                     n_hours         =   self.n_hours,
@@ -717,7 +718,7 @@ class Simu:
                 )
 
             if "bins_contacts_cell" in self.plot_types:
-                plot.plot_bins_heatmap(
+                sim_plots.plot_bins_heatmap(
                     mat             =   npz_traj["bins_contacts"],
                     attr            =   f"bins_contacts_cell_{self.cell_id}",
                     bins            =   self.genome.bins_names,

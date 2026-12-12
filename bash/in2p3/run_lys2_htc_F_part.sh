@@ -23,7 +23,6 @@ BATCH_NAME=${STUDY_NAME}/part_${PART_ID}
 FASTA=${FASTA:-/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa}
 KMERUS=${KMERUS:-/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw}
 OUTDIR=${OUTDIR:-/sps/lbmc/nmendibo/sherpa-data/outputs/}
-MAINPY=${MAINPY:-/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py}
 
 # Budget is only a safety cap in factorial mode: the run aborts if the FULL grid
 # (not the part) exceeds it. It is not a per-part quota.
@@ -45,7 +44,7 @@ echo "          YAML=${YAML}"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

@@ -9,8 +9,7 @@ import sys
 
 import pytest
 
-import sherpa.commands as cmd
-import sherpa.main as main
+import sherpa.cli as main
 
 COMMANDS = ["aggregate", "compress", "kmerize", "merge", "extract", "importance",
             "calibrate", "compare", "combine", "profile", "run"]
@@ -21,12 +20,12 @@ def parse(command: str, argv: list[str]) -> dict:
     without dashes (--keep-traj -> keep_traj)."""
     args = vars(main.build_parser().parse_args([command, *argv]))
     assert args.pop("command") == command
-    assert args.pop("command_class") is cmd.COMMANDS[command]
+    assert args.pop("command_class") is main.COMMANDS[command]
     return args
 
 
 def test_every_command_is_registered():
-    assert sorted(cmd.COMMANDS) == sorted(COMMANDS)
+    assert sorted(main.COMMANDS) == sorted(COMMANDS)
 
 
 RUN_REQUIRED = ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-y", "conf.yaml"]

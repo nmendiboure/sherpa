@@ -4,7 +4,6 @@
 
 DOCUMENTS=/home/$USER/Documents
 OUTDIR=$DOCUMENTS/projects-data/sherpa/outputs
-MAINPY=$DOCUMENTS/projects-src/sherpa/src/sherpa/main.py
 
 
 NUMEXPR_MAX_THREADS=32
@@ -62,7 +61,7 @@ conda activate sherpa_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
-mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
+mpiexec --bind-to core --map-by core -np $CPU python3 -m sherpa run \
   -f $FASTA \
   -k $KMERUS \
   -y $YAML \

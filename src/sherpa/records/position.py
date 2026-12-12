@@ -1,5 +1,4 @@
-"""
-Donor position against Hi-C contact, read the way Lee et al. 2016 (PNAS 113:E146) read it.
+"""Donor position against Hi-C contact, read the way Lee et al. 2016 (PNAS 113:E146) read it.
 
 Their viability becomes the D-loop extension yield at each donor after n_hours,
 and their competition assay the relative D-loop extension against a reference
@@ -31,23 +30,39 @@ import pandas as pd
 from scipy.stats import pearsonr
 
 import sherpa.kmerization as km
-from sherpa.utils import MPL_CARLITO_FONT
+from sherpa.plots.style import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
+
 
 # plots.aggr.list keys, one per figure; the two TSVs are written whenever one is asked
 PLOTS = ("position_contact", "position_reference", "position_windows", "position_measured")
 
+
 DSB_WINDOW = 30_000
+
+
 DONOR_WINDOW = 20_000
+
+
 WINDOWS = [0, 10_000, 20_000, 30_000, 40_000, 50_000]   # 0 = the bin alone, what the model reads
 
+
 INTER_COLOR = "black"
+
+
 INTRA_COLOR = "0.6"
+
+
 FIT_COLOR = "#d81e5b"
 
+
 CONTACT = "total contact frequency"
+
+
 EXTENSION = "D-loop extension (%)"
+
+
 REL_EXTENSION = "relative D-loop extension (%)"
 
 

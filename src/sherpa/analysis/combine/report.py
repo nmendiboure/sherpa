@@ -36,11 +36,12 @@ import pandas as pd
 import yaml
 from scipy.stats import chi2
 
-import sherpa.utils as utils
+import sherpa.design as dsg
 from sherpa.analysis import figures as FIG
 from sherpa.analysis.combine import figures as CF
 from sherpa.analysis.combine.load import join, load_all, log
-from sherpa.analysis.figures import calibration as FCAL, posterior as FPOST
+from sherpa.analysis.figures import calibration as FCAL
+from sherpa.analysis.figures import posterior as FPOST
 from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.pipeline import sensitivity as S
 from sherpa.analysis.pipeline.config import AnalysisConfig
@@ -163,7 +164,7 @@ def run(cfg) -> Dict:
     post.mkdir(exist_ok=True)
     acfg = AnalysisConfig(batch_dir=out, seed=cfg.seed)
     pctx = SimpleNamespace(cfg=acfg, df_params=design, changing=changing)
-    logp = set(getattr(utils, "LOG_PARAMS", set()))
+    logp = set(dsg.LOG_PARAMS)
     lo = {p: float(design[p].min()) for p in changing}
     hi = {p: float(design[p].max()) for p in changing}
     members = {**{k: [k] for k in obs}, **dict(sets)}

@@ -14,7 +14,6 @@ YAML=/shared/projects/genomatch2/sherpa/yaml/X/Lys2-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa
 KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp_raw
 OUTDIR=/shared/projects/genomatch2/data/outputs
-MAINPY=/shared/projects/genomatch2/sherpa/src/sherpa/main.py
 
 
 export OMP_NUM_THREADS=1
@@ -40,7 +39,7 @@ echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 
 # Run the script
 # Run the script
-mpiexec -n ${SLURM_NTASKS} python3 $MAINPY run \
+mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \

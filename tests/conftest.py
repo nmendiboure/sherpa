@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 import yaml
 
-import sherpa.classes.genome as gn
 import sherpa.kmerization as km
+import sherpa.model.genome as gn
 
 KSIZE = 8
 BIN_SIZE = 5_000
