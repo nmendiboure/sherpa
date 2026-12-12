@@ -91,7 +91,11 @@ src/sherpa/
   model/             une cellule
     genome.py          Genome, Donor
     joints.py          Fragment, Dloop
-    filament.py        Filament
+    filament.py        Filament : l'état d'une cellule et ses événements
+    sites.py           SiteMap : sites k-mer libres, front de résection
+    pairs.py           PairTable : paires (site, locus) de kon
+    rates.py           Rates : probabilités par pas d'un jeu de paramètres
+    homology.py        mur 3', queue 3', borne 5' d'un joint
     indexset.py        IndexedSet
     kinetics.py        TimeGrid, crosslinks
     simulation.py      Simu : une cellule du début à la fin
@@ -133,13 +137,36 @@ src/sherpa/
 
 | Fichier | Lignes | Proposition |
 |---|---|---|
-| `model/filament.py` | 1693 | Sortir la tenue des sites ouverts dans une classe `SiteMap` (`model/sites.py`, environ 150 lignes) : `_block_interval`, `_release_interval`, `update_open_sites_*`, `_resection_lock`, `_get_blocked_interval`. Sortir aussi la table des paires k-mer × génome (`bind_donors`, `_build_pair_table`, `_rebuild_bin_cdf`). Le reste, environ 1200 lignes, est la cinétique du filament et doit rester d'un bloc. Le golden protège ce changement ; il faudra vérifier la vitesse. |
 | `plots/simulation.py` | 1545 | Une famille de figures par module : courbes (DLC, fraction bp, 4C), événements (ECDF, périodes), bins (heatmap, histogrammes), donneurs (ratios). |
 | `analysis/pipeline/stages.py` | 1258 | Un module par étape dans `stages/` : importance, fit, noisefloor, jointfit, posterior, figures. |
 | `Simu._run`, `Tracker.summarize` | 268, 302 | Méthodes trop longues pour être relues d'un coup : les découper en étapes nommées. Ce n'est pas un problème de fichier. |
 | `analysis/sweep/<étude>/` | — | Ces dossiers ont des tirets dans leur nom, donc on ne peut pas les importer. Ce sont des scripts de figures d'article : leur place est dans un `studies/` hors du paquet. |
 
-## 4. MPI remplacé par un pool de processus
+## 4. `filament.py` découpé (fait)
+
+`model/filament.py` passe de 1693 à 1105 lignes. Ce qui en sort, `Filament` le lit sans le posséder :
+
+| Module | Lignes | Contenu |
+|---|---|---|
+| `model/sites.py` | 155 | `SiteMap` : le compte des entités sur chaque site k-mer, le nombre de sites libres, le front de résection. Remplace `_blocked_counts`, `_n_open`, `_block_interval`, `_release_interval`, `_get_blocked_interval`, `_resection_lock`, `update_open_sites_fill/free/on_extension`. |
+| `model/pairs.py` | 119 | `PairTable` : la table des paires (site, locus) rangée par bin Hi-C, et le donneur de chaque paire. Remplace les six `_pair_*` / `_bin_*`, `_build_pair_table` et le corps de `bind_donors`. |
+| `model/rates.py` | 192 | `Rates` : les validations et les tables de `bind_dataset_params` (koff1(n), koff2(L)), `set_fragment_fates`, `set_dloop_fates`, `n_triplets`, `RAD51_SIZE_NT`. Un objet par jeu de paramètres, partagé par toutes ses cellules. |
+| `model/homology.py` | 145 | Fonctions pures : `set_wall` (mur 3' d'un fragment), `tail_3p`, `bound_5p` (ancien `find_5_prime_roadblock`). |
+
+Ce qui reste dans `filament.py` : l'état d'une cellule (fragments, D-loops, carte Rdh54, loi des
+bins) et ses événements (kon, élongation, koff1, kdloop, koff2, kclip, kdext, déplacement). L'API
+utilisée par `Simu`, `prepare.py` et l'orchestrateur ne change pas : `bind_dataset_params` prend les
+mêmes mots-clés et les passe à `Rates`, et `resection_front` reste un attribut, tenu par la `SiteMap`.
+
+**Vérifié :**
+- Les 130 tests passent dans les deux environnements, golden compris.
+- 40 cellules de `one.yaml` sur le vrai génome, un processus : les 188 fichiers d'enregistrements sont
+  identiques octet par octet à ceux d'avant.
+- Vitesse inchangée au bruit près : 19,1 s avant, 19,2 s après (moyennes de cinq runs, écart d'un run à
+  l'autre ±0,2 s). Les boucles chaudes (`kmer_sampling`, `extend_to_walls`, la boucle de `Simu._run`)
+  lisent les tableaux de `SiteMap` et `PairTable` dans des variables locales, comme avant.
+
+## 5. MPI remplacé par un pool de processus
 
 ### Pourquoi
 
