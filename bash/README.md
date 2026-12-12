@@ -45,7 +45,7 @@ It runs `mpiexec --bind-to core --map-by core -np $CPU` with `-P cells -A -K`.
 | PSMN (`Cascade`) | `psmn/run_lys2_s.sh` | single job |
 | all | `*/hello-world.sh` | checks that MPI starts on the allocation |
 
-Paths (`FASTA`, `KMERUS`, `YAML`, `OUTDIR`, `MAINPY`, conda root) are hard-coded at the top of each
+Paths (`FASTA`, `KMERUS`, `YAML`, `OUTDIR`, conda root) are hard-coded at the top of each
 script. Set `YAML` before submitting: every run script still names a yaml that is no longer in `yaml/`
 (`Lys2_LY_X0100.yaml`, `Lys2-LY-X1.yaml`, `Lys2-LY__r_on__r_off1.yaml`, ...). The factorial wrapper
 takes the yaml as its first argument.

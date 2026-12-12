@@ -37,7 +37,6 @@ YAML=/shared/projects/genomatch2/sherpa-src/yaml/X/Lys2-LY-X1.yaml
 FASTA=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw
 OUTDIR=/shared/projects/genomatch2/sherpa-data/outputs/
-MAINPY=/shared/projects/genomatch2/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -54,7 +53,7 @@ echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

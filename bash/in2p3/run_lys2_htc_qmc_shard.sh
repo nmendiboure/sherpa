@@ -36,7 +36,6 @@ YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2_LY_X0100.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
-MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -53,7 +52,7 @@ echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

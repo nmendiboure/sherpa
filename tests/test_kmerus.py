@@ -2,9 +2,9 @@
 
 import numpy as np
 import pytest
+from conftest import DONOR_CHR, DONOR_START, FILAMENT_SIZE, KSIZE
 
 import sherpa.kmerization as km
-from conftest import DONOR_CHR, DONOR_START, FILAMENT_SIZE, KSIZE
 
 
 def test_encode_is_base4_alphabetical():

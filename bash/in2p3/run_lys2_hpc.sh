@@ -14,7 +14,6 @@ YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/F/Lys2-LY__r_on__r_off1.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
-MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -37,7 +36,7 @@ echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 
 # Run the script
-mpiexec -n ${SLURM_NTASKS} python3 $MAINPY run \
+mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \

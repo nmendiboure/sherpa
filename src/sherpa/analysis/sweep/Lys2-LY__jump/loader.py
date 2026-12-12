@@ -10,7 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
-from sherpa.utils import code_categories
+
+from sherpa.design import code_categories
 
 # Telegraph occupancy and contacts are cropped at the first D-loop extension (see
 # Tracker._finalize), so every "fraction of time" below is a fraction of the

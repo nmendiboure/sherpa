@@ -1,5 +1,4 @@
-"""
-Time grid and rate -> per-step probability conversion.
+"""Time grid and rate -> per-step probability conversion.
 
 TimeGrid owns (n_hours, dt, capture_every) and exposes n_timepoints. It
 maps a rate k (1/min) to the per-step Bernoulli probability
@@ -17,11 +16,14 @@ simulated duration is exposed as ``effective_n_hours`` for traceability;
 it can differ from the requested ``n_hours`` by at most
 ``capture_every * dt_seconds`` (a few seconds in practice).
 """
+
 from __future__ import annotations
 
 import math
 import warnings
 from typing import Mapping
+
+import numpy as np
 
 
 class TimeGrid:
@@ -199,3 +201,33 @@ def build_time_grid(parameters: Mapping[str, object]) -> TimeGrid:
         dt_seconds=dt_seconds,
         capture_every=capture_every,
     )
+
+
+def crosslink_capture(bp, xc: int):
+    """Probability that a cell with `bp` nt of heteroduplex at the donor is captured by the DLC
+    assay: psoralen crosslinks fall as a Poisson process of density 1/xc along the DNA, and one
+    crosslink in any of the cell's joints links the two molecules, so P = 1 - exp(-bp/xc).
+    xc <= 1 is the reference channel: the raw bp, no capture model."""
+    bp = np.asarray(bp, dtype=np.float64)
+    return bp if xc <= 1 else -np.expm1(-bp / float(xc))
+
+
+def apply_crosslinks(arr2d: np.ndarray, crosslinkers, n_cells) -> np.ndarray:
+    """DLC curve per crosslinker density: (len(crosslinkers), timepoints), each the mean over
+    `n_cells` of crosslink_capture(bp of that cell at that time).
+
+    arr2d is [cells x timepoints] engaged bp, almost all zeros (a few % of cells hold a joint at
+    any time) and capture(0) = 0, so only the non-zero entries are visited -- once, for every
+    density. No dense float copy of the matrix is ever made."""
+    rows, cols = np.nonzero(arr2d)
+    vals = arr2d[rows, cols]
+    out = np.zeros((len(crosslinkers), arr2d.shape[1]), dtype=np.float32)
+    for i, xc in enumerate(crosslinkers):
+        out[i] = np.bincount(cols, weights=crosslink_capture(vals, xc), minlength=arr2d.shape[1])
+    out /= n_cells
+    return out
+
+
+def apply_crosslink(arr2d: np.ndarray, xc: int, n_cells) -> np.ndarray:
+    """One density of apply_crosslinks."""
+    return apply_crosslinks(arr2d, [xc], n_cells)[0]

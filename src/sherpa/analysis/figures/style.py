@@ -119,8 +119,8 @@ SET_ORDER = ("dlc", "dle", "4c2h", "4c4h", "dlc+dle", "4c2h+4c4h", "all")
 
 
 def apply_style() -> None:
-    import sherpa.utils as utils
-    matplotlib.rcParams.update(getattr(utils, "MPL_CARLITO_FONT", {}))
+    from sherpa.plots.style import MPL_CARLITO_FONT
+    matplotlib.rcParams.update(MPL_CARLITO_FONT)
     matplotlib.rcParams.update(_RC)
 
 
@@ -130,10 +130,10 @@ def param_label(p: str) -> str:
 
 def param_value(p: str, v) -> str:
     """A parameter value as a figure shows it: the YAML word for a categorical one (its code
-    in the tables, utils.CATEGORICAL_LEVELS), the number otherwise."""
-    import sherpa.utils as utils
-    if str(p) in utils.CATEGORICAL_LEVELS:
-        return utils.category_name(str(p), v)
+    in the tables, design.CATEGORICAL_LEVELS), the number otherwise."""
+    import sherpa.design as design
+    if str(p) in design.CATEGORICAL_LEVELS:
+        return design.category_name(str(p), v)
     return f"{float(v):g}"
 
 
@@ -226,8 +226,8 @@ def set_label(tag: str) -> str:
 
 
 def log_params() -> set:
-    import sherpa.utils as utils
-    return set(getattr(utils, "LOG_PARAMS", set()))
+    from sherpa.design import LOG_PARAMS
+    return set(LOG_PARAMS)
 
 
 def slug(text: str) -> str:

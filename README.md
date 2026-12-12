@@ -19,7 +19,14 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 
 | Path | What it holds |
 |---|---|
-| `src/sherpa/` | the package. `classes/` = model (filament, fragment, D-loop, simulation, orchestrator), `kmerization.py`, `aggregate.py`, `analysis/` = importance, calibration, compare, combine, sweep figures |
+| `src/sherpa/cli/` | the `sherpa` command: `simulate.py` (kmerize, run, profile), `records.py` (aggregate, compress, extract, merge), `analyse.py` (importance, calibrate, compare, combine) |
+| `src/sherpa/design.py` | which parameter sets a study runs (sequential, factorial, QMC), their uids and seeds |
+| `src/sherpa/model/` | one cell: `genome.py` (genome, donors), `filament.py`, `joints.py` (fragments, D-loops), `kinetics.py`, `simulation.py`, `tracker.py` |
+| `src/sherpa/run/` | a study: `prepare.py` (inputs of a run), `orchestrator.py` (cells and simulations over MPI) |
+| `src/sherpa/records/` | what a simulation leaves: `aggregate.py`, `position.py`, `archive.py` (compress, extract), `merge.py` |
+| `src/sherpa/plots/` | figures of one cell (`cell.py`) or one simulation (`simulation.py`), Hi-C map (`hic.py`), shared look (`style.py`) |
+| `src/sherpa/analysis/` | analyses of a batch: importance, calibration, compare, combine, sweep figures |
+| `src/sherpa/kmerization.py` | the kmerus: k-mer index of a genome joined to its Hi-C map |
 | `yaml/` | run configurations (see [Configurations](#configurations)) |
 | `test_data/` | genomes, Hi-C, experimental DLC / DLE / 4C used for calibration |
 | `tests/` | pytest suite: design of experiments, UIDs, kmerus, command line, end-to-end runs |
@@ -285,8 +292,8 @@ Inside the model:
 - **`p_X`** is the probability that X fires in one time step, `1 − exp(−k · dt)`. It depends on `dt` and
   has no unit: `p_on`, `p_stop`, `p_jump2`, and per fragment or D-loop `p_off`, `p_any`.
 - **Categorical parameters** are words in the YAML. The analyses, which work on numbers, replace each
-  by its rank in `utils.CATEGORICAL_LEVELS` (drop = 0, keep = 1, anchor = 2: how much survives a
-  jump; `utils.code_categories`), and the figures print the word back (`style.param_value`).
+  by its rank in `design.CATEGORICAL_LEVELS` (drop = 0, keep = 1, anchor = 2: how much survives a
+  jump; `design.code_categories`), and the figures print the word back (`style.param_value`).
 - **Physical constants** that no experiment would change are module constants in capitals with
   their unit: `RAD51_SIZE_NT`. A value taken from the literature but open to a mutant or a test
   stays a YAML parameter, even when it is not fitted: `l_flap`.

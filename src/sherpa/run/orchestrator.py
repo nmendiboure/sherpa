@@ -1,4 +1,3 @@
-
 import fcntl
 import os
 import shutil
@@ -10,13 +9,12 @@ from typing import Any, Dict
 import pandas as pd
 from mpi4py import MPI
 
-import sherpa.aggregate as ag
-import sherpa.classes.donor as dn
-import sherpa.classes.filament as fl
-import sherpa.classes.genome as ge
-import sherpa.classes.kinetics as kn
-import sherpa.classes.simulation as sm
-import sherpa.utils as ut
+import sherpa.model.filament as fl
+import sherpa.model.genome as gn
+import sherpa.model.kinetics as kn
+import sherpa.model.simulation as sm
+import sherpa.records.aggregate as ag
+import sherpa.records.archive as arc
 
 # ============================================================================
 # MPI globals
@@ -25,10 +23,18 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
+
 WORK_REQUEST = 1
+
+
 WORK = 2
+
+
 TERMINATE = 3
+
+
 ERROR = 4
+
 
 # ============================================================================
 # Orchestrator
@@ -55,9 +61,9 @@ class SimulationsOrchestrator:
         self.list_hash: list[int]       = list_hash
         self.n_cells: int               = n_cells
         self.cells_to_plots: list[int]  = cells_to_plots
-        self.genome: ge.Genome          = genome
+        self.genome: gn.Genome          = genome
         self.filament: fl.Filament      = filament
-        self.donors: list[dn.Donor]     = donors
+        self.donors: list[gn.Donor]     = donors
         self.path_to_batch: str         = path_to_batch
         self.path_to_tmp: str           = path_to_tmp
         self.df_datasets: pd.DataFrame  = df_datasets
@@ -207,18 +213,18 @@ class SimulationsOrchestrator:
 
             for path, message in targets:
                 print(f"[ORC] :: [PRUNE] :: [RANK{RANK}] : {message} ({path})", flush=True)
-                ut.rmtree(path)
+                arc.rmtree(path)
 
         # ---- Compress simulation folder (once) ----
         if self._compress:
             print(f"[ORC] :: [TAR  ] :: [RANK{RANK}] : Compressing simulation folder: {simulation_dir}", flush=True)
-            ut.compress(folder=simulation_dir, rm=True)
+            arc.compress(folder=simulation_dir, rm=True)
 
             # Write extract.sh once per run (avoid concurrent overwrites)
             if RANK == 0:
                 extract_path = os.path.join(self.path_to_batch, "extract.sh")
                 if not os.path.exists(extract_path):
-                    ut.write_extract_script(extract_path)
+                    arc.write_extract_script(extract_path)
                     print(f"[ORC] :: [SCRIPT] :: [RANK{RANK}] : Wrote extract helper: {extract_path}", flush=True)
 
         # ---- Move archive from TMP to BATCH (once) ----
