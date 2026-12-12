@@ -93,7 +93,7 @@ class Simu:
         #   k_X       rate of an event (1/min), dt-independent: a YAML parameter
         #   koff1(n), koff2(L, m)  rates derived from them per fragment / D-loop
         #   p_X       per-step Bernoulli probability 1 - exp(-k dt), built in
-        #             _build (here) or Filament._set_fate_probs (p_off, p_any)
+        #             _build (here) or Rates.set_dloop_fates (p_off, p_any)
         #   See README, "Naming of parameters".
         #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
         #   after it forms, Filament.extend_to_walls)
@@ -106,10 +106,10 @@ class Simu:
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
                        # koff2 has no rate of its own: it is set from k_dext,
-                       # l_mid and l_half per joint (Filament._set_fate_probs)
+                       # l_mid and l_half per joint (Rates.set_dloop_fates)
         "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
-                       #         (tail_3p >= l_flap; per D-loop, in _set_fate_probs)
+                       #         (tail_3p >= l_flap; per D-loop, in Rates.set_dloop_fates)
         "k_stop",      # 1/min   search stop after the first extension -> p_stop (0 = never)
         "p_on",
         "p_stop",
@@ -543,7 +543,10 @@ class Simu:
         capture_every    = self.capture_every
         sample_events    = self._sample_events
         extend_all       = filament.extend_to_walls
-        advance_resec    = filament.advance_resection
+        # The site map, not the Filament wrappers: two calls fewer per step.
+        # update_open_sites_full rebuilds it in place, so the binding holds.
+        sites            = filament.sites
+        advance_resec    = sites.advance_resection
         resec_per_step   = self.v_resec * self.time_grid.dt_minutes   # nt exposed per step
         fil_size         = filament.size
 
@@ -562,7 +565,7 @@ class Simu:
             # --- Resection front: open the sites exposed since last step ---
             # First, so this step's kon and extensions see the new ssDNA.
             # Same expression as _resection_front_at, inlined: no per-cell array.
-            if filament.resection_front > 0:
+            if sites.front > 0:
                 advance_resec(fil_size - int(resec_per_step * (t - t_cut)))
 
             # Telegraph, running from filament onset (t_start). Leaving the DSB

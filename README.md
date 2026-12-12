@@ -21,7 +21,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 |---|---|
 | `src/sherpa/cli/` | the `sherpa` command: `simulate.py` (kmerize, run, profile), `records.py` (aggregate, compress, extract, merge), `analyse.py` (importance, calibrate, compare, combine) |
 | `src/sherpa/design.py` | which parameter sets a study runs (sequential, factorial, QMC), their uids and seeds |
-| `src/sherpa/model/` | one cell: `genome.py` (genome, donors), `filament.py`, `joints.py` (fragments, D-loops), `kinetics.py`, `simulation.py`, `tracker.py` |
+| `src/sherpa/model/` | one cell: `genome.py` (genome, donors), `filament.py` (state and events), `sites.py` (free k-mer sites), `pairs.py` (site × locus table), `rates.py` (per-step probabilities), `homology.py` (how far a joint pairs), `joints.py` (fragments, D-loops), `kinetics.py`, `simulation.py`, `tracker.py` |
 | `src/sherpa/run/` | a study: `prepare.py` (inputs of a run), `executor.py` (worker processes), `orchestrator.py` (the queue of cells) |
 | `src/sherpa/records/` | what a simulation leaves: `aggregate.py`, `position.py`, `archive.py` (compress, extract), `merge.py` |
 | `src/sherpa/plots/` | figures of one cell (`cell.py`) or one simulation (`simulation.py`), Hi-C map (`hic.py`), shared look (`style.py`) |
