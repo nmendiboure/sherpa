@@ -94,7 +94,7 @@ class Simu:
         #   koff1(n), koff2(L, m)  rates derived from them per fragment / D-loop
         #   p_X       per-step Bernoulli probability 1 - exp(-k dt), built in
         #             _build (here) or Rates.set_dloop_fates (p_off, p_any)
-        #   See README, "Naming of parameters".
+        #   See README, "Naming".
         #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
         #   after it forms, Filament.extend_to_walls)
         # ------------------------------------------------------------------

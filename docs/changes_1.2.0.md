@@ -1,0 +1,77 @@
+# From 1.0 to 1.2.0
+
+What changed between the model of the thesis chapter (tag `v1.0.0`, the B1–B4 calibration) and
+1.2.0. The `v1.1.0*` tags are an intermediate step; their names appear in the middle column.
+
+**Batches and kmerus from 1.0 or 1.1 are not read by 1.2.0: re-simulate them, rebuild the kmerus.**
+
+## Parameters
+
+| 1.0 | 1.1 | 1.2.0 | Change |
+|---|---|---|---|
+| `r_on` | `r_on` | `k_on` | renamed |
+| `r_off1` | `r_off1` | `k_off1` | renamed |
+| `r_dloop` | `r_dloop` | `k_dloop` | renamed |
+| `r_dext` | `r_dext` | `k_dext` | renamed; now the only extension rate (flat, one step) |
+| `r_jump1_max`, `r_jump2` | same | `k_jump1_max`, `k_jump2` | renamed |
+| `t_cut_tau` | `t_cut_tau` | `tau_cut` | renamed |
+| `r_resec` | `r_resec` | `v_resec` | renamed; now drives a moving front (see below) |
+| `koff1_clip_nt`, `dloop_min_size` | `l_commit` | `l_commit` | two lengths merged into one |
+| `r_off2` | `l_mid`, `l_half` | `l_mid`, `l_half` | flat koff2 replaced by a length-dependent koff2 |
+| `joint_l_min`, `joint_hill_n` | – | – | removed with the Hill extension gate |
+| `reject_stringency_S` | same | same | now multiplies koff2 per mismatch (was a gate on extension) |
+| `dloop_mean_spacing` | `rdh54_per_kb` | `rdh54_per_kb` | spacing → density: 200 nt = 5 per kb; one map per cell |
+| – | `rdh54_blocks_elongation` | same | new: an Rdh54 also stops fragment growth |
+| – | `r_stop` | `k_stop` | new: the search ends after the first extension |
+| – | – | `k_clip`, `l_flap` | new: internal joints need a 3′ flap clip first |
+| `r_elong` | – | – | removed: elongation is instantaneous |
+| `reset_sc_level` | `shed_frags`, `anchor_dloops` | `frags_on_move`, `dloops_on_move` | see the table below |
+| `dt: 1` | `dt: 2` | `dt: 2` | reference time step, s |
+
+What a move of the filament does:
+
+| `reset_sc_level` (1.0) | `shed_frags`, `anchor_dloops` (1.1) | `frags_on_move`, `dloops_on_move` (1.2.0) |
+|---|---|---|
+| 0 | – | `keep`, `keep` |
+| 1 | – | `drop`, `keep` |
+| 2 | `true`, `false` | `drop`, `drop` |
+| – | `false`, `true` | `keep`, `anchor` |
+| – | `true`, `true` | `drop`, `anchor` (default) |
+
+1.1 could not keep the D-loops on a move. 1.2.0 refuses to drop the D-loops while keeping the
+fragments (`false`, `false` in 1.1).
+
+## Model
+
+| 1.0 | 1.2.0 |
+|---|---|
+| all sites open at once, `L / v_resec` after the cut | a resection front exposes the tract from its 3′ end |
+| elongation at `r_elong` = 300 nt/min | instantaneous jump to a wall fixed when the seed pairs |
+| two lengths: koff1 plateau and D-loop minimum | one `l_commit` for both |
+| exponential roadblock spacing | one Poisson map of Rdh54 per cell |
+| flat koff2, extension gated by `Hill(L / L_1/2) · S^(−d)` | `koff2 = k_dext · 2^(−(L − l_mid)/l_half) · S^mm`, flat `k_dext` |
+| every joint extends at the same pace | internal joints (3′ tail ≥ `l_flap`) are clipped first, at `k_clip` |
+| the first extension ends the run | the search goes on, stopped after the first extension at `k_stop` |
+| DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)` for several crosslink spacings xc |
+
+## Outputs
+
+| 1.0 | 1.2.0 |
+|---|---|
+| `homologous_…`, `n_bp_homologous` | `ontarget_…`, `n_bp_ontarget` |
+| `heterologous_…` | `offtarget_…` |
+| `t_recombination` (per cell / per D-loop), `recombination_donor` | `t_1st_dext` / `t_dext`, `donor_1st_dext` |
+| counter `n_recomb` | counter `n_kdext` |
+| `<uid>.tar.gz` | `<uid>.tar` (`extract` still reads `.tar.gz`) |
+| kmerus: one `.npz` | kmerus: a folder of `.npy` read by memory map (since 1.1) |
+
+## Running
+
+| 1.0 | 1.2.0 |
+|---|---|
+| `mpiexec -n N sherpa run … -P …` | `sherpa run … -w N` (a process pool on one node; default: one worker per physical core) |
+| Slurm: several tasks, possibly several nodes | Slurm: `--ntasks=1 --cpus-per-task=N`, one node; more nodes = more jobs (shards, parts) |
+| docopt | argparse: same commands, `sherpa <command> -h` |
+| `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |
+
+After updating, reinstall with `pip install -e .`: the entry point moved to `sherpa.cli:main`.
