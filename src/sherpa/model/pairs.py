@@ -22,12 +22,13 @@ class PairTable:
         donor[p]                     id of the donor the locus lies in, -1 if none
         bin_ptr[b]:bin_ptr[b + 1]    the slice of the pairs of bin b
         bin_pairs[b]                 how many they are (float, for the bin weighting)
+        bin_n[b]                     the same count as an int (kon reads it per draw)
 
     The per-pair columns are `array`s and bin_ptr a list, not ndarrays: kon reads single
     elements and wants plain ints back, which ndarray indexing would box.
     """
 
-    __slots__ = ("site", "pos", "strand", "donor", "bin_ptr", "bin_pairs")
+    __slots__ = ("site", "pos", "strand", "donor", "bin_ptr", "bin_pairs", "bin_n")
 
     def __init__(self) -> None:
         """An empty table, before `build`."""
@@ -37,6 +38,7 @@ class PairTable:
         self.donor: array = array("b")
         self.bin_ptr: list[int] = [0]
         self.bin_pairs: np.ndarray = np.zeros(0, dtype=np.float64)
+        self.bin_n: list[int] = []
 
     @classmethod
     def build(cls, kmerus: "km.Kmerus", sequence: str, ksize: int, n_bins: int,
@@ -90,6 +92,7 @@ class PairTable:
         np.cumsum(counts, out=ptr[1:])
         table.bin_ptr = ptr.tolist()
         table.bin_pairs = counts.astype(np.float64)
+        table.bin_n = counts.tolist()
         return table
 
     def bind_donors(self, donors: list[gn.Donor], bins_names: list[str]) -> None:

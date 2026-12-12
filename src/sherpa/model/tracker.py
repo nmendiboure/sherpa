@@ -4,11 +4,26 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from typing import Any
 
 import numpy as np
 from numpy import int16, uint8, uint16
 from numpy.typing import NDArray
+
+
+def savez_fast(path: str, **arrays) -> None:
+    """np.savez_compressed at zlib level 1 instead of 6: the same .npz, read by
+    np.load as before, written twice as fast for a file a quarter larger. For
+    the per-cell records, written once per cell and usually deleted after
+    aggregation, where level 6 cost ~5 % of a cell."""
+    if not path.endswith(".npz"):
+        path += ".npz"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1,
+                         allowZip64=True) as zf:
+        for key, value in arrays.items():
+            with zf.open(key + ".npy", "w", force_zip64=True) as fh:
+                np.lib.format.write_array(fh, np.asanyarray(value), allow_pickle=False)
 
 
 class Tracker(object):
@@ -537,7 +552,7 @@ class Tracker(object):
             args[f"{d}_n_bp_total"] = self.donor_n_bp_total[i]
             args[f"{d}_DLC"]        = self.donor_DLC[i]
 
-        np.savez_compressed(path, **args)
+        savez_fast(path, **args)
 
 
     def save_stats_json(self, path: str) -> None:
@@ -585,9 +600,9 @@ class Tracker(object):
         return arrays
 
     def save_dloops_npz(self, path: str) -> None:
-        """Save the D-loop event table in columnar form, gzip'd via
-        `np.savez_compressed` -- see `dloops_to_arrays`."""
-        np.savez_compressed(path, **self.dloops_to_arrays())
+        """Save the D-loop event table in columnar form, compressed by
+        `savez_fast` -- see `dloops_to_arrays`."""
+        savez_fast(path, **self.dloops_to_arrays())
 
 
 class Occupancy(object):
@@ -620,4 +635,4 @@ class Occupancy(object):
             "timepoints": np.array([self._n_timepoints]),
             "capture_every": np.array([self._capture_every]),
         }
-        np.savez_compressed(path, **matrix)
+        savez_fast(path, **matrix)

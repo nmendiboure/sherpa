@@ -31,6 +31,10 @@ from sherpa.model.sites import SiteMap
 # rejection loop always terminates, in ~3.5 draws on average.
 _KON_MAX_TRIES = 128
 
+# np.random.binomial, looked up once: the same function (a method of numpy's global
+# RandomState, the one np.random.seed seeds), without two module lookups per call.
+_binomial = np.random.binomial
+
 
 FloatArray = NDArray[np.float64]
 
@@ -172,9 +176,10 @@ class Filament:
         "_bin_w",
         "_bin_cdf",
 
-        # Event pools. Each is an IndexedSet: a set that can ALSO be indexed
-        # like a list, which is what _floyd_sample needs to fetch "element
-        # number 7" without walking the whole set.
+        # Event pools. The two that are drawn from are IndexedSets: a set that
+        # can ALSO be indexed like a list, which is what _floyd_sample needs to
+        # fetch "element number 7" without walking the whole set, and an order
+        # that the draws follow. `_extending` draws nothing: a plain set.
         "_fragment_ids",   # koff1 and kdloop: every live fragment
         "_extending",      # elongation: not yet stopped by a wall
         "_dloop_nascent",  # koff2 vs kdext: every live D-loop
@@ -274,7 +279,9 @@ class Filament:
         self._dloop_nascent: IndexedSet         = IndexedSet()
         self.dloops: dict[int, jt.Dloop]        = {}
 
-        self._extending: IndexedSet             = IndexedSet()
+        # A plain set: elongation draws nothing, so the order it visits the
+        # fragments in changes no result, and set.add/discard run in C.
+        self._extending: set[int]               = set()
         self._dloop_uid_counter: int            = 0
 
         # ---------------------------------------------------------------------
@@ -679,65 +686,73 @@ class Filament:
         obstacles = self._obstacle_positions()
         rates = self.rates
         fate_table = rates.frag_fates
-        sites = self.sites
+        rdh54_blocks = rates.rdh54_blocks_elongation
+        extend_sites = self.sites.extend
+        extend_to_wall = self._extend_to_wall
+        set_wall = hom.set_wall
+        fragments = self.fragments
+        chr_bytes = genome.chr_sequences_bytes
+        counter = tracker.counter
         seq_bytes, size, rdh54 = self._seq_bytes, self.size, self._rdh54
         OBSTACLE = jt.EdgeReason.OBSTACLE
 
         # Fragments that reached their wall are collected here and removed
-        # after the loop, so the IndexedSet can be iterated in place.
+        # after the loop, so the set can be iterated in place.
         to_remove: list[int] = []
 
         for fragment_id in self._extending:
-            fragment = self.fragments[fragment_id]
+            fragment = fragments[fragment_id]
 
             if fragment.wall_end < 0:
-                hom.set_wall(fragment, seq_bytes, size,
-                             genome.chr_sequences_bytes[fragment.donor_chr][fragment.donor_strand],
-                             rdh54, rates.rdh54_blocks_elongation, mismatch_gap)
+                set_wall(fragment, seq_bytes, size,
+                         chr_bytes[fragment.donor_chr][fragment.donor_strand],
+                         rdh54, rdh54_blocks, mismatch_gap)
             elif fragment.edge_reason == OBSTACLE and fragment.edge_position in obstacles:
                 continue  # still blocked by the same neighbour
 
             old_end = fragment.end
-            n_added = self._extend_to_wall(fragment, tracker, t, obstacles)
+            n_added = extend_to_wall(fragment, tracker, t, obstacles)
             if fragment.edge_reason != OBSTACLE:
                 to_remove.append(fragment_id)
 
             if n_added > 0:
-                tracker.counter["n_kext"] += 1
-                sites.extend(fragment.start, old_end, fragment.end)
+                counter["n_kext"] += 1
+                extend_sites(fragment.start, old_end, fragment.end)
                 # Rates.set_fragment_fates, inlined: the matched length only moves here
                 fragment.p_off, fragment.p_any = fate_table[
                     fragment.size - fragment.n_mismatches]
 
-        for uid in to_remove:
-            self._extending.discard(uid)
+        self._extending.difference_update(to_remove)
 
     def fragment_disruption(
             self,
-            uid: int,
+            uids: list[int],
             t: int,
             tracker: tr.Tracker
     ) -> None:
-        """koff1: dissociate the bound fragment `uid` (spontaneous Rad51 off).
+        """koff1: dissociate the bound fragments `uids` (spontaneous Rad51 off).
 
-        `uid` comes from draw_frag_fates, its own koff1 already applied there.
+        `uids` come from draw_frag_fates, their own koff1 already applied there.
         The liveness guard skips a fragment already consumed this step by an
         earlier kdloop sweep -- a fragment absorbed into a D-loop cannot also
         dissociate.
         """
+        fragments = self.fragments
+        fragment_ids = self._fragment_ids
+        extending = self._extending
+        free = self.sites.free
+        remove_fragment = tracker.remove_fragment
+        counter = tracker.counter
 
-        fragment = self.fragments.get(uid)
-        if fragment is None:
-            return
-
-        tracker.counter["n_koff1"] += 1
-        tracker.remove_fragment(t, fragment.donor_id, fragment.size)
-
-        self._extending.discard(uid)
-        self._remove_fragment(uid)
-
-        self.sites.free(fragment.start, fragment.end)
-
+        for uid in uids:
+            fragment = fragments.pop(uid, None)
+            if fragment is None:
+                continue
+            counter["n_koff1"] += 1
+            remove_fragment(t, fragment.donor_id, fragment.size)
+            extending.discard(uid)
+            fragment_ids.discard(uid)
+            free(fragment.start, fragment.end)
 
     def n_kon_trials(self) -> int:
         """kon trials this step: one per free k-mer slot (ksize + spacing)."""
@@ -786,7 +801,7 @@ class Filament:
         if not pool or p_max <= 0.0:
             return koff1_uids, kdloop_uids
 
-        n_cand = int(np.random.binomial(len(pool), p_max))
+        n_cand = int(_binomial(len(pool), p_max))
         if n_cand == 0:
             return koff1_uids, kdloop_uids
 
@@ -830,12 +845,14 @@ class Filament:
 
     def kmer_sampling(
         self,
+        n_kon: int,
         t: int,
         bins_parsed: list[tuple[int, int]],
         tracker: tr.Tracker
     ) -> None:
 
-        """kon: nucleate one microhomology (fragment) on a free k-mer site.
+        """kon: nucleate `n_kon` microhomologies (fragments) on free k-mer sites,
+        one after the other (each sees the sites the previous ones took).
 
         A "pair" here is one (filament site, genomic locus) combination whose
         k-mer matches; the association table holds all of them. This method
@@ -866,58 +883,75 @@ class Filament:
         """
         cdf = self._bin_cdf
         total = cdf[-1]
-        if total <= 0.0:
+        if total <= 0.0 or n_kon <= 0:
             return
 
+        # Everything below is read once for the n_kon draws: kon is the
+        # commonest event, and a call per fragment cost more than the draw.
         blocked = self.sites.counts
+        fill = self.sites.fill
         pairs = self.pairs
         bin_ptr = pairs.bin_ptr
+        bin_n = pairs.bin_n
         pair_site = pairs.site
+        pair_strand = pairs.strand
+        pair_pos = pairs.pos
+        pair_donor = pairs.donor
+        fragments = self.fragments
+        fragment_ids = self._fragment_ids
+        extending = self._extending
+        set_fates = self.rates.set_fragment_fates
+        add_fragment = tracker.add_fragment
+        counter = tracker.counter
+        ksize = self.ksize
         rand = random.random
+        Fragment = jt.Fragment
 
-        # A bin with zero weight can never be returned: its CDF entry ties with
-        # its predecessor, and bisect_right skips over ties. So the pair slice
-        # below is never empty and `pair` is always valid.
-        for _ in range(_KON_MAX_TRIES):
-            bin_idx = bisect_right(cdf, rand() * total)
-            lo = bin_ptr[bin_idx]
-            pair = lo + int(rand() * (bin_ptr[bin_idx + 1] - lo))
-            match = pair_site[pair]
-            if blocked[match] == 0:
-                break
-        else:
-            return
+        for _ in range(n_kon):
+            # A bin with zero weight can never be returned: its CDF entry ties
+            # with its predecessor, and bisect_right skips over ties. So the
+            # pair slice below is never empty and `pair` is always valid.
+            for _ in range(_KON_MAX_TRIES):
+                bin_idx = bisect_right(cdf, rand() * total)
+                pair = bin_ptr[bin_idx] + int(rand() * bin_n[bin_idx])
+                match = pair_site[pair]
+                if blocked[match] == 0:
+                    break
+            else:
+                continue
 
-        donor_chr, donor_bin = bins_parsed[bin_idx]
-        donor_strand = pairs.strand[pair]
-        donor_start = pairs.pos[pair]
+            donor_chr, donor_bin = bins_parsed[bin_idx]
+            donor_start = pair_pos[pair]
 
-        # uid == start, deliberately: it is what lets `self.fragments` serve as
-        # the fragment-start index read by _obstacle_positions. Keep them equal.
-        fragment                    = jt.Fragment(uid=match)
-        fragment.creation_time      = t
-        fragment.start              = match
-        fragment.end                = match + self.ksize - 1
-        fragment.size               = self.ksize
-        fragment.donor_chr          = donor_chr
-        fragment.donor_strand       = donor_strand
-        fragment.donor_bin          = donor_bin
-        fragment.donor_bin_idx      = bin_idx
-        fragment.donor_start        = donor_start
-        fragment.donor_end          = donor_start + self.ksize - 1
+            # uid == start, deliberately: it is what lets `self.fragments` serve
+            # as the fragment-start index read by _obstacle_positions. Keep them
+            # equal.
+            fragment                    = Fragment(uid=match)
+            fragment.creation_time      = t
+            fragment.start              = match
+            fragment.end                = match + ksize - 1
+            fragment.size               = ksize
+            fragment.donor_chr          = donor_chr
+            fragment.donor_strand       = pair_strand[pair]
+            fragment.donor_bin          = donor_bin
+            fragment.donor_bin_idx      = bin_idx
+            fragment.donor_start        = donor_start
+            fragment.donor_end          = donor_start + ksize - 1
 
-        donor_id = pairs.donor[pair]  # precomputed by bind_donors
-        if donor_id >= 0:
-            fragment.donor_id       = donor_id
-            fragment.is_ontarget  = True
+            donor_id = pair_donor[pair]  # precomputed by bind_donors
+            if donor_id >= 0:
+                fragment.donor_id       = donor_id
+                fragment.is_ontarget    = True
 
-        tracker.counter["n_kon"] += 1
-        tracker.add_fragment(t, fragment.donor_id, fragment.size)
+            counter["n_kon"] += 1
+            add_fragment(t, fragment.donor_id, ksize)
 
-        self._add_fragment(fragment)
-        self._extending.add(fragment.uid)
-        self.rates.set_fragment_fates(fragment)
-        self.sites.fill(fragment.start, fragment.end)
+            # _add_fragment, inlined
+            fragments[match] = fragment
+            fragment_ids.add(match)
+            extending.add(match)
+            set_fates(fragment)
+            fill(match, fragment.end)
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
         """
