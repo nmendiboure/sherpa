@@ -2,8 +2,9 @@
 
 Note de travail du 12 décembre 2026. Elle répond à quatre questions : faut-il garder `main.py`,
 comment découper les gros fichiers, la règle « une classe, un fichier » est-elle la bonne, et
-faut-il garder MPI. La réorganisation (partie 2) et le remplacement de MPI par un pool de
-processus (partie 4) sont faits, non commités. La partie 3 liste ce qui reste à découper.
+faut-il garder MPI. Sont faits : la réorganisation (partie 2), le découpage de `filament.py`
+(partie 4) et de `plots/simulation.py` (partie 5), et le remplacement de MPI par un pool de
+processus (partie 6). La partie 3 liste ce qui reste à découper.
 
 ## 1. Réponses courtes
 
@@ -137,7 +138,6 @@ src/sherpa/
 
 | Fichier | Lignes | Proposition |
 |---|---|---|
-| `plots/simulation.py` | 1545 | Une famille de figures par module : courbes (DLC, fraction bp, 4C), événements (ECDF, périodes), bins (heatmap, histogrammes), donneurs (ratios). |
 | `analysis/pipeline/stages.py` | 1258 | Un module par étape dans `stages/` : importance, fit, noisefloor, jointfit, posterior, figures. |
 | `Simu._run`, `Tracker.summarize` | 268, 302 | Méthodes trop longues pour être relues d'un coup : les découper en étapes nommées. Ce n'est pas un problème de fichier. |
 | `analysis/sweep/<étude>/` | — | Ces dossiers ont des tirets dans leur nom, donc on ne peut pas les importer. Ce sont des scripts de figures d'article : leur place est dans un `studies/` hors du paquet. |
@@ -166,7 +166,30 @@ mêmes mots-clés et les passe à `Rates`, et `resection_front` reste un attribu
   l'autre ±0,2 s). Les boucles chaudes (`kmer_sampling`, `extend_to_walls`, la boucle de `Simu._run`)
   lisent les tableaux de `SiteMap` et `PairTable` dans des variables locales, comme avant.
 
-## 5. MPI remplacé par un pool de processus
+## 5. `plots/simulation.py` découpé (fait)
+
+Les 1545 lignes deviennent un paquet `plots/simulation/`, une famille de figures par module. Chaque
+fonction est déplacée telle quelle :
+
+| Module | Lignes | Figures |
+|---|---|---|
+| `occupancy.py` | 339 | courbe DLC d'un donneur ; fraction des bp du filament dans chaque état, en linéaire et en log10 |
+| `events.py` | 150 | ECDF de la première association, D-loop et extension, globale ou par donneur |
+| `ratios.py` | 238 | rapport DLC ou DLE d'un donneur sur un autre (avec `_smooth_ratio`) |
+| `contacts.py` | 481 | profils 4C le long des chromosomes ; heatmaps bin × temps des contacts |
+| `dloops.py` | 372 | histogrammes des D-loops : durée de vie, taille, bin, bins groupés par donneur |
+
+`__init__.py` n'importe que `plots.style` (backend Agg et police) : il ne réexporte rien. Les deux
+appelants importent le module de la figure qu'ils tracent : `records/aggregate.py` les cinq,
+`model/simulation.py` seulement `contacts`.
+
+**Vérifié :**
+- Les 130 tests passent dans les deux environnements.
+- 40 cellules de `one.yaml`, avec un second donneur (CAN1) et `donor_ratios: CAN1/LYS2` pour que
+  chaque fonction de figure soit appelée : les 59 figures et les 200 fichiers de sortie sont
+  identiques octet par octet à ceux d'avant.
+
+## 6. MPI remplacé par un pool de processus
 
 ### Pourquoi
 

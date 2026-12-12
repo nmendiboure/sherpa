@@ -17,7 +17,7 @@ import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 import sherpa.model.tracker as tr
 import sherpa.plots.cell as cell_plots
-import sherpa.plots.simulation as sim_plots
+import sherpa.plots.simulation.contacts as contact_plots
 
 
 def _as_bool(value, name: str) -> bool:
@@ -721,7 +721,7 @@ class Simu:
                 )
 
             if "bins_contacts_cell" in self.plot_types:
-                sim_plots.plot_bins_heatmap(
+                contact_plots.plot_bins_heatmap(
                     mat             =   npz_traj["bins_contacts"],
                     attr            =   f"bins_contacts_cell_{self.cell_id}",
                     bins            =   self.genome.bins_names,

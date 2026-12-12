@@ -24,7 +24,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 | `src/sherpa/model/` | one cell: `genome.py` (genome, donors), `filament.py` (state and events), `sites.py` (free k-mer sites), `pairs.py` (site × locus table), `rates.py` (per-step probabilities), `homology.py` (how far a joint pairs), `joints.py` (fragments, D-loops), `kinetics.py`, `simulation.py`, `tracker.py` |
 | `src/sherpa/run/` | a study: `prepare.py` (inputs of a run), `executor.py` (worker processes), `orchestrator.py` (the queue of cells) |
 | `src/sherpa/records/` | what a simulation leaves: `aggregate.py`, `position.py`, `archive.py` (compress, extract), `merge.py` |
-| `src/sherpa/plots/` | figures of one cell (`cell.py`) or one simulation (`simulation.py`), Hi-C map (`hic.py`), shared look (`style.py`) |
+| `src/sherpa/plots/` | figures of one cell (`cell.py`), Hi-C map (`hic.py`), shared look (`style.py`); figures of one simulation in `simulation/`: `occupancy.py` (DLC, fraction bp), `events.py` (ECDF), `ratios.py` (donor vs donor), `contacts.py` (4C, contact heatmaps), `dloops.py` (D-loop histograms) |
 | `src/sherpa/analysis/` | analyses of a batch: importance, calibration, compare, combine, sweep figures |
 | `src/sherpa/kmerization.py` | the kmerus: k-mer index of a genome joined to its Hi-C map |
 | `yaml/` | run configurations (see [Configurations](#configurations)) |

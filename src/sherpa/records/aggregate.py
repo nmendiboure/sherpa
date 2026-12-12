@@ -13,7 +13,11 @@ import pandas as pd
 import yaml
 
 import sherpa.model.kinetics as kn
-import sherpa.plots.simulation as sim_plots
+import sherpa.plots.simulation.contacts as contact_plots
+import sherpa.plots.simulation.dloops as dloop_plots
+import sherpa.plots.simulation.events as event_plots
+import sherpa.plots.simulation.occupancy as occupancy_plots
+import sherpa.plots.simulation.ratios as ratio_plots
 import sherpa.records.position as position
 
 
@@ -734,7 +738,7 @@ def _save_and_plot(
             mat2d = aggr_crosslinked_dlc_dict[donor]
             for ii_xc, xc in enumerate(crosslinkers):
                 mat1d = mat2d[ii_xc]
-                sim_plots.plot_aggregated_dlc(
+                occupancy_plots.plot_aggregated_dlc(
                     arr             = mat1d,
                     donor           = donor,
                     filament_name   = filament_name,
@@ -748,7 +752,7 @@ def _save_and_plot(
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
         # Global events
-        sim_plots.plot_ecdf_events(
+        event_plots.plot_ecdf_events(
             ecdf_dict=ecdf_dict,
             filament_name=filament_name,
             outdir=plots_dir,
@@ -759,7 +763,7 @@ def _save_and_plot(
 
         # Per-donor events
         for donor in donor_names:
-            sim_plots.plot_ecdf_events(
+            event_plots.plot_ecdf_events(
                 ecdf_dict=ecdf_dict,
                 filament_name=filament_name,
                 outdir=plots_dir,
@@ -817,7 +821,7 @@ def _save_and_plot(
             for agg_type, (arr1, arr2) in ratio_sources.items():
                 if agg_type not in ratio_types or arr1 is None or arr2 is None:
                     continue
-                sim_plots.plot_inter_donors_ratio(
+                ratio_plots.plot_inter_donors_ratio(
                     arr1=arr1,
                     arr2=arr2,
                     donor1=d1,
@@ -835,26 +839,26 @@ def _save_and_plot(
     for d in donor_names:
         # On-target only
         if "fraction_bp_donors" in plots_list:
-            sim_plots.plot_aggregated_frac_bp(
+            occupancy_plots.plot_aggregated_frac_bp(
                 mat=aggr_n_bp_ontarget_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
                 filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
         # On-target (on the donor) + off-target on log scale
         if "log10_ontarget_offtarget_frac_bp" in plots_list:
-            sim_plots.plot_aggr_log10_ontarget_offtarget_frac_bp(
+            occupancy_plots.plot_aggr_log10_ontarget_offtarget_frac_bp(
                 ontarget_arr=aggr_n_bp_ontarget_dict[d], offtarget_arr=aggr_n_bp_offtarget, filament_name=filament_name,
                 filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
     if "fraction_bp_total" in plots_list:
-        sim_plots.plot_aggregated_frac_bp(
+        occupancy_plots.plot_aggregated_frac_bp(
             mat=aggr_n_bp_total, attr="frac_bp_total", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 
     if "fraction_bp_offtarget" in plots_list:
-        sim_plots.plot_aggregated_frac_bp(
+        occupancy_plots.plot_aggregated_frac_bp(
             mat=aggr_n_bp_offtarget, attr="frac_bp_offtarget", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
@@ -869,7 +873,7 @@ def _save_and_plot(
         if attr in plots_list:
             if verbose:
                 print(f"[AGG] :: [INFO ] : Plotting {attr}", flush=True)
-            sim_plots.plot_bins_heatmap(
+            contact_plots.plot_bins_heatmap(
                 mat             = mat,
                 attr            = attr,
                 bins            = bins_names,
@@ -886,7 +890,7 @@ def _save_and_plot(
     if "4c_profiles" in plots_list:
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting 4C-like profiles", flush=True)
-        sim_plots.plot_4c_profiles(
+        contact_plots.plot_4c_profiles(
             profiles_arr    =   aggr_4c_profiles,
             intra_ratio_arr =   aggr_4c_intra_ratio,
             hours           =   meta["step_4c_hour"],
@@ -900,26 +904,26 @@ def _save_and_plot(
 
     # D-loops histograms
     if "dloops_period_hist" in plots_list:
-        sim_plots.plot_period_histogram(
+        dloop_plots.plot_period_histogram(
             mat=dloops_period, unit="minutes", filament_name=filament_name, n_cells=n_cells,
             plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
         )
 
     if "dloops_sizes_hist" in plots_list:
-        sim_plots.plot_size_histograms(
+        dloop_plots.plot_size_histograms(
             sizes=dloops_sizes, bins=dloops_bins, unit="bp", filament_name=filament_name,
             donor_bins=donors_bins, donor_names=donor_names,
             n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
         )
 
     if "dloops_bins_hist" in plots_list:
-        sim_plots.plot_bins_histogram(
+        dloop_plots.plot_bins_histogram(
             mat=dloops_bins, unit="bp", filament_name=filament_name,
             n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
         )
 
     if "dloops_bins_grouped_hist" in plots_list:
-        sim_plots.plot_bins_grouped_histogram(
+        dloop_plots.plot_bins_grouped_histogram(
             mat=dloops_bins, unit="bp", filament_name=filament_name, n_cells=n_cells,
             donors_bins=donors_bins , plots_dir=plots_dir, plot_format=plot_format
         )
