@@ -236,11 +236,11 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 # Batch discovery & merge helpers
 # ----------------------------------------------------------------------------
 # Sliding-cursor QMC studies are laid out as
-#   <batch_root>/shard_<k>/{parameters_space.tsv, completed_datasets.tsv, <uid>.tar.gz}
+#   <batch_root>/shard_<k>/{parameters_space.tsv, completed_datasets.tsv, <uid>.tar}
 # and multi-node factorial studies (--n-parts) as
 #   <batch_root>/part_<k>/{...}
 # while a plain HPC run keeps everything flat in the batch root:
-#   <batch_root>/{parameters_space.tsv, <uid>.tar.gz}
+#   <batch_root>/{parameters_space.tsv, <uid>.tar}
 # The helpers below auto-detect the nesting depth so a single merge works for
 # both, and record the layout (shard / hpc) as provenance.
 
@@ -249,7 +249,7 @@ _ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar")
 
 
 def _strip_archive_suffix(name: str) -> str:
-    """``<uid>.tar.gz`` -> ``<uid>`` (a plain name is returned unchanged)."""
+    """``<uid>.tar`` (or ``.tar.gz``, ``.tgz``) -> ``<uid>`` (a plain name is returned unchanged)."""
     for suf in _ARCHIVE_SUFFIXES:
         if name.endswith(suf):
             return name[: -len(suf)]
@@ -259,7 +259,7 @@ def _strip_archive_suffix(name: str) -> str:
 def discover_sim_leaves(root: str) -> List[Tuple[str, str]]:
     """
     Walk ``root`` and return every *leaf batch* it contains, i.e. every directory
-    holding a ``parameters_space.tsv`` (next to which the ``<uid>.tar.gz`` archives
+    holding a ``parameters_space.tsv`` (next to which the ``<uid>.tar`` archives
     live). Layout-agnostic: it finds the leaves whatever the nesting depth, so it
     transparently handles a flat HPC run (leaf == root) and a sharded QMC study
     (``root/shard_k`` leaves), or any deeper nesting, with no special-casing.
@@ -317,10 +317,10 @@ def _find_one_yaml(leaf_dir: str) -> Optional[str]:
 def _scan_leaf_sims(leaf_dir: str) -> Dict[str, Dict[str, Any]]:
     """
     Enumerate the simulations physically present in ``leaf_dir``, recognising both
-    compressed (``<uid>.tar.gz``) and already-extracted (``<uid>/``) forms.
+    archived (``<uid>.tar``) and already-extracted (``<uid>/``) forms.
 
     Returns ``{uid: {"archive_path", "sim_path", "extracted"}}`` where ``sim_path``
-    is always ``<leaf_dir>/<uid>`` (the archive path stripped of ``.tar.gz``),
+    is always ``<leaf_dir>/<uid>`` (the archive path stripped of its ``.tar`` suffix),
     valid whether or not the simulation is extracted yet.
     """
     sims: Dict[str, Dict[str, Any]] = {}
@@ -614,7 +614,7 @@ def merge_simulations(
 
 
 def _extract_archive(archive_path: str, dest_dir: str) -> None:
-    """Extract ``<uid>.tar.gz`` into ``dest_dir`` (= ``<leaf>/<uid>``).
+    """Extract ``<uid>.tar`` (or a legacy ``.tar.gz``) into ``dest_dir`` (= ``<leaf>/<uid>``).
 
     Archives were written with ``arcname=""`` (relative members + a bare root
     entry); member names are normalised and the root entry dropped before
@@ -659,7 +659,7 @@ def extract_simulations(
         workers: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Extract every ``<uid>.tar.gz`` found under the given batch roots into a sibling
+    Extract every ``<uid>.tar`` (or legacy ``.tar.gz``) found under the given batch roots into a sibling
     ``<uid>/`` directory (in place), so the loader can read ``<uid>/records/...``
     straight from disk. Layout-agnostic: leaves are auto-detected at any nesting
     depth (flat HPC or ``shard_*``), exactly like ``merge``.

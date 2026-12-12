@@ -10,11 +10,19 @@ the genome and the filament, and broadcasts them. Then every rank simulates its 
 | `cells` | the cells of each parameter set are shared by all ranks, one set after the other | a few parameter sets with many cells (a single configuration, a short `sequential` list) |
 | `datasets` | each rank runs whole parameter sets, all their cells | a design of hundreds or thousands of sets (`qmc`, `factorial`) |
 
-`-P` is required as soon as `mpiexec -n` > 1. `-T $TMPDIR` (with `-P datasets` only) writes each set on
-the node's local disk and moves it to `-o` at the end. `-C` turns each `<uid>/` into a `<uid>.tar`, so a
+`-P` is required as soon as `mpiexec -n` > 1 (on a single process it is ignored). `-T $TMPDIR` writes each
+set on the node's local disk, archives it and moves it to `-o` at the end (with `-P cells`, single node
+only). `-C` turns each `<uid>/` into a `<uid>.tar`, so a
 study is a few thousand files instead of millions.
 
 One rank uses about 1 GB at 5 kb. Budget 2 to 3 GB per rank in `--mem`.
+
+If a rank crashes, the others finish their work and the job ends with status 1, so Slurm and the
+`if [ $? -ne 0 ]` of the scripts see it as failed. The log ends with the failed uids. Those
+simulations are neither aggregated nor written to `completed_datasets.tsv` (their records are kept,
+except with `-T` and `-P datasets`, where they stay on the node's scratch): run the same command
+again with `-E <batch>/completed_datasets.tsv` and a new `-N` to redo only them, then `merge` both
+batches.
 
 ## Local
 

@@ -1,91 +1,40 @@
 #! /usr/bin/env python
-# Based on Rémy Greinhofer (rgreinho) tutorial on subcommands in docopt
-# https://github.com/rgreinho/docopt-subcommands-example
-
-
 """
 Comprehensive stochastic model to gain insight of homology search process during DSB (DNA Double Strand Break).
 The model is based on the assumption that the search process is a random walk on the DNA sequence.
 The model is able to simulate the search process of a single-stranded DNA (ssDNA), called Nucleo-Protein Filament (NPF).
 
-
-usage:
-    sherpa [-hv] <command> [<args>...]
-
-options:
-    -h, --help                  shows the help
-    -v, --version               shows the version
-
-The subcommands are:
-    aggregate               Aggregate every individual trajectory of a simulation, merge statistics files
-                            and plot aggregated trajectory with different convolution.
-
-    compress                Compress the outputs (records and plots)
-                            of the simulation into tar.gz file so that it can be easily shared or archived
-
-    kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
-                            genome of reference and sequence of NPF of interest.
-                            This step is crucial for memoization (cache) to speed up the
-                            search process main step.
-
-    merge                   Merge several batches/shards of simulations into a single
-                            analysis-ready directory: concatenated completed_datasets
-                            plus a manifest of absolute simulation paths + provenance.
-
-    extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
-                            loader can read them from disk; removes the tars unless --keep-tar.
-
-    importance              What the parameters do to the model (no experiment): per-parameter
-                            sensitivity of the simulated observables, into <batch>/importance/.
-
-    calibrate               Calibrate a batch against one set of experiments (DLC and/or DLE
-                            and/or 4C), into its own <batch>/calib-<NAME>/: fit -> noisefloor
-                            -> jointfit -> posterior -> figures. One batch, many calibrations.
-
-    compare                 Compare calibrations of several batches (a calibration chain).
-
-    combine                 Find the theta that reproduce several constructs at once (L, LY,
-                            L500, ...): joins their calibrations on the common theta (uid).
-
-    profile                 Profile one simulation of the homology search process.
-
-    run                     Run the main homology search process simulation.
+`sherpa <command> -h` lists the options of one command.
 """
 
+import argparse
 import importlib.metadata
-
-from docopt import DocoptExit, docopt
 
 import sherpa.commands as cmd
 
 __version__ = importlib.metadata.version("sherpa")
 
-def main():
-    """
-    Main entry point for the sherpa command.
-    """
 
-    args = docopt(__doc__, version=__version__, options_first=True)
-    # Retrieve the command to execute.
-    command_name = args.pop("<command>").capitalize()
+def build_parser() -> argparse.ArgumentParser:
+    """The `sherpa` parser: one subparser per entry of commands.COMMANDS."""
+    parser = argparse.ArgumentParser(
+        prog="sherpa", description=__doc__, formatter_class=cmd.HelpFormatter,
+        suggest_on_error=True,
+    )
+    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(title="commands", dest="command", metavar="<command>", required=True)
+    for name, command_class in cmd.COMMANDS.items():
+        p = sub.add_parser(name, help=command_class.summary, description=command_class.__doc__,
+                           formatter_class=cmd.HelpFormatter, suggest_on_error=True)
+        command_class.add_arguments(p)
+        p.set_defaults(command_class=command_class)
+    return parser
 
-    # Retrieve the command arguments.
-    command_args = args.pop("<args>")
-    if command_args is None:
-        command_args = {}
-    # After 'popping' '<command>' and '<args>', what is left in the
-    # args dictionary are the global arguments.
 
-    # Retrieve the class from the 'commands' module.
-    try:
-        command_class = getattr(cmd, command_name)
-    except AttributeError:
-        print("Unknown command.")
-        raise DocoptExit() from None
-    # Create an instance of the command.
-    command = command_class(command_args, args)
-    # Execute the command.
-    command.execute()
+def main(argv: list[str] | None = None) -> None:
+    """Entry point of the `sherpa` command (argv: sys.argv[1:] when None)."""
+    args = build_parser().parse_args(argv)
+    args.command_class(args).execute()
 
 
 if __name__ == "__main__":

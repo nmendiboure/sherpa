@@ -1,0 +1,150 @@
+"""Design of experiments: create_dataset in its three modes."""
+
+import pandas as pd
+import pytest
+
+import sherpa.commands as cmd
+import sherpa.utils as ut
+
+
+def _data(**params):
+    base = {"seed_zero": 1999, "n_cells": 10, "k_off1": 0.7,
+            "frags_on_move": "drop", "dloops_on_move": "anchor"}
+    return {"parameters": {**base, **params}}
+
+
+def _values(datasets, *keys):
+    return [tuple(d["parameters"][k] for k in keys) for d in datasets]
+
+
+def _uids(datasets):
+    return {ut.get_unique_hashuid({k: v for k, v in d["parameters"].items()
+                                   if k not in cmd._UID_IGNORE_KEYS}) for d in datasets}
+
+
+# --- small helpers -----------------------------------------------------------
+
+@pytest.mark.parametrize("u, m, expected", [(0.0, 4, 0), (0.24, 4, 0), (0.25, 4, 1),
+                                            (0.999, 4, 3), (1.0, 4, 3), (-0.1, 4, 0)])
+def test_u_to_index(u, m, expected):
+    assert cmd._u_to_index(u, m) == expected
+
+
+@pytest.mark.parametrize("n, expected", [(0, 1), (1, 1), (2, 2), (3, 4), (1000, 1024), (1024, 1024)])
+def test_next_pow2(n, expected):
+    assert cmd._next_pow2(n) == expected
+
+
+def test_coherent_refuses_drop_dloops_keep_frags():
+    assert not cmd._coherent({"dloops_on_move": "drop", "frags_on_move": "keep"})
+    assert cmd._coherent({"dloops_on_move": "keep", "frags_on_move": "keep"})
+    assert cmd._coherent({"dloops_on_move": "drop", "frags_on_move": "drop"})
+
+
+def test_sanitize_param_casts_to_declared_type():
+    assert cmd._sanitize_param("n_cells", "12") == 12
+    assert cmd._sanitize_param("k_on", "1") == 1.0
+    assert cmd._sanitize_param("rdh54_blocks_elongation", "True") is True
+    assert cmd._sanitize_param("dloops_on_move", " Anchor ") == "anchor"
+    assert cmd._sanitize_param("not_a_param", "x") == "x"
+
+
+# --- sequential ----------------------------------------------------------------
+
+def test_no_variable_parameter_gives_one_dataset():
+    data = _data(k_on=1.2)
+    datasets, meta = cmd.create_dataset(data)
+    assert datasets == [data] and meta is None
+
+
+def test_sequential_pairs_lists_one_to_one():
+    datasets, _ = cmd.create_dataset(_data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3]))
+    assert _values(datasets, "k_on", "k_dloop") == [(1.0, 0.1), (2.0, 0.2), (3.0, 0.3)]
+
+
+def test_sequential_refuses_lists_of_unequal_length():
+    with pytest.raises(ValueError, match="same length"):
+        cmd.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]))
+
+
+# --- factorial -----------------------------------------------------------------
+
+def test_factorial_is_the_full_grid():
+    datasets, _ = cmd.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]),
+                                     mode="factorial", max_n_comb=100)
+    assert sorted(_values(datasets, "k_on", "k_dloop")) == [
+        (k, d) for k in (1.0, 2.0) for d in (0.1, 0.2, 0.3)]
+
+
+def test_factorial_skips_incoherent_moves():
+    datasets, _ = cmd.create_dataset(_data(frags_on_move=["drop", "keep"],
+                                           dloops_on_move=["drop", "keep"]),
+                                     mode="factorial", max_n_comb=100)
+    assert ("keep", "drop") not in _values(datasets, "frags_on_move", "dloops_on_move")
+    assert len(datasets) == 3
+
+
+def test_factorial_refuses_grid_above_budget():
+    with pytest.raises(ValueError, match="exceeds max_n_comb"):
+        cmd.create_dataset(_data(k_on=[1.0, 2.0, 3.0]), mode="factorial", max_n_comb=2)
+
+
+def test_factorial_parts_are_a_disjoint_cover():
+    data = _data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3, 0.4])
+    full, _ = cmd.create_dataset(data, mode="factorial", max_n_comb=100)
+    parts = [_uids(cmd.create_dataset(data, mode="factorial", max_n_comb=100,
+                                      part_id=p, n_parts=3)[0]) for p in range(3)]
+    assert set.union(*parts) == _uids(full)
+    assert sum(len(p) for p in parts) == len(full)
+
+
+def test_existing_uids_are_excluded():
+    data = _data(k_on=[1.0, 2.0, 3.0])
+    full, _ = cmd.create_dataset(data, mode="factorial", max_n_comb=100)
+    done = pd.DataFrame({"uid": sorted(_uids(full[:1])), "seed_zero": [1999]})
+    rest, _ = cmd.create_dataset(data, mode="factorial", max_n_comb=100, df_existing_params=done)
+    assert _values(rest, "k_on") == [(2.0,), (3.0,)]
+
+
+def test_existing_with_another_seed_is_refused():
+    done = pd.DataFrame({"uid": ["0" * 16], "seed_zero": [1]})
+    with pytest.raises(ValueError, match="seed_zero"):
+        cmd.create_dataset(_data(k_on=[1.0, 2.0]), mode="factorial", max_n_comb=100,
+                           df_existing_params=done)
+
+
+# --- qmc -----------------------------------------------------------------------
+
+QMC_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
+                tau_cut=[10.0, 20.0, 30.0, 40.0])
+
+
+def test_qmc_is_pinned():
+    """The scrambled Sobol stream decides which points a batch holds, and later shards
+    continue it from a cursor: a change of scipy that moves it breaks that continuity."""
+    datasets, meta = cmd.create_dataset(_data(**QMC_DATA), mode="qmc", max_n_comb=6)
+    assert _values(datasets, "k_on", "k_dloop", "tau_cut") == [
+        (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0),
+        (1.0, 0.1, 40.0), (1.0, 0.4, 30.0), (1.5, 0.1, 10.0)]
+    assert meta["cursor_start"] == 0 and meta["n_unique"] == 6
+
+
+def test_qmc_cursor_continues_the_stream():
+    """A draw from cursor 8 holds the points a draw from 0 meets at ranks 8..15: what
+    --cursor-start and --shard-id rely on to extend a batch without redrawing it."""
+    fine = [i / 1000 for i in range(1000)]          # fine grids: no snapping collision
+    data = _data(k_on=fine, k_dloop=fine)
+    whole, _ = cmd.create_dataset(data, mode="qmc", max_n_comb=16, stride=16)
+    later, meta = cmd.create_dataset(data, mode="qmc", max_n_comb=8, cursor_start=8, stride=8)
+    assert _values(later, "k_on", "k_dloop") == _values(whole, "k_on", "k_dloop")[8:]
+    assert (meta["cursor_start"], meta["cursor_end"]) == (8, 16)
+
+
+def test_qmc_raises_when_stride_is_too_short():
+    with pytest.raises(RuntimeError, match="stride exhausted"):
+        cmd.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", max_n_comb=5, stride=4)
+
+
+def test_partition_outside_factorial_is_refused():
+    with pytest.raises(ValueError, match="factorial"):
+        cmd.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", max_n_comb=2, n_parts=2)
