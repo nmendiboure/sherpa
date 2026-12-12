@@ -12,7 +12,6 @@ import glob
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 from os.path import basename, exists, isdir, join
@@ -123,7 +122,7 @@ def test_sequential_run_honours_compress(monkeypatch, tiny_genome, make_config, 
     assert len(glob.glob(join(batch, "*.tar"))) == 1 and not sim_dirs(batch)
 
 
-def test_tmpdir_without_mpi(monkeypatch, tiny_genome, make_config, tmp_path):
+def test_tmpdir_writes_on_scratch(monkeypatch, tiny_genome, make_config, tmp_path):
     """-T writes in the scratch directory, then archives into the batch."""
     scratch = tmp_path / "scratch"
     scratch.mkdir()
@@ -133,16 +132,34 @@ def test_tmpdir_without_mpi(monkeypatch, tiny_genome, make_config, tmp_path):
     assert not os.listdir(scratch)
 
 
-@pytest.mark.parametrize("on", ["cells", "datasets"])
-def test_parallel_mode_on_one_rank_runs_the_cells(monkeypatch, tiny_genome, make_config, tmp_path, on):
-    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out", "-K", "-P", on)
+def test_run_on_one_worker_runs_in_this_process(monkeypatch, tiny_genome, make_config, tmp_path):
+    """-w 1: no pool, every cell in the main process (what profile and a debugger need)."""
+    import sherpa.run.executor as ex
+    monkeypatch.setattr(ex, "make_pool", lambda *a, **k: pytest.fail("a pool was started"))
+    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out", "-K", "-w", "1")
     (sim,) = sim_dirs(batch)
     assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 2
 
 
-def test_unknown_parallelize_on_is_refused(monkeypatch, tiny_genome, make_config, tmp_path):
+def test_records_do_not_depend_on_the_number_of_workers(monkeypatch, tiny_genome, make_config,
+                                                         tmp_path):
+    """A cell's seed depends on (seed_zero, uid, cell) only: one worker or three, cells taken
+    in any order, every record is the same."""
+    config = make_config(k_on=[0.6, 1.2], n_cells=5)
+    one = run(monkeypatch, tiny_genome, config, tmp_path / "one", "-m", "factorial", "-B", "10",
+              "-K", "-A", "-w", "1")
+    three = run(monkeypatch, tiny_genome, config, tmp_path / "three", "-m", "factorial", "-B", "10",
+                "-K", "-A", "-w", "3")
+    assert [basename(d) for d in sim_dirs(one)] == [basename(d) for d in sim_dirs(three)]
+    for a, b in zip(sim_dirs(one), sim_dirs(three)):
+        assert fingerprint(a) == fingerprint(b)
+    assert sorted(completed_uids(one)) == sorted(completed_uids(three)) == \
+        [basename(d) for d in sim_dirs(one)]
+
+
+def test_mpi_option_is_refused(monkeypatch, tiny_genome, make_config, tmp_path):
     with pytest.raises(SystemExit) as exit_:
-        run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "-P", "cell")
+        run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "-P", "cells")
     assert exit_.value.code == 2
     assert not os.path.exists(tmp_path / "out")      # refused before anything is written
 
@@ -222,36 +239,46 @@ def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path
     assert glob.glob(join(sim, "plots", "**", "*.png"), recursive=True)
 
 
-MPIEXEC = shutil.which("mpiexec", path=os.path.dirname(sys.executable)) or shutil.which("mpiexec")
 TESTS = os.path.dirname(__file__)
-needs_mpi = pytest.mark.skipif(MPIEXEC is None, reason="mpiexec not found")
-
-
-def mpi_run(n_ranks, tiny_genome, config, outdir, *extra, crash=None):
-    """`mpiexec -n n_ranks sherpa run ...` in a subprocess; crash='cell=1' or 'k_on=0.6' makes
-    that simulation raise (tests/crashing_sherpa.py). Returns the CompletedProcess."""
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
-        [join(os.path.dirname(TESTS), "src"), os.environ.get("PYTHONPATH", "")])}
-    entry = ["-m", "sherpa"]
-    if crash:
-        env["SHERPA_TEST_CRASH"] = crash
-        entry = [join(TESTS, "crashing_sherpa.py")]
-    argv = ["run", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"], "-o", str(outdir),
-            "-y", config, "-N", "batch", *map(str, extra)]
-    return subprocess.run([MPIEXEC, "-n", str(n_ranks), sys.executable, *entry, *argv],
-                          env=env, capture_output=True, text=True, timeout=300)
 
 
 def completed_uids(batch):
     return pd.read_csv(join(batch, "completed_datasets.tsv"), sep="\t", dtype={"uid": str})["uid"].tolist()
 
 
-@needs_mpi
-def test_mpi_compress_extract_merge(monkeypatch, tiny_genome, make_config, tmp_path):
-    """The cluster chain, under mpiexec -n 2: run -P cells -C prunes the records and leaves
-    <uid>.tar, extract restores <uid>/, merge writes the manifest the analyses read."""
+def crash(monkeypatch, when, how="raise"):
+    """Make the cells for which when(cell_id, parameters) holds fail: raise a KeyError (an
+    error of the cell), or kill their worker process (as the kernel does out of memory). The
+    pool forks after this, so its workers inherit it."""
+    import signal
+
+    import sherpa.model.simulation as sm
+    import sherpa.run.executor as ex
+    init = sm.Simu.__init__
+
+    def crashing_init(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        if when(kwargs["cell_id"], kwargs["dataset"]["parameters"]):
+            if how == "kill":
+                assert ex.worker_id() > 0, "would kill the test process"
+                os.kill(os.getpid(), signal.SIGKILL)
+            raise KeyError(f"test crash on cell {kwargs['cell_id']}")
+
+    monkeypatch.setattr(sm.Simu, "__init__", crashing_init)
+
+
+def test_compress_extract_merge_from_the_command_line(monkeypatch, tiny_genome, make_config,
+                                                      tmp_path):
+    """The cluster chain, through `python -m sherpa` as the bash/ scripts call it: run -w 2 -C
+    prunes the records and leaves <uid>.tar, extract restores <uid>/, merge writes the
+    manifest the analyses read."""
     out = tmp_path / "out"
-    proc = mpi_run(2, tiny_genome, make_config(n_cells=3), out, "-P", "cells", "-C", "-A")
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        [join(os.path.dirname(TESTS), "src"), os.environ.get("PYTHONPATH", "")])}
+    argv = ["run", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"], "-o", str(out),
+            "-y", make_config(n_cells=3), "-N", "batch", "-w", "2", "-C", "-A"]
+    proc = subprocess.run([sys.executable, "-W", "error::DeprecationWarning", "-m", "sherpa",
+                           *map(str, argv)], env=env, capture_output=True, text=True, timeout=300)
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
     batch = join(out, "batch")
     archives = glob.glob(join(batch, "*.tar*"))
@@ -272,50 +299,76 @@ def test_mpi_compress_extract_merge(monkeypatch, tiny_genome, make_config, tmp_p
     assert os.path.samefile(manifest["sim_path"].iloc[0], join(batch, uid))
 
 
-@needs_mpi
-def test_mpi_cells_crash_fails_the_job(tiny_genome, make_config, tmp_path):
-    """-P cells, one cell raises: the job ends (no hang) with status 1, and the simulation,
-    short of a cell, is neither aggregated nor marked completed; its records are kept."""
-    out = tmp_path / "out"
-    proc = mpi_run(3, tiny_genome, make_config(n_cells=4), out, "-P", "cells", "-A",
-                   crash="cell=1")
-    assert proc.returncode == 1, proc.stdout[-2000:] + proc.stderr[-2000:]
-    batch = join(out, "batch")
-    (sim,) = sim_dirs(batch)
-    assert "failed" in proc.stdout and basename(sim) in proc.stdout
-    assert completed_uids(batch) == []
-    assert not exists(join(sim, "records", "aggregated"))
-    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 3
-
-
-@needs_mpi
-def test_mpi_datasets_crash_spares_the_other_sets(tiny_genome, make_config, tmp_path):
-    """-P datasets, one parameter set raises: the other one is run, aggregated and marked
-    completed; the job still ends with status 1 and names the failed uid."""
-    out = tmp_path / "out"
-    proc = mpi_run(3, tiny_genome, make_config(k_on=[0.6, 1.2], n_cells=2), out,
-                   "-m", "factorial", "-B", "10", "-P", "datasets", "-A", crash="k_on=0.6")
-    assert proc.returncode == 1, proc.stdout[-2000:] + proc.stderr[-2000:]
-    batch = join(out, "batch")
+@pytest.mark.parametrize("workers", ["1", "3"])
+def test_a_crashed_cell_fails_its_simulation_only(monkeypatch, capsys, tiny_genome, make_config,
+                                                  tmp_path, workers):
+    """One cell raises: the job ends (no hang) with status 1. Its simulation, short of a cell,
+    is neither aggregated nor marked completed, its other records are kept; the other
+    simulation is run, aggregated and marked completed."""
+    crash(monkeypatch, lambda cell, p: cell == 1 and float(p["k_on"]) == 0.6)
+    config = make_config(k_on=[0.6, 1.2], n_cells=4)
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10",
+            "-A", "-w", workers)
+    assert exit_.value.code == 1
+    batch = join(tmp_path / "out", "batch")
     space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
     ok_uid, = space.loc[space["k_on"] == 1.2, "uid"]
     bad_uid, = space.loc[space["k_on"] == 0.6, "uid"]
     assert completed_uids(batch) == [ok_uid]
     assert glob.glob(join(batch, ok_uid, "records", "aggregated", "*_summary_stats.tsv.gz"))
     assert not exists(join(batch, bad_uid, "records", "aggregated"))
-    assert bad_uid in proc.stdout
+    assert len(glob.glob(join(batch, bad_uid, "records", "trajectories", "*.npz"))) == 3
+    out = capsys.readouterr().out
+    assert "KeyError: 'test crash on cell 1'" in out and "failed" in out and bad_uid in out
 
 
-@needs_mpi
-def test_mpi_rerun_with_existing_redoes_only_the_failed(tiny_genome, make_config, tmp_path):
+def test_rerun_with_existing_redoes_only_the_failed(monkeypatch, tiny_genome, make_config,
+                                                    tmp_path):
     """The recovery the failure message advises: -E completed_datasets.tsv skips what ended."""
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
-    first = mpi_run(3, tiny_genome, config, tmp_path / "a", "-m", "factorial", "-B", "10",
-                    "-P", "datasets", "-A", crash="k_on=0.6")
-    assert first.returncode == 1
+    with monkeypatch.context() as m:
+        crash(m, lambda cell, p: float(p["k_on"]) == 0.6)
+        with pytest.raises(SystemExit):
+            run(m, tiny_genome, config, tmp_path / "a", "-m", "factorial", "-B", "10", "-A",
+                "-w", "2")
     done = join(tmp_path / "a", "batch", "completed_datasets.tsv")
-    again = mpi_run(3, tiny_genome, config, tmp_path / "b", "-m", "factorial", "-B", "10",
-                    "-P", "datasets", "-A", "-E", done)
-    assert again.returncode == 0, again.stdout[-2000:] + again.stderr[-2000:]
+    run(monkeypatch, tiny_genome, config, tmp_path / "b", "-m", "factorial", "-B", "10", "-A",
+        "-w", "2", "-E", done)
     space = pd.read_csv(join(tmp_path / "b", "batch", "parameters_space.tsv"), sep="\t")
     assert space["k_on"].tolist() == [0.6]
+    assert len(completed_uids(join(tmp_path / "b", "batch"))) == 1
+
+
+def test_a_killed_worker_fails_its_simulations_and_the_run_goes_on(monkeypatch, capsys,
+                                                                   tiny_genome, make_config,
+                                                                   tmp_path):
+    """A worker killed (out of memory): the pool is restarted, the simulations it held fail,
+    the job ends with status 1 instead of hanging, and what was not running is still run."""
+    crash(monkeypatch, lambda cell, p: cell == 0 and float(p["k_on"]) == 0.6, how="kill")
+    config = make_config(k_on=[0.6, 0.8, 1.0, 1.2, 1.4, 1.6], n_cells=2)
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10",
+            "-A", "-w", "2")
+    assert exit_.value.code == 1
+    batch = join(tmp_path / "out", "batch")
+    space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
+    bad_uid, = space.loc[space["k_on"] == 0.6, "uid"]
+    done = completed_uids(batch)
+    assert bad_uid not in done
+    assert done, "the simulations queued after the break were not run"
+    for uid in done:
+        assert glob.glob(join(batch, uid, "records", "aggregated", "*_summary_stats.tsv.gz"))
+    assert "the worker pool broke (1/3)" in capsys.readouterr().out
+
+
+def test_a_pool_that_keeps_dying_stops_the_run(monkeypatch, capsys, tiny_genome, make_config,
+                                               tmp_path):
+    """Every cell kills its worker: after three broken pools the run stops, every simulation
+    failed, status 1."""
+    crash(monkeypatch, lambda cell, p: True, how="kill")
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, make_config(n_cells=40), tmp_path / "out", "-A", "-w", "2")
+    assert exit_.value.code == 1
+    assert completed_uids(join(tmp_path / "out", "batch")) == []
+    assert "the worker pool broke 3 times: stopping" in capsys.readouterr().out

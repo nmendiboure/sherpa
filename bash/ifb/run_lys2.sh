@@ -2,9 +2,10 @@
 #SBATCH --job-name=genomatch_job
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
-#SBATCH --ntasks=48
-#SBATCH --nodes=2
-#SBATCH --cpus-per-task=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=24   # was 48 MPI ranks on 2 nodes: one node now; to use more, split the study (--n-shards, --n-parts)
+#SBATCH --hint=nomultithread   # one worker per physical core
+#SBATCH --nodes=1
 #SBATCH --mem=96G
 #SBATCH --time=4-00:00:00
 #SBATCH --partition=long
@@ -34,12 +35,10 @@ mkdir -p $NODE_TMPDIR
 
 # Log some useful information
 echo "Job started on $(hostname) at $(date)"
-echo "Running on ${SLURM_NTASKS} total tasks"
-echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
+echo "Running ${SLURM_CPUS_PER_TASK} workers"
 
 # Run the script
-# Run the script
-mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
+python3 -m sherpa run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
@@ -47,7 +46,7 @@ mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
         -T $NODE_TMPDIR \
         -A \
         -B 4000 \
-        -P datasets \
+        -w "${SLURM_CPUS_PER_TASK}" \
         -C \
         -m qmc
 

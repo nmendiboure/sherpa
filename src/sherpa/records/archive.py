@@ -10,12 +10,7 @@ import tarfile
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from mpi4py import MPI
-
 from sherpa.records.layout import discover_sim_leaves, scan_leaf_sims
-
-COMM = MPI.COMM_WORLD
-RANK = COMM.Get_rank()
 
 
 def compress(folder: str, rm: bool = False):
@@ -34,7 +29,7 @@ def compress(folder: str, rm: bool = False):
         shutil.rmtree(folder)
 
     elapsed = time.time() - start_time
-    print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Simulation {os.path.basename(folder)} "
+    print(f"[UTL] :: [INFO ] : Simulation {os.path.basename(folder)} "
           f"archived to {folder}.tar in {elapsed:.2f} s", flush=True)
 
 
@@ -152,10 +147,10 @@ def rmtree(path: str):
     # Check if the path exists to avoid unnecessary errors from 'rm'.
     # os.path.lexists() is used to correctly handle broken symbolic links.
     if not os.path.lexists(path):
-        print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Path does not exist, nothing to delete: {path}")
+        print(f"[UTL] :: [INFO ] : Path does not exist, nothing to delete: {path}")
         return
 
-    print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Deleting : {path}", flush=True)
+    print(f"[UTL] :: [INFO ] : Deleting : {path}", flush=True)
     start_time = time.time()
 
     try:
@@ -169,17 +164,17 @@ def rmtree(path: str):
 
         end_time = time.time()
         duration_ms = (end_time - start_time) * 1000
-        print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
+        print(f"[UTL] :: [INFO ] : Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
 
     except subprocess.CalledProcessError as e:
-        print(f"[UTL] :: [ERROR] :: [RANK{RANK}] :  Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
-        print(f"[UTL] :: [ERROR] :: [RANK{RANK}] : Stderr: {e.stderr}", flush=True)
+        print(f"[UTL] :: [ERROR] :  Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
+        print(f"[UTL] :: [ERROR] : Stderr: {e.stderr}", flush=True)
     except FileNotFoundError:
         # This can happen if the 'rm' command itself is not found in the system's PATH.
-        print(f"[UTL] :: [ERROR] :: [RANK{RANK}] : 'rm' command not found. This function requires a Unix-like environment.", flush=True)
+        print(f"[UTL] :: [ERROR] : 'rm' command not found. This function requires a Unix-like environment.", flush=True)
     except Exception as e:
         # Catch any other unexpected errors.
-        print(f"[UTL] :: [ERROR] :: [RANK{RANK}] : An unexpected error occurred: {e}", flush=True)
+        print(f"[UTL] :: [ERROR] : An unexpected error occurred: {e}", flush=True)
 
 
 def write_extract_script(path: str) -> None:

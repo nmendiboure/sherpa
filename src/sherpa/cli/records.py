@@ -4,16 +4,10 @@
 import os
 from os.path import exists
 
-from mpi4py import MPI
-
 import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
 import sherpa.records.merge as merging
 from sherpa.cli.base import AbstractCommand
-
-# MPI
-COMM = MPI.COMM_WORLD
-RANK = COMM.Get_rank()
 
 
 class Aggregate(AbstractCommand):
@@ -35,28 +29,14 @@ class Aggregate(AbstractCommand):
                             "the aggregated .npz files are always written")
 
     def execute(self):
-        if RANK == 0:
-            if not exists(self.args.simu):
-                raise FileNotFoundError(f"Directory not found: {self.args.simu}")
-            simu = self.args.simu
-
-            format_ = self.args.format
-            kmerus = self.args.kmerus
-        else:
-            simu, format_, kmerus = [None] * 3
-
-        simu = COMM.bcast(simu, root=0)
-        format_ = COMM.bcast(format_, root=0)
-        kmerus = COMM.bcast(kmerus, root=0)
-
+        if not exists(self.args.simu):
+            raise FileNotFoundError(f"Directory not found: {self.args.simu}")
         ag.main(
-            simu_dir=simu,
-            plot_format=format_,
-            kmerus_path=kmerus,
+            simu_dir=self.args.simu,
+            plot_format=self.args.format,
+            kmerus_path=self.args.kmerus,
         )
-
-        if RANK == 0:
-            print(f"[CMD] :: [DONE ] : Aggregation completed.")
+        print("[CMD] :: [DONE ] : Aggregation completed.")
 
 
 class Compress(AbstractCommand):

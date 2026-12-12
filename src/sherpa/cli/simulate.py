@@ -1,6 +1,7 @@
 """Commands that build inputs and run simulations: kmerize, run, profile.
 """
 
+import argparse
 import cProfile
 import json
 from os.path import exists, join
@@ -8,19 +9,26 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from mpi4py import MPI
 
 import sherpa.design as dsg
 import sherpa.kmerization as km
+import sherpa.run.executor as ex
 import sherpa.run.orchestrator as orc
 from sherpa.cli.base import AbstractCommand, _exit_if_failed
 from sherpa.design import _UID_IGNORE_KEYS, _next_pow2, create_dataset
 from sherpa.run.prepare import prepare_simulation_data
 
-# MPI
-COMM = MPI.COMM_WORLD
-RANK = COMM.Get_rank()
-SIZE = COMM.Get_size()
+
+class _Removed(argparse.Action):
+    """An option that no longer exists: refused with what replaces it."""
+
+    def __init__(self, option_strings, dest, **kwargs):
+        self.why = kwargs.pop("why")
+        super().__init__(option_strings, dest, nargs="?", default=argparse.SUPPRESS,
+                         help=argparse.SUPPRESS)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error(f"{option_string} is gone: {self.why}")
 
 
 class Kmerize(AbstractCommand):
@@ -164,7 +172,10 @@ class Profile(AbstractCommand):
 class Run(AbstractCommand):
     """
     Run the simulations of one YAML: every parameter set of its design, n_cells cells each.
-    On one process they run in turn; under mpiexec, -P spreads them over the ranks.
+    The cells of every simulation form one queue that --workers processes take from, so one
+    simulation of many cells and many simulations of few cells both keep every core busy.
+    One process per physical core by default; on a cluster, ask Slurm for one task and
+    --cpus-per-task cores, and spread a study over several nodes with --shard-id or --part-id.
     """
 
     summary = "run the simulations of one YAML"
@@ -219,10 +230,18 @@ class Run(AbstractCommand):
         out = p.add_argument_group("execution and outputs")
         out.add_argument("-N", "--name",
                          help="name of the batch folder in OUTDIR (default: a timestamp)")
-        out.add_argument("-P", "--parallelize-on", choices=["cells", "datasets"], metavar="ON",
-                         help="cells | datasets: spread the cells of each parameter set over "
-                              "the MPI ranks, or the parameter sets themselves. Required under "
-                              "mpiexec -n > 1; on a single process everything runs in turn")
+        cores = out.add_mutually_exclusive_group()
+        cores.add_argument("-w", "--workers", type=int, metavar="N",
+                           help="number of worker processes (default: one per physical core "
+                                "this process may use; 1 runs everything in this process, "
+                                "in order)")
+        cores.add_argument("--hyperthreads", action="store_true",
+                           help="one worker per logical CPU instead of per physical core. "
+                                "Measured 25 %% slower on a laptop with hyperthreading: try "
+                                "it before relying on it")
+        out.add_argument("-P", "--parallelize-on", action=_Removed,
+                         why="the cells of every simulation now form one queue shared by "
+                             "--workers processes, without mpiexec. Drop -P and mpiexec")
         out.add_argument("-C", "--compress", action="store_true",
                          help="archive each simulation folder into <uid>.tar "
                               "(unpack with `sherpa extract`)")
@@ -232,18 +251,11 @@ class Run(AbstractCommand):
                               "without -A they are kept")
         out.add_argument("-T", "--tmpdir",
                          help="scratch directory (a node's local SSD) where each simulation is "
-                              "written, then archived (implies -C) and moved to OUTDIR. "
-                              "With -P cells, single node only")
+                              "written, then archived (implies -C) and moved to OUTDIR")
 
     def execute(self):
 
-        # -m and -P are checked by argparse (choices), the integers typed by it.
-        if self.args.parallelize_on is None and SIZE > 1:
-            raise ValueError(
-                "Script executed with MPI, you must choose to parallelize either on cells or datasets. "
-                "Use --parallelize-on cells|datasets or run without MPI."
-            )
-
+        # -m is checked by argparse (choices), the integers typed by it.
         mode   = self.args.mode
         budget = self.args.budget
         if budget <= 0:
@@ -261,6 +273,10 @@ class Run(AbstractCommand):
 
         if n_parts < 1 or part_id < 0 or part_id >= n_parts:
             raise ValueError(f"Invalid part config: --part-id={part_id}, --n-parts={n_parts}")
+
+        if self.args.workers is not None and self.args.workers < 1:
+            raise ValueError(f"--workers must be >= 1 (got {self.args.workers})")
+        n_workers = self.args.workers or ex.default_workers(self.args.hyperthreads)
 
         if cursor_start_cli < 0:
             raise ValueError(f"--cursor-start must be >= 0 (got {cursor_start_cli})")
@@ -292,126 +308,99 @@ class Run(AbstractCommand):
         existing_df = pd.concat(existing_df_list, ignore_index=True) if existing_df_list else None
 
         # -----------------------------
-        # RANK 0: prepare design & data
+        # prepare design & data
         # -----------------------------
-        if RANK == 0:
-            (yaml_data,
-             genome,
-             filament,
-             donors,
-             ksize,
-             binning,
-             path_to_batch,
-             path_to_tmp) = prepare_simulation_data(self.args)
+        (yaml_data,
+         genome,
+         filament,
+         donors,
+         ksize,
+         binning,
+         path_to_batch,
+         path_to_tmp) = prepare_simulation_data(self.args)
 
-            # Decide max_n_comb per mode
-            if mode == "sequential":
-                max_n_comb = None  # ignored in sequential mode
-            else:
-                max_n_comb = budget
-
-            list_datasets, qmc_meta = create_dataset(
-                data=yaml_data,
-                mode=mode,
-                max_n_comb=max_n_comb,
-                df_existing_params=existing_df,
-                cursor_start=cursor_start,
-                stride=stride_effective,
-                part_id=part_id,
-                n_parts=n_parts,
-            )
-
-            if mode == "qmc" and qmc_meta is not None:
-                qmc_meta.update({
-                    "seed_zero" : int(yaml_data["parameters"]["seed_zero"]),
-                    "dim"       : len([k for k, v in yaml_data["parameters"].items() if isinstance(v, list)]),
-                    "param_keys": [k for k, v in yaml_data["parameters"].items() if isinstance(v, list)],
-                    "scramble"  : True,
-                    "shard_id"  : shard_id,
-                    "n_shards"  : n_shards,
-                    "budget"    : budget,
-                })
-                sidecar = join(path_to_batch, "sobol_design.json")
-                with open(sidecar, "w", encoding="utf-8") as fh:
-                    json.dump(qmc_meta, fh, indent=2)
-                print(f"[CMD] :: [INFO ] : Sobol design metadata written to {sidecar}", flush=True)
-
-            n_datasets = len(list_datasets)
-            n_cells = yaml_data["parameters"]["n_cells"]
-            n_cells_to_plot = yaml_data["plots"]["traj"]["n"]
-
-            if n_cells_to_plot > n_cells:
-                n_cells_to_plot = n_cells
-
-            np.random.seed(42)
-            cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
-
-            print(f"[CMD] :: [INFO ] : {n_datasets} datasets", flush=True)
-            print(f"[CMD] :: [INFO ] : {n_cells} replicates per dataset", flush=True)
-            print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
-            print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
-
-            list_hash: list[str] = []
-            rows: list[dict[str, Any]] = []
-            used_uids: set[int] = set()
-            for i in range(n_datasets):
-                params = list_datasets[i]["parameters"]
-                sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
-                uid = dsg.get_unique_hashuid(data=sub_params, used=used_uids)
-                list_hash.append(uid)
-                row = {"uid": uid, **params}
-                rows.append(row)
-
-            df_datasets: pd.DataFrame = pd.DataFrame(rows)
-            df_datasets["ksize"]   = ksize
-            df_datasets["binning"] = binning
-
-            df_datasets = df_datasets.sort_values(
-                by="uid", ascending=True
-            ).reset_index(drop=True)
-
-            # Save full parameter space
-            df_space_path = join(path_to_batch, "parameters_space.tsv")
-            df_datasets.to_csv(
-                df_space_path,
-                sep="\t",
-                index=False,
-            )
-            print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
-
-            # Save the completed parameter space (empty at this point)
-            df_complete_path = join(path_to_batch, "completed_datasets.tsv")
-            df_datasets.head(0).to_csv(
-                df_complete_path,
-                sep="\t",
-                index=False
-            )
-
+        # Decide max_n_comb per mode
+        if mode == "sequential":
+            max_n_comb = None  # ignored in sequential mode
         else:
-            list_datasets    = None
-            list_hash        = None
-            n_cells          = None
-            cells_to_plots   = None
-            genome           = None
-            filament         = None
-            donors           = None
-            path_to_batch    = None
-            path_to_tmp      = None
-            df_datasets      = pd.DataFrame()
-            df_complete_path = None
+            max_n_comb = budget
 
-        # Broadcast as before
-        list_datasets    = COMM.bcast(list_datasets, root=0)
-        list_hash        = COMM.bcast(list_hash, root=0)
-        n_cells          = COMM.bcast(n_cells, root=0)
-        cells_to_plots   = COMM.bcast(cells_to_plots, root=0)
-        genome           = COMM.bcast(genome, root=0)
-        filament         = COMM.bcast(filament, root=0)
-        donors           = COMM.bcast(donors, root=0)
-        path_to_batch    = COMM.bcast(path_to_batch, root=0)
-        path_to_tmp      = COMM.bcast(path_to_tmp, root=0)
-        df_datasets      = COMM.bcast(df_datasets, root=0)
-        df_complete_path = COMM.bcast(df_complete_path, root=0)
+        list_datasets, qmc_meta = create_dataset(
+            data=yaml_data,
+            mode=mode,
+            max_n_comb=max_n_comb,
+            df_existing_params=existing_df,
+            cursor_start=cursor_start,
+            stride=stride_effective,
+            part_id=part_id,
+            n_parts=n_parts,
+        )
+
+        if mode == "qmc" and qmc_meta is not None:
+            qmc_meta.update({
+                "seed_zero" : int(yaml_data["parameters"]["seed_zero"]),
+                "dim"       : len([k for k, v in yaml_data["parameters"].items() if isinstance(v, list)]),
+                "param_keys": [k for k, v in yaml_data["parameters"].items() if isinstance(v, list)],
+                "scramble"  : True,
+                "shard_id"  : shard_id,
+                "n_shards"  : n_shards,
+                "budget"    : budget,
+            })
+            sidecar = join(path_to_batch, "sobol_design.json")
+            with open(sidecar, "w", encoding="utf-8") as fh:
+                json.dump(qmc_meta, fh, indent=2)
+            print(f"[CMD] :: [INFO ] : Sobol design metadata written to {sidecar}", flush=True)
+
+        n_datasets = len(list_datasets)
+        n_cells = yaml_data["parameters"]["n_cells"]
+        n_cells_to_plot = yaml_data["plots"]["traj"]["n"]
+
+        if n_cells_to_plot > n_cells:
+            n_cells_to_plot = n_cells
+
+        np.random.seed(42)
+        cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
+
+        print(f"[CMD] :: [INFO ] : {n_datasets} datasets", flush=True)
+        print(f"[CMD] :: [INFO ] : {n_cells} replicates per dataset", flush=True)
+        print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
+        print(f"[CMD] :: [INFO ] : {n_workers} worker process(es)", flush=True)
+
+        list_hash: list[str] = []
+        rows: list[dict[str, Any]] = []
+        used_uids: set[int] = set()
+        for i in range(n_datasets):
+            params = list_datasets[i]["parameters"]
+            sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
+            uid = dsg.get_unique_hashuid(data=sub_params, used=used_uids)
+            list_hash.append(uid)
+            row = {"uid": uid, **params}
+            rows.append(row)
+
+        df_datasets: pd.DataFrame = pd.DataFrame(rows)
+        df_datasets["ksize"]   = ksize
+        df_datasets["binning"] = binning
+
+        df_datasets = df_datasets.sort_values(
+            by="uid", ascending=True
+        ).reset_index(drop=True)
+
+        # Save full parameter space
+        df_space_path = join(path_to_batch, "parameters_space.tsv")
+        df_datasets.to_csv(
+            df_space_path,
+            sep="\t",
+            index=False,
+        )
+        print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
+
+        # Save the completed parameter space (empty at this point)
+        df_complete_path = join(path_to_batch, "completed_datasets.tsv")
+        df_datasets.head(0).to_csv(
+            df_complete_path,
+            sep="\t",
+            index=False
+        )
 
         orchestrator = orc.SimulationsOrchestrator(
             args=self.args,
@@ -426,6 +415,7 @@ class Run(AbstractCommand):
             path_to_tmp=path_to_tmp,
             df_datasets=df_datasets,
             df_complete_path=df_complete_path,
+            n_workers=n_workers,
         )
 
         _exit_if_failed(orchestrator.run())

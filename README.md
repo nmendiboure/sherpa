@@ -13,7 +13,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 - Branch `feature` is the main line. `reduced` is an experimental two-layer remake (cached molecular
   kernels + nuclear master equation), not described here.
 - Other READMEs: [test_data/README.md](test_data/README.md) (input files and naming),
-  [bash/README.md](bash/README.md) (MPI and clusters).
+  [bash/README.md](bash/README.md) (parallel runs and clusters).
 
 ## Contents
 
@@ -22,7 +22,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 | `src/sherpa/cli/` | the `sherpa` command: `simulate.py` (kmerize, run, profile), `records.py` (aggregate, compress, extract, merge), `analyse.py` (importance, calibrate, compare, combine) |
 | `src/sherpa/design.py` | which parameter sets a study runs (sequential, factorial, QMC), their uids and seeds |
 | `src/sherpa/model/` | one cell: `genome.py` (genome, donors), `filament.py`, `joints.py` (fragments, D-loops), `kinetics.py`, `simulation.py`, `tracker.py` |
-| `src/sherpa/run/` | a study: `prepare.py` (inputs of a run), `orchestrator.py` (cells and simulations over MPI) |
+| `src/sherpa/run/` | a study: `prepare.py` (inputs of a run), `executor.py` (worker processes), `orchestrator.py` (the queue of cells) |
 | `src/sherpa/records/` | what a simulation leaves: `aggregate.py`, `position.py`, `archive.py` (compress, extract), `merge.py` |
 | `src/sherpa/plots/` | figures of one cell (`cell.py`) or one simulation (`simulation.py`), Hi-C map (`hic.py`), shared look (`style.py`) |
 | `src/sherpa/analysis/` | analyses of a batch: importance, calibration, compare, combine, sweep figures |
@@ -30,7 +30,7 @@ Reference system: a DSB at *ura3Δ* (chr V) exposes 2,069 nt homologous to the *
 | `yaml/` | run configurations (see [Configurations](#configurations)) |
 | `test_data/` | genomes, Hi-C, experimental DLC / DLE / 4C used for calibration |
 | `tests/` | pytest suite: design of experiments, UIDs, kmerus, command line, end-to-end runs |
-| `bash/` | local MPI script and Slurm scripts (in2p3, IFB, PSMN) |
+| `bash/` | local run script and Slurm scripts (in2p3, IFB, PSMN) |
 | `scratch/` | one-off scripts and standalone plots, not part of the package |
 
 ## Installation
@@ -47,7 +47,7 @@ cd sherpa && mamba env create -f environment.yml
 mamba activate sherpa_env && pip install -e .
 ```
 
-Python 3.14, NumPy 2.5, mpi4py on MPICH. `pip install -e .` installs the `sherpa` command. Extras:
+Python 3.14, NumPy 2.5, no MPI. `pip install -e .` installs the `sherpa` command. Extras:
 `.[test]` for pytest, `.[profile]` for snakeviz and tuna, `.[hic]` for hicstuff (`bash/hicstuff_rebin_sparse`).
 
 The tests run in a few seconds on a synthetic genome built on the fly (no `test_data/` needed):
@@ -69,14 +69,14 @@ Unpack the genomes and the Hi-C outside the repository (details in
 7z x test_data/S288c_genomes.7z -o$HOME/sherpa-data && 7z x test_data/AD265_AD266_mcool.7z -o$HOME/sherpa-data/hic
 ```
 
-Build the k-mer index once, then run the reference configuration on 8 cores:
+Build the k-mer index once, then run the reference configuration on every physical core:
 
 ```bash
 sherpa kmerize -b 5kb -k 8 -g ~/sherpa-data/S288c_genomes/S288c-Lys2.fa -m ~/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o ~/sherpa-data/kmerus/
 ```
 
 ```bash
-mpiexec -n 8 sherpa run -f ~/sherpa-data/S288c_genomes/S288c-Lys2.fa -k ~/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o ~/sherpa-data/outputs/ -N test -P cells -A
+sherpa run -f ~/sherpa-data/S288c_genomes/S288c-Lys2.fa -k ~/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o ~/sherpa-data/outputs/ -N test -A
 ```
 
 This runs the 6,000 cells of the reference configuration and aggregates them. For a quick try, lower
@@ -86,7 +86,7 @@ This runs the 6,000 cells of the reference configuration and aggregates them. Fo
 
 ```
 genome .fa + Hi-C .mcool ──kmerize──> kmerus/        (once per genome x resolution)
-yaml + kmerus ─────────────run──────> OUT/NAME/<uid>/ (one uid per parameter set, MPI)
+yaml + kmerus ─────────────run──────> OUT/NAME/<uid>/ (one uid per parameter set)
                            aggregate  <uid>/records/aggregated/ + plots (or run -A)
 on a cluster: run -C (tar) → extract → merge ──> one analysis-ready batch
 batch ──importance──> <batch>/importance/   what the parameters do (no data)
@@ -103,7 +103,7 @@ or repeated (`-c A B` or `-c A -c B`). The usual forms:
 | Command | Typical call | Does |
 |---|---|---|
 | `kmerize` | `sherpa kmerize -b 5kb -k 8 -g G.fa -m H.mcool -o kmerus/ [--balanced] [--plot-hic] [-F]` | k-mer index of the genome on the Hi-C bins, see [Kmerus](#kmerus) |
-| `run` | `mpiexec -n N sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -P cells -A` | simulates every parameter set of the yaml |
+| `run` | `sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -A [-w N]` | simulates every parameter set of the yaml |
 | `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT` | one run under the profiler |
 | `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS` | pools the cells of one uid: DLC, DLE, 4C, D-loop sizes, plots. `-k` only feeds the `position` plot |
 | `compress` | `sherpa compress -s OUT/NAME/<uid> -r` | `<uid>.tar` (plain tar: the `.npz` are already compressed), same as `run -C` |
@@ -124,9 +124,9 @@ then `compare` and `combine` on calibrations. `importance` and `calibrate` run s
 | `-m sequential` (default) | one parameter set per position of the yaml lists, all lists the same length |
 | `-m factorial` | every combination of the lists. Split it over jobs with `--part-id P --n-parts M` |
 | `-m qmc -B 1000` | scrambled Sobol design snapped on the yaml grids, `-B` sets per job. Shards: `--shard-id k --n-shards K [--stride S]`, continuation: `-c CURSOR` |
-| `-P cells` / `-P datasets` | MPI over the cells of each parameter set, or over parameter sets. Required as soon as `mpiexec -n` > 1, ignored on a single process |
+| `-w N` | worker processes, one per physical core by default (`--hyperthreads`: one per logical CPU). The cells of every parameter set form one queue, whatever the design. `-w 1` runs everything in the main process, for a debugger. `-P` and `mpiexec` are gone |
 | `-A`, `-C`, `-K` | aggregate at the end / one `.tar` per uid / keep per-cell files after aggregation (without `-A` they are always kept) |
-| `-T TMPDIR` | write on the node's local disk, archive and move at the end (implies `-C`; with `-P cells`, single node only) |
+| `-T TMPDIR` | write on the node's local disk, archive and move at the end (implies `-C`) |
 | `-E params.tsv` | skip the parameter sets already in that table (same `seed_zero`); join the batches with `merge` |
 
 A parameter set is identified by its **uid**, a hash of the model parameters (`n_cells`, `seed_zero`

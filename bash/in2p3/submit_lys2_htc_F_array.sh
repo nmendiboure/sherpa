@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 
-YAML=${1:?usage: $0 YAML STUDY_NAME [N_PARTS] [NTASKS] [MAX_CONCURRENT]}
-STUDY_NAME=${2:?usage: $0 YAML STUDY_NAME [N_PARTS] [NTASKS] [MAX_CONCURRENT]}
+YAML=${1:?usage: $0 YAML STUDY_NAME [N_PARTS] [NCPUS] [MAX_CONCURRENT]}
+STUDY_NAME=${2:?usage: $0 YAML STUDY_NAME [N_PARTS] [NCPUS] [MAX_CONCURRENT]}
 N_PARTS=${3:-2}
-NTASKS=${4:-45}
+NCPUS=${4:-45}
 MAX_CONCURRENT=${5:-$N_PARTS}
 
 if [ ! -f "$YAML" ]; then
@@ -13,8 +13,8 @@ if [ ! -f "$YAML" ]; then
 fi
 YAML=$(readlink -f "$YAML")
 
-if [ "$N_PARTS" -lt 1 ] || [ "$NTASKS" -lt 1 ]; then
-    echo "ERROR: N_PARTS and NTASKS must be >= 1 (got ${N_PARTS}, ${NTASKS})" >&2
+if [ "$N_PARTS" -lt 1 ] || [ "$NCPUS" -lt 1 ]; then
+    echo "ERROR: N_PARTS and NCPUS must be >= 1 (got ${N_PARTS}, ${NCPUS})" >&2
     exit 1
 fi
 
@@ -54,9 +54,8 @@ if [ -n "$GRID_SIZE" ]; then
     fi
 
     PER_PART=$(( (N_POINTS + N_PARTS - 1) / N_PARTS ))
-    WAVES=$(( (PER_PART + NTASKS - 1) / NTASKS ))
     GRID_LINE="${N_POINTS} points   [${AXES}]"
-    PART_LINE="~${PER_PART}  (=> ~${WAVES} waves of ${NTASKS} sims)"
+    PART_LINE="~${PER_PART}  (their cells shared by ${NCPUS} workers)"
     # Factorial budget is a guard on the FULL grid, not a per-part quota.
     BUDGET=$(( N_POINTS > 4000 ? N_POINTS : 4000 ))
 else
@@ -77,7 +76,7 @@ echo "  yaml              = ${YAML}"
 echo "  study             = ${STUDY_NAME}"
 echo "  grid              = ${GRID_LINE}"
 echo "  parts             = ${N_PARTS}  (array 0-${LAST}, one node each)"
-echo "  cpus per part     = ${NTASKS}"
+echo "  cpus per part     = ${NCPUS}"
 echo "  max concurrent    = ${MAX_CONCURRENT}"
 echo "  points per part   = ${PART_LINE}"
 echo "  outputs           = <OUTDIR>/${STUDY_NAME}/part_0..${LAST}/"
@@ -86,6 +85,6 @@ echo "  >> merge with: sherpa merge -o <OUTDIR>/${STUDY_NAME}_merged -b <OUTDIR>
 echo
 
 sbatch --array="0-${LAST}%${MAX_CONCURRENT}" \
-       --ntasks="${NTASKS}" \
+       --cpus-per-task="${NCPUS}" \
        --export=ALL \
        "$PART_SCRIPT"

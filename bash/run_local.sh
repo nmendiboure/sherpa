@@ -5,9 +5,9 @@
 DOCUMENTS=/home/$USER/Documents
 OUTDIR=$DOCUMENTS/projects-data/sherpa/outputs
 
-
-NUMEXPR_MAX_THREADS=32
-CPU=14
+# Worker processes: one per physical core by default. Uncomment to choose.
+#WORKERS="-w 14"
+WORKERS=""
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/sherpa/inputs/genomes/S288c-Lys2.fa
@@ -59,15 +59,13 @@ YAML=$DOCUMENTS/projects-src/sherpa/yaml/Lys2_LY.yaml
 source ~/miniforge3/etc/profile.d/conda.sh
 conda activate sherpa_env
 
-export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
-
-mpiexec --bind-to core --map-by core -np $CPU python3 -m sherpa run \
+python3 -m sherpa run \
   -f $FASTA \
   -k $KMERUS \
   -y $YAML \
   -o $OUTDIR \
+  $WORKERS \
   -A \
-  -P cells \
   -K
 
 

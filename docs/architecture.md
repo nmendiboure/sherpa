@@ -2,8 +2,8 @@
 
 Note de travail du 12 décembre 2026. Elle répond à quatre questions : faut-il garder `main.py`,
 comment découper les gros fichiers, la règle « une classe, un fichier » est-elle la bonne, et
-faut-il garder MPI. La réorganisation décrite en partie 2 est faite (non commitée). Le passage de
-MPI à `concurrent.futures` (partie 4) est mesuré sur un prototype, pas encore intégré.
+faut-il garder MPI. La réorganisation (partie 2) et le remplacement de MPI par un pool de
+processus (partie 4) sont faits, non commités. La partie 3 liste ce qui reste à découper.
 
 ## 1. Réponses courtes
 
@@ -98,7 +98,8 @@ src/sherpa/
     tracker.py         Tracker, Occupancy : ce qu'une cellule enregistre
   run/               une étude
     prepare.py         paramètres, génome, kmerus, filament, donneurs avant la première cellule
-    orchestrator.py    distribution des cellules et des simulations
+    executor.py        combien de processus de travail, et leur pool
+    orchestrator.py    la file des cellules, puis l'agrégation de chaque simulation
   records/           ce qu'une simulation laisse sur disque
     aggregate.py       agrégation des cellules d'une simulation
     position.py        contacts Hi-C selon la position
@@ -111,7 +112,7 @@ src/sherpa/
 
 **Vérifications, toutes passées :**
 - **Tests** : la suite passe dans `sherpa_env` et `sherpa_env_next` (122 tests), golden et runs
-  sous `mpiexec` compris.
+  plantages et reprise compris.
 - **Imports** : chaque module s'importe sans erreur, et ruff ne trouve aucun nom indéfini.
 - **Chaîne complète comparée à l'ancien code** sur le génome S288c-Lys2 réel, kmerus à 5 kb :
   kmerize, run sous MPI avec `-A -C`, extract, merge, calibrate, importance `--explain`, compare,
@@ -138,98 +139,112 @@ src/sherpa/
 | `Simu._run`, `Tracker.summarize` | 268, 302 | Méthodes trop longues pour être relues d'un coup : les découper en étapes nommées. Ce n'est pas un problème de fichier. |
 | `analysis/sweep/<étude>/` | — | Ces dossiers ont des tirets dans leur nom, donc on ne peut pas les importer. Ce sont des scripts de figures d'article : leur place est dans un `studies/` hors du paquet. |
 
-## 4. MPI ou `concurrent.futures`
+## 4. MPI remplacé par un pool de processus
 
-### Ce que fait MPI ici
+### Pourquoi
 
-Le rang 0 construit le génome, le filament et le plan, puis les envoie aux autres rangs avec
-`bcast`. Deux schémas maître/ouvriers écrits à la main se partagent ensuite le travail :
-- `-P cells` : les cellules d'une simulation, une simulation après l'autre ;
-- `-P datasets` : des simulations entières.
+Le rang 0 construisait le génome, le filament et le plan, puis les envoyait aux autres rangs avec
+`bcast`. Deux schémas maître/ouvriers écrits à la main se partageaient ensuite le travail : `-P cells`
+(les cellules d'une simulation, une simulation après l'autre) ou `-P datasets` (des simulations
+entières). Les scripts de production n'utilisaient qu'**un seul nœud par job** (shards QMC et parts
+factorielles en tableaux Slurm) : MPI ne servait qu'à lancer des processus sur une machine, ce que
+Python fait seul.
 
-Les scripts de production n'utilisent qu'**un seul nœud par job** (shards QMC et parts
-factorielles en tableaux Slurm). Seuls d'anciens scripts demandent `--nodes=2`. MPI ne sert donc
-qu'à lancer des processus sur une machine, ce que Python fait seul.
+### Ce qui est en place
 
-### Prototype
+`sherpa run` est un seul processus Python qui démarre un pool de processus de travail
+(`concurrent.futures.ProcessPoolExecutor`) :
 
-Le prototype remplace la boucle de l'orchestrateur par un `ProcessPoolExecutor` en mode fork :
-- **Une seule file** de tâches `(simulation, cellule)`. Il n'y a plus de choix `-P` à faire.
-- **Paramètres liés à la demande** : chaque processus ne lie le filament aux paramètres d'une
-  simulation que lorsqu'il change de simulation.
-- **Agrégation dans le pool** : quand la dernière cellule d'une simulation se termine, son
-  agrégation part dans le pool, comme une tâche de plus.
+- **Une seule file** de tâches `(simulation, cellule)`. Le choix `-P` disparaît : une simulation de
+  10 000 cellules et 4000 simulations de 300 occupent tous les cœurs de la même façon.
+- **Paramètres liés à la demande** : un processus ne lie le filament aux paramètres d'une simulation
+  que lorsqu'il change de simulation.
+- **Agrégation dans le pool** : quand la dernière cellule d'une simulation revient, son agrégation,
+  son élagage et son archivage partent dans le pool comme une tâche de plus.
+- **File bornée** : 4 tâches d'avance par processus, jamais des millions de futurs.
+- **Mémoire partagée** : sous Linux, les processus sont créés par fork et partagent en
+  copie-sur-écriture le génome, le kmerus et le filament. Python 3.14 ne fait plus de fork par
+  défaut sous Linux : `run/executor.py` le demande explicitement. Ailleurs (macOS), chaque processus
+  reçoit sa copie.
+- **Un thread BLAS par processus** (`threadpoolctl`, ajouté aux dépendances) : sans cela, chaque
+  processus hériterait d'un pool OpenBLAS d'un thread par CPU.
+- **`-w 1`** : tout tourne dans le processus principal, sans pool. C'est ce qu'utilisent `profile`
+  et un débogueur.
 
-Le génome, le kmerus et le filament sont construits une fois avant le fork. Les processus les
-partagent en copie-sur-écriture, au lieu d'en recevoir chacun une copie par `bcast`.
+**Options de `sherpa run` :**
+- `-w N` / `--workers N` : par défaut, un processus par cœur physique utilisable. Les cœurs sont lus
+  dans l'affinité du processus (`os.sched_getaffinity`, que Slurm règle sur l'allocation du job), et
+  les hyperthreads d'un même cœur sont regroupés grâce à `thread_siblings_list`.
+- `--hyperthreads` : un processus par CPU logique.
+- `-P` est refusé avec un message qui dit quoi faire à la place.
 
-Mesures sur le vrai génome (S288c-Lys2, 5 kb), cette machine (14 cœurs physiques, 20 threads) :
+**Erreurs :**
+- **Exception dans une cellule** : seule sa simulation échoue ; les autres cellules et simulations
+  continuent.
+- **Processus tué** (manque de mémoire) : les simulations qu'il avait en cours échouent, le pool est
+  recréé et le reste continue. Après trois pools cassés, le run s'arrête.
+- **Dans tous les cas** : le code de sortie vaut 1, les uid ratés sont listés, et
+  `-E completed_datasets.tsv` relance seulement ceux-là.
+
+**Graines** : la graine d'une cellule ne dépend que de `(seed_zero, uid, cellule)`. Rien ne change pour
+les shards QMC, le curseur Sobol, les parts factorielles ou `-E`.
+
+### Mesures
+
+Vrai génome (S288c-Lys2, 5 kb), cette machine (14 cœurs physiques, 20 threads). Code intégré, comparé
+à MPI sur la même entrée :
 
 | Cas | MPI | Pool | Mémoire réelle (PSS) MPI → pool |
 |---|---|---|---|
-| 9 simulations × 40 cellules, 9 travailleurs | 43,8 s | 28,8 s | 5,5 → 3,3 Go |
-| 1 simulation × 280 cellules, 14 travailleurs | 24,3 s | 14,5 s | 4,9 → 1,5 Go |
+| 9 simulations × 40 cellules, 9 processus | 43,8 s | 29,5 s | 5,5 → 3,5 Go |
+| 1 simulation × 280 cellules, 14 processus | 24,3 s | 14,5 s | 4,9 → 1,5 Go |
 
-**Sorties identiques.** Les 81 fichiers agrégés sont identiques octet par octet entre MPI et le
-pool. La graine d'une cellule ne dépend que de `(seed_zero, uid, cellule)`, jamais du processus
-qui la calcule. Rien ne change donc pour les shards QMC, le curseur Sobol ou `-E`.
+**Sorties identiques à MPI**, octet par octet : 543 fichiers pour le balayage, y compris avec
+`-C -T` puis `extract`, et 64 pour la simulation de 280 cellules. Seul l'ordre des lignes de
+`completed_datasets.tsv` change, et il variait déjà d'un run MPI à l'autre.
 
 **D'où vient le gain :**
 - **Équilibrage** : une file unique répartit la charge mieux qu'une simulation entière par rang.
 - **Agrégation** : elle se chevauche avec le calcul des autres cellules.
-- **Attente active de MPI** : pendant que le rang 0 agrège, les 14 autres rangs attendent dans un
-  `bcast` en tournant à 100 % de CPU chacun (mesuré avec `top`). Ils ralentissent le seul
-  processus qui travaille.
-- **Mémoire** : avec le pool, un travailleur coûte environ 0,1 Go de plus quand toutes les
-  cellules ont les mêmes paramètres, et environ 0,35 Go quand elles changent de simulation. Avec
-  MPI, la documentation annonce 1 Go par rang. Un nœud de 52 cœurs ne demanderait plus 150 Go mais
-  une vingtaine.
+- **Attente active de MPI** : pendant que le rang 0 agrégeait, les autres rangs attendaient dans un
+  `bcast` en tournant à 100 % de CPU chacun (mesuré avec `top`).
+- **Mémoire** : un processus coûte 0,1 à 0,4 Go de plus que le processus principal (environ 1 Go à
+  5 kb). Avec MPI, il fallait environ 1 Go par rang.
 
-**Hyperthreading et épinglage**, sur 1120 cellules :
+**Hyperthreading et épinglage**, mesurés sur le prototype avec 1120 cellules :
 
 | Configuration | Temps |
 |---|---|
-| 14 travailleurs, sans épinglage | 33,8 s |
-| 14 travailleurs épinglés un par cœur physique | 33,7 s |
-| 20 travailleurs (hyperthreading en plus) | 42,3 s |
+| 14 processus, sans épinglage | 33,8 s |
+| 14 processus épinglés un par cœur physique | 33,7 s |
+| 20 processus (hyperthreading en plus) | 42,3 s |
 
 L'hyperthreading **ralentit** ce code de 25 % : il fait beaucoup d'accès mémoire aléatoires dans le
-kmerus, et deux threads sur un même cœur se gênent. L'épinglage n'apporte rien, le noyau Linux
-répartit déjà bien les processus. Par défaut, il faut donc un travailleur par cœur physique.
+kmerus, et deux threads d'un même cœur se gênent. L'épinglage n'apporte rien, le noyau répartit déjà
+bien les processus. D'où le défaut : un processus par cœur physique, sans épinglage.
 
-### Proposition
+### Ce qui a changé autour
 
-- **Options de `sherpa run`** :
-  - `--workers N` : par défaut, le nombre de cœurs physiques que le processus a le droit
-    d'utiliser, lu dans `os.sched_getaffinity` et `/sys/.../thread_siblings_list`.
-  - `--hyperthreads` : utiliser tous les threads logiques.
-  - `-P` disparaît.
-- **Sur un cluster** : `#SBATCH --ntasks=1 --cpus-per-task=52 --hint=nomultithread`, sans
-  `mpiexec`. Le nombre de cœurs vient du cgroup Slurm. Plusieurs nœuds, ce sont plusieurs jobs d'un
-  tableau, avec `--shard-id` et `--part-id` comme aujourd'hui.
-- **Erreurs** :
-  - **Exception dans une cellule** : elle revient dans le futur de la tâche. La simulation est
-    marquée ratée, les autres continuent, et le code de sortie vaut 1, comme maintenant, mais sans
-    protocole maître/ouvrier à écrire.
-  - **Processus tué par manque de mémoire** : le pool lève `BrokenProcessPool`. Il faut alors
-    recréer le pool et relancer les tâches non terminées.
-- **Taille de la file** : ne garder que quelques tâches d'avance par travailleur, et non
-  6 millions de futurs pour une étude de 1000 simulations × 6000 cellules.
-- **Fork** : à demander explicitement. Python 3.14 a changé la méthode par défaut sous Linux pour
-  `forkserver`, qui perdrait le partage de mémoire. Sous macOS, `spawn` reste possible : chaque
-  travailleur reconstruit alors ses données, comme aujourd'hui avec MPI.
-- **Dépendances** : `mpi4py` et `mpich` sortent des dépendances. Si un jour un seul job doit
-  couvrir plusieurs nœuds, `mpi4py.futures.MPIPoolExecutor` offre la même interface `Executor` et
-  peut redevenir une option, dans un extra `.[mpi]`.
+- **Dépendances** : `mpi4py` et `mpich` sont retirés, `threadpoolctl` est ajouté (déjà installé par
+  scikit-learn). Si un jour un seul job doit couvrir plusieurs nœuds,
+  `mpi4py.futures.MPIPoolExecutor` offre la même interface `Executor` et peut se brancher dans
+  `run/executor.py`.
+- **Scripts `bash/`** :
+  - Chaque script demande `--ntasks=1 --cpus-per-task=N --hint=nomultithread` et passe
+    `-w "${SLURM_CPUS_PER_TASK}"`, sans `mpiexec`. Le wrapper factoriel prend `NCPUS` au lieu de
+    `NTASKS`.
+  - `MPI_RUN.sh` devient `run_local.sh`.
+  - Les `hello-world.sh`, qui vérifiaient que MPI démarrait, sont supprimés.
+  - Les trois anciens scripts à deux nœuds demandent maintenant un nœud avec la moitié des cœurs.
+  - Les `--mem`, calibrés pour MPI, sont gardés : ils sont maintenant larges et peuvent baisser.
+- **Journaux** : les préfixes `RANK` deviennent `WORKER` dans les lignes d'une cellule, et ont disparu
+  ailleurs. Le processus principal écrit l'avancement tous les 10 % des cellules.
+- **Tests** : les tests sous `mpiexec` deviennent des tests du pool :
+  - mêmes enregistrements avec 1 ou 3 processus ;
+  - cellule qui lève une exception, avec 1 et 3 processus ;
+  - processus tué, et arrêt après trois pools cassés ;
+  - reprise avec `-E` ;
+  - chaîne `python -m sherpa run -w 2 -C` → extract → merge.
 
-### Étapes
-
-1. **Exécuteur** : `run/executor.py` (cœurs physiques, initialisation des travailleurs, pool), et
-   un orchestrateur réécrit autour d'une seule file.
-2. **Ligne de commande** : `--workers` et `--hyperthreads` ; `-P` refusé avec un message qui
-   explique.
-3. **Scripts `bash/`** : `--ntasks=1 --cpus-per-task`, plus de `mpiexec`. Mettre à jour la mémoire
-   demandée.
-4. **Tests** : les tests MPI deviennent des tests de pool (plantage forcé, reprise avec `-E`,
-   golden).
-5. **Nettoyage** : retirer `mpi4py`, `mpich`, et les `RANK` des préfixes de log.
+  `tests/crashing_sherpa.py` n'est plus utile : les plantages sont injectés par monkeypatch, que les
+  processus forkés héritent.

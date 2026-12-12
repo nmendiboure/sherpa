@@ -9,8 +9,8 @@ import textwrap
 
 
 def _exit_if_failed(failed_uids: list[str]) -> None:
-    """End with status 1 on every rank if a simulation failed, so that mpiexec, Slurm and the
-    `if [ $? -ne 0 ]` of the bash/ scripts see the job as failed. The orchestrator has already
+    """End with status 1 if a simulation failed, so that Slurm and the `if [ $? -ne 0 ]` of
+    the bash/ scripts see the job as failed. The orchestrator has already
     finished everything else and logged the failed uids."""
     if failed_uids:
         raise SystemExit(1)

@@ -3,8 +3,9 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=31
-#SBATCH --cpus-per-task=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=31
+#SBATCH --hint=nomultithread   # one worker per physical core
 #SBATCH --mem=70G
 #SBATCH --time=0-16:00:00
 #SBATCH --partition=htc
@@ -27,18 +28,18 @@ conda activate sherpa_env
 
 
 echo "Job started on $(hostname) at $(date)"
-echo "Running on ${SLURM_NTASKS} total tasks"
+echo "Running ${SLURM_CPUS_PER_TASK} workers"
 echo "Using node TMPDIR: $NODE_TMPDIR"
 
 # Run with output to local TMPDIR
-mpiexec -n ${SLURM_NTASKS} python3 -m sherpa run \
+python3 -m sherpa run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
         -o $OUTDIR \
 	      -T $NODE_TMPDIR \
         -A \
-        -P datasets \
+        -w "${SLURM_CPUS_PER_TASK}" \
         -C
 
 if [ $? -ne 0 ]; then

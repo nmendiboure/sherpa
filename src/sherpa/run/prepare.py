@@ -8,7 +8,6 @@ from os.path import join
 
 import numpy as np
 import yaml
-from mpi4py import MPI
 
 import sherpa.design as dsg
 import sherpa.kmerization as km
@@ -16,9 +15,6 @@ import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 from sherpa.design import _coherent
-
-COMM = MPI.COMM_WORLD
-RANK = COMM.Get_rank()
 
 
 def _require(path: str) -> None:
@@ -98,98 +94,97 @@ def prepare_simulation_data(args):
     kmer_spacing            = params["kmer_spacing"]
     hic_epsilon             = params["hic_epsilon"]
 
-    if RANK == 0:
-        print(
-            f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}"
-            f" (eff={time_grid.effective_n_hours:.4f}), "
-            f"dt={time_grid.dt_seconds}s ({time_grid.dt_minutes:.4f} min), "
-            f"n_timepoints={n_timepoints}, "
-            f"capture_every={capture_every} steps "
-            f"(= {params['capture_every_min']:.2f} min)",
-            flush=True,
+    print(
+        f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}"
+        f" (eff={time_grid.effective_n_hours:.4f}), "
+        f"dt={time_grid.dt_seconds}s ({time_grid.dt_minutes:.4f} min), "
+        f"n_timepoints={n_timepoints}, "
+        f"capture_every={capture_every} steps "
+        f"(= {params['capture_every_min']:.2f} min)",
+        flush=True,
+    )
+
+    # Calibration diagnostics: emitted once here, not per Simu,
+    # to keep the logs readable. Elongation has no rate (a fragment jumps
+    # to its wall), so there is no per-step Bernoulli to check. For Sobol sweeps where a rate is a
+    # list, we diagnose the worst-case value to catch grid boundaries.
+    def _worst_case(v):
+        if isinstance(v, list):
+            return max(float(x) for x in v) if v else 0.0
+        return float(v)
+
+    for key, levels in dsg.CATEGORICAL_LEVELS.items():
+        vals = params.get(key)
+        vals = vals if isinstance(vals, list) else [vals]
+        bad = [v for v in vals if str(v).strip().lower() not in levels]
+        if bad:
+            raise ValueError(f"{key} must be one of {list(levels)}, got {bad}.")
+    fixed_move = {k: str(params[k]).strip().lower() for k in ("frags_on_move", "dloops_on_move")
+                  if k in params and not isinstance(params[k], list)}
+    if len(fixed_move) == 2 and not _coherent(fixed_move):
+        raise ValueError(
+            "dloops_on_move: drop with frags_on_move: keep would let the fragments "
+            "survive a jump that the D-loops, more stable, do not. Keep the D-loops "
+            "too, or drop the fragments. (In a sweep, such points are skipped.)"
         )
 
-        # Calibration diagnostics: emitted once on RANK 0 (not per Simu)
-        # to keep MPI logs readable. Elongation has no rate (a fragment jumps
-        # to its wall), so there is no per-step Bernoulli to check. For Sobol sweeps where a rate is a
-        # list, we diagnose the worst-case value to catch grid boundaries.
-        def _worst_case(v):
-            if isinstance(v, list):
-                return max(float(x) for x in v) if v else 0.0
-            return float(v)
+    bernoulli_rates: dict[str, float] = {
+        k: _worst_case(params[k])
+        for k in ("k_on", "k_off1",
+                  "k_dloop", "k_jump1_max", "k_jump2", "k_dext", "k_clip", "k_stop")
+        if k in params
+    }
+    # koff2 is fastest on the shortest clean joint (l_commit matched nt).
+    if all(k in params for k in ("k_dext", "l_commit", "l_mid", "l_half")):
+        def _lowest(v):
+            return min(float(x) for x in v) if isinstance(v, list) else float(v)
+        bernoulli_rates["koff2(l_commit)"] = (
+            _worst_case(params["k_dext"])
+            * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_commit"]))
+                      / _lowest(params["l_half"]))
+        )
+    # strict_rates (YAML, default False): when True a "severe" tau-leaping
+    # bias (mu >= 0.5) raises here and aborts the run at setup instead of
+    # silently producing >20%-biased trajectories. Recommended for sweeps.
+    strict_rates = bool(params.get("strict_rates", False))
+    time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
 
-        for key, levels in dsg.CATEGORICAL_LEVELS.items():
-            vals = params.get(key)
-            vals = vals if isinstance(vals, list) else [vals]
-            bad = [v for v in vals if str(v).strip().lower() not in levels]
-            if bad:
-                raise ValueError(f"{key} must be one of {list(levels)}, got {bad}.")
-        fixed_move = {k: str(params[k]).strip().lower() for k in ("frags_on_move", "dloops_on_move")
-                      if k in params and not isinstance(params[k], list)}
-        if len(fixed_move) == 2 and not _coherent(fixed_move):
-            raise ValueError(
-                "dloops_on_move: drop with frags_on_move: keep would let the fragments "
-                "survive a jump that the D-loops, more stable, do not. Keep the D-loops "
-                "too, or drop the fragments. (In a sweep, such points are skipped.)"
-            )
+    # Filament onset (t_cut ~ Exp(tau_cut), then a resection front that
+    # exposes the tract from its 3' end at v_resec) and the opening of the
+    # cis confinement. A non-positive tau makes the exponential degenerate;
+    # a tract still unresected at the horizon silently yields a run where
+    # most of it never searches rather than an error.
+    def _extremes(v):
+        vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
+        return min(vals), max(vals)
 
-        bernoulli_rates: dict[str, float] = {
-            k: _worst_case(params[k])
-            for k in ("k_on", "k_off1",
-                      "k_dloop", "k_jump1_max", "k_jump2", "k_dext", "k_clip", "k_stop")
-            if k in params
-        }
-        # koff2 is fastest on the shortest clean joint (l_commit matched nt).
-        if all(k in params for k in ("k_dext", "l_commit", "l_mid", "l_half")):
-            def _lowest(v):
-                return min(float(x) for x in v) if isinstance(v, list) else float(v)
-            bernoulli_rates["koff2(l_commit)"] = (
-                _worst_case(params["k_dext"])
-                * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_commit"]))
-                          / _lowest(params["l_half"]))
-            )
-        # strict_rates (YAML, default False): when True a "severe" tau-leaping
-        # bias (mu >= 0.5) raises here and aborts the run at setup instead of
-        # silently producing >20%-biased trajectories. Recommended for sweeps.
-        strict_rates = bool(params.get("strict_rates", False))
-        time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
-
-        # Filament onset (t_cut ~ Exp(tau_cut), then a resection front that
-        # exposes the tract from its 3' end at v_resec) and the opening of the
-        # cis confinement. A non-positive tau makes the exponential degenerate;
-        # a tract still unresected at the horizon silently yields a run where
-        # most of it never searches rather than an error.
-        def _extremes(v):
-            vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
-            return min(vals), max(vals)
-
-        cut_tau_lo, cut_tau_hi = _extremes(params["tau_cut"])
-        resec_lo, _            = _extremes(params["v_resec"])
-        tau_open_lo, _         = _extremes(params["tau_open"])
-        if cut_tau_lo <= 0.0 or resec_lo <= 0.0:
-            raise ValueError(
-                f"tau_cut ({params['tau_cut']} min) and v_resec "
-                f"({params['v_resec']} nt/min) must be > 0."
-            )
-        if tau_open_lo <= 0.0:
-            raise ValueError(
-                f"tau_open ({params['tau_open']}) must be > 0 min. It is the "
-                f"Hill midpoint of the cis-confinement gate; 0 would divide by "
-                f"zero at t = t_cut. To disable the gate, set it very small."
-            )
-        horizon_min = float(params["n_hours"]) * 60.0
-        # Mean time to a fully resected tract = mean(t_cut) + size/v_resec; tau
-        # IS the mean of an exponential. flt_sequence is in scope here (read
-        # from the YAML above).
-        resected_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
-        if resected_avg_hi >= horizon_min:
-            print(
-                f"[PRP] :: [WARN ] : mean full resection ({resected_avg_hi:.0f} min = "
-                f"tau_cut {cut_tau_hi:.0f} + {len(flt_sequence)}nt / v_resec "
-                f"{resec_lo:.0f}) >= the {horizon_min:.0f} min horizon: most cells "
-                f"never expose the whole filament.",
-                flush=True,
-            )
+    cut_tau_lo, cut_tau_hi = _extremes(params["tau_cut"])
+    resec_lo, _            = _extremes(params["v_resec"])
+    tau_open_lo, _         = _extremes(params["tau_open"])
+    if cut_tau_lo <= 0.0 or resec_lo <= 0.0:
+        raise ValueError(
+            f"tau_cut ({params['tau_cut']} min) and v_resec "
+            f"({params['v_resec']} nt/min) must be > 0."
+        )
+    if tau_open_lo <= 0.0:
+        raise ValueError(
+            f"tau_open ({params['tau_open']}) must be > 0 min. It is the "
+            f"Hill midpoint of the cis-confinement gate; 0 would divide by "
+            f"zero at t = t_cut. To disable the gate, set it very small."
+        )
+    horizon_min = float(params["n_hours"]) * 60.0
+    # Mean time to a fully resected tract = mean(t_cut) + size/v_resec; tau
+    # IS the mean of an exponential. flt_sequence is in scope here (read
+    # from the YAML above).
+    resected_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
+    if resected_avg_hi >= horizon_min:
+        print(
+            f"[PRP] :: [WARN ] : mean full resection ({resected_avg_hi:.0f} min = "
+            f"tau_cut {cut_tau_hi:.0f} + {len(flt_sequence)}nt / v_resec "
+            f"{resec_lo:.0f}) >= the {horizon_min:.0f} min horizon: most cells "
+            f"never expose the whole filament.",
+            flush=True,
+        )
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,
