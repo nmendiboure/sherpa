@@ -20,6 +20,11 @@ import sherpa.plots.cell as cell_plots
 import sherpa.plots.simulation.contacts as contact_plots
 
 
+# np.random.binomial, looked up once: the same function (a method of numpy's global
+# RandomState, the one np.random.seed seeds), without two module lookups per call.
+_binomial = np.random.binomial
+
+
 def _as_bool(value, name: str) -> bool:
     """A YAML boolean, or its round trip through a parameters TSV ('True', 1, ...)."""
     if isinstance(value, (bool, np.bool_)):
@@ -399,32 +404,6 @@ class Simu:
         np.random.seed(self.seed)
         random.seed(self.seed)
 
-    def _sample_events(
-        self,
-    ) -> tuple[list[int], list[int], list[int], list[int], list[int], int]:
-        """Draw all stochastic events for the current step and resolve which
-        entities they hit, on the start-of-step pools.
-
-          kon             Binomial(n_free, p_on) on free k-mer sites
-          koff1 / kdloop  draw_frag_fates, each fragment against its own law
-          koff2 / kclip / kdext   draw_dloop_fates, each D-loop against its own law
-
-        Each entity gets at most one fate per step. Elongation is instantaneous
-        and applied in extend_to_walls before this method.
-
-        Returns (koff1_uids, kdloop_uids, koff2_uids, kclip_uids, kdext_uids, n_kon).
-        """
-        filament = self.filament
-        n_free = filament.n_kon_trials()
-        n_kon = (
-            int(np.random.binomial(n_free, self.p_on))
-            if (self.p_on > 0.0 and n_free > 0)
-            else 0
-        )
-        koff1_uids, kdloop_uids = filament.draw_frag_fates()
-        koff2_uids, kclip_uids, kdext_uids = filament.draw_dloop_fates()
-        return koff1_uids, kdloop_uids, koff2_uids, kclip_uids, kdext_uids, n_kon
-
     def run(self):
         """
         Public wrapper around _run().
@@ -490,7 +469,7 @@ class Simu:
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()
 
-        r_move_array     = np.random.rand(n_steps)
+        r_move_array     = np.random.rand(n_steps).tolist()
         n_bins           = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
             (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
@@ -506,7 +485,9 @@ class Simu:
             dtype=np.uint32,
         )
 
-        any_choices = np.random.choice(valid_any_bins, size=n_steps)
+        # Read one element per step: as lists, since indexing a list is several
+        # times cheaper than boxing a numpy scalar (same values, exactly).
+        any_choices = np.random.choice(valid_any_bins, size=n_steps).tolist()
 
         # --- The confinement to the DSB bin, and how it opens ---------------
         # Resection runs past the modelled tract into non-homologous flank:
@@ -523,7 +504,7 @@ class Simu:
         x        = np.arange(t_start, t_end, dtype=np.float64) - t_cut
         tau_o    = self.time_grid.minutes_to_steps(self.tau_open)
         gate     = (x ** n_hill) / (tau_o ** n_hill + x * x)
-        p_jump1_t = -np.expm1(-(self.k_jump1_max * gate) * self.time_grid.dt_minutes)
+        p_jump1_t = (-np.expm1(-(self.k_jump1_max * gate) * self.time_grid.dt_minutes)).tolist()
 
         # Initial viewpoint = DSB bin (confined).
         dsb_bin_id = self.filament.dsb_bin_id
@@ -541,8 +522,13 @@ class Simu:
         do_shed          = shed_frags or shed_dloops
         mismatch_gap     = self.mm_gap_rad51
         capture_every    = self.capture_every
-        sample_events    = self._sample_events
+        n_kon_trials     = filament.n_kon_trials
+        draw_frag_fates  = filament.draw_frag_fates
+        draw_dloop_fates = filament.draw_dloop_fates
+        p_on             = self.p_on
         extend_all       = filament.extend_to_walls
+        kon              = filament.kmer_sampling
+        koff1            = filament.fragment_disruption
         # The site map, not the Filament wrappers: two calls fewer per step.
         # update_open_sites_full rebuilds it in place, so the binding holds.
         sites            = filament.sites
@@ -582,7 +568,7 @@ class Simu:
                 pass
             elif filament.current_bin_id == dsb_bin_id:
                 if r_move < p_jump1_t[idx]:
-                    filament.move(int(any_choices[idx]))
+                    filament.move(any_choices[idx])
                     if do_shed:
                         filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
             else:
@@ -596,18 +582,21 @@ class Simu:
             # --- Rad51 elongation ---
             # Every fragment formed last step jumps to its wall, and every one
             # whose blocking neighbour left resumes. Must run BEFORE
-            # _sample_events: it refreshes each grown fragment's p_off / p_any,
+            # sampling the events: it refreshes each grown fragment's p_off / p_any,
             # so koff1 and kdloop see this step's lengths.
-            extend_all(
-                genome       = genome,
-                tracker      = tracker,
-                t            = t,
-                mismatch_gap = mismatch_gap,
-            )
+            extend_all(genome, tracker, t, mismatch_gap)
 
             # --- sample events ---
-            (koff1_uids, kdloop_uids, koff2_uids,
-             kclip_uids, kdext_uids, n_kon) = sample_events()
+            # Each entity gets at most one fate per step, drawn on the
+            # start-of-step pools: kon on the free k-mer sites, koff1 / kdloop
+            # per fragment, koff2 / kclip / kdext per D-loop.
+            n_free = n_kon_trials()
+            n_kon = int(_binomial(n_free, p_on)) if (p_on > 0.0 and n_free > 0) else 0
+            koff1_uids, kdloop_uids = draw_frag_fates()
+            if filament.dloops:
+                koff2_uids, kclip_uids, kdext_uids = draw_dloop_fates()
+            else:
+                koff2_uids = kclip_uids = kdext_uids = ()
 
             # --- apply events in a FIXED order ---
             # No shuffle: one uniform per entity settles its fate, so the
@@ -615,12 +604,8 @@ class Simu:
 
             # kon first: new microhomologies nucleate on the start-of-step open
             # sites the n_kon count was drawn from.
-            for _ in range(n_kon):  # kon -- k-mer association
-                filament.kmer_sampling(
-                    t=t,
-                    bins_parsed=bins_parsed,
-                    tracker=tracker,
-                )
+            if n_kon:  # kon -- k-mer association
+                kon(n_kon, t, bins_parsed, tracker)
 
             # kdloop before koff1: its 5' sweep can consume fragments also picked
             # for koff1 this step; applying it first lets the koff1 liveness guard
@@ -634,8 +619,8 @@ class Simu:
                     mismatch_gap=mismatch_gap,
                 )
 
-            for uid in koff1_uids:  # koff1 -- fragment dissociation
-                filament.fragment_disruption(uid, t=t, tracker=tracker)
+            if koff1_uids:  # koff1 -- fragment dissociation
+                koff1(koff1_uids, t, tracker)
 
             for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
                 filament.dloop_disruption(uid, t=t, tracker=tracker)

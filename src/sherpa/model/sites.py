@@ -63,13 +63,31 @@ class SiteMap:
     # ------------------------------------------------------------------
     def fill(self, start: int, end: int) -> None:
         """A new fragment or D-loop covers the nt [start, end]."""
-        left, right = self.interval(start, end)
-        self._block(left, right)
+        # interval and _block, inlined: this runs on every kon
+        left = start - self._pad5
+        if left < 0:
+            left = 0
+        right = end + self._pad3 + 1
+        if right > self.n_sites:
+            right = self.n_sites
+        counts = self.counts
+        n_closed = 0
+        for i in range(left, right):
+            c = counts[i]
+            counts[i] = c + 1
+            if c == 0:
+                n_closed += 1
+        self.n_open -= n_closed
 
     def free(self, start: int, end: int) -> None:
         """The fragment or D-loop covering the nt [start, end] is gone."""
-        left, right = self.interval(start, end)
-        # _release inlined: this runs on every koff1, the hottest removal path
+        # interval and _release, inlined: this runs on every koff1
+        left = start - self._pad5
+        if left < 0:
+            left = 0
+        right = end + self._pad3 + 1
+        if right > self.n_sites:
+            right = self.n_sites
         counts = self.counts
         n_opened = 0
         for i in range(left, right):
@@ -84,8 +102,15 @@ class SiteMap:
         covered suffix is blocked."""
         if new_end <= old_end:
             return
-        _, old_right = self.interval(start, old_end)
-        _, new_right = self.interval(start, new_end)
+        # The right ends of interval(start, old_end) and interval(start, new_end)
+        n = self.n_sites
+        pad3 = self._pad3
+        old_right = old_end + pad3 + 1
+        if old_right > n:
+            old_right = n
+        new_right = new_end + pad3 + 1
+        if new_right > n:
+            new_right = n
         if new_right > old_right:
             self._block(old_right, new_right)
 
