@@ -206,6 +206,10 @@ class ImportanceStage(Stage):
         if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
             S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
+        if it.empty:
+            print(f"[ANA] :: [WARN ] :: [importance] : no observable has {S.MIN_SIMS_IMPORTANCE} "
+                  f"simulations with a finite value ({len(df)} sims): nothing to rank, no figure.",
+                  flush=True)
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
 
@@ -955,8 +959,11 @@ class ImportanceFiguresStage(_FiguresStage):
     def _bundle(self, ctx) -> Dict:
         D: Dict = {"dt_min": self._dt_min(ctx)}
         imp_p = ctx.out / "importance_table.tsv"
-        if imp_p.exists():
+        try:
             imp = pd.read_csv(imp_p, sep="\t")
+        except (FileNotFoundError, pd.errors.EmptyDataError):   # no stage output, or an old header-less one
+            imp = None
+        if imp is not None and not imp.empty:                    # too few sims: nothing to draw
             D["imp"] = imp
             D["params"] = order_params(imp)
             D["targets"] = order_targets(imp)

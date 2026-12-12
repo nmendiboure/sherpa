@@ -191,6 +191,22 @@ def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config,
     assert sorted(basename(d) for d in sim_dirs(batch)) == sorted(space["uid"])
 
 
+def test_importance_on_a_batch_too_small_to_rank(monkeypatch, tiny_genome, make_config, tmp_path):
+    """Two simulations, far below the forest's minimum: importance ends without error, writes
+    the table header, draws nothing. A header-less table left by an older run is skipped too."""
+    config = make_config(k_on=[0.6, 1.2], n_cells=2)
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10", "-A")
+    ana = tmp_path / "ana"
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")
+    table = ana / "importance" / "importance_table.tsv"
+    assert pd.read_csv(table, sep="\t").empty
+    assert list(pd.read_csv(table, sep="\t").columns)[:2] == ["target", "param"]
+    assert not glob.glob(str(ana / "importance" / "*.pdf"))
+
+    table.write_text("\n")                                 # what the old code wrote
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")   # cached table, figures only
+
+
 def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path):
     import yaml
     config = make_config()
