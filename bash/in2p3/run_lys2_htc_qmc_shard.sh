@@ -3,8 +3,9 @@
 #SBATCH --output=output_%A_%a.log
 #SBATCH --error=error_%A_%a.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=52
-#SBATCH --cpus-per-task=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=52
+#SBATCH --hint=nomultithread   # one worker per physical core
 #SBATCH --mem=150G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=htc
@@ -50,9 +51,9 @@ conda activate sherpa_env
 
 echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
-echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
+echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  workers=${SLURM_CPUS_PER_TASK}  TMP=${NODE_TMPDIR}"
 
-mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
+python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \
@@ -61,7 +62,7 @@ mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
         -N "$BATCH_NAME" \
         -A \
         -B "$BUDGET_PER_SHARD" \
-        -P datasets \
+        -w "${SLURM_CPUS_PER_TASK}" \
         -C \
         -m qmc \
         -c "$CURSOR_OFFSET" \

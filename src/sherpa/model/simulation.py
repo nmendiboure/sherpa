@@ -47,7 +47,7 @@ class Simu:
         # Identity / execution context
         # ------------------------------------------------------------------
         "uid",
-        "rank",
+        "worker",
         "verbose",
         "cell_id",
         "seed",
@@ -161,7 +161,7 @@ class Simu:
     def __init__(
         self,
         uid: int,
-        rank: int,
+        worker: int,
         cell_id: int,
         dataset: dict,
         genome: gn.Genome,
@@ -175,7 +175,7 @@ class Simu:
         # Identity / execution context
         # ------------------------------------------------------------------
         self.uid: str = str(uid)
-        self.rank: int = int(rank)
+        self.worker: int = int(worker)
         self.verbose: bool = bool(verbose)
         self.cell_id: int = int(cell_id)
         self.seed: int | None = None
@@ -293,7 +293,7 @@ class Simu:
 
         # ------------------------------------------------------------------
         # Convert rates (1/min) -> per-step Bernoulli probabilities.
-        # Calibration warnings are emitted once on RANK 0 by
+        # Calibration warnings are emitted once, before the first cell, by
         # run.prepare.prepare_simulation_data; here we just do the math.
         # ------------------------------------------------------------------
         self.p_on    = self.time_grid.rate_to_prob(self.k_on)
@@ -440,7 +440,7 @@ class Simu:
             except Exception as e:
                 msg = (
                     f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
-                    f"SEED={self.seed} | RANK={self.rank} | "
+                    f"SEED={self.seed} | WORKER={self.worker} | "
                     f"ERROR={type(e).__name__}: {e}"
                 )
                 raise RuntimeError(msg) from e
@@ -456,7 +456,7 @@ class Simu:
 
                 msg = (
                         f"[SIM WARNING] UID={self.uid} | CELL={self.cell_id} | "
-                        f"SEED={self.seed} | RANK={self.rank} | "
+                        f"SEED={self.seed} | WORKER={self.worker} | "
                         + " | ".join(formatted)
                 )
 
@@ -474,7 +474,7 @@ class Simu:
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
             print(
-                f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
+                f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | WORKER: {self.worker:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )
 
         # Filament onset: there is no filament before it, so no contact of any
@@ -734,5 +734,5 @@ class Simu:
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
             print(
-                f"[SIM] :: [END  ] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
+                f"[SIM] :: [END  ] : {self.uid:>12} | SEED: {self.seed:>12} | WORKER: {self.worker:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )

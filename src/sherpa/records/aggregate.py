@@ -1,5 +1,5 @@
 """Aggregate the individual trajectories and statistics of a simulation run.
-Single-core optimized version (MPI removed).
+Runs in one process; `sherpa run` queues it on its worker pool once the last cell is back.
 """
 
 import json

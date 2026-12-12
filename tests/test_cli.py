@@ -37,7 +37,7 @@ def test_run_defaults():
     assert a["mode"] == "sequential"
     assert a["budget"] == 4000
     assert a["name"] is None and a["tmpdir"] is None and a["stride"] is None
-    assert a["parallelize_on"] is None
+    assert a["workers"] is None and a["hyperthreads"] is False
     assert a["existing"] == []
     assert not a["aggregate"] and not a["compress"] and not a["keep_traj"]
     assert (a["cursor_start"], a["shard_id"], a["n_shards"]) == (0, 0, 1)
@@ -49,7 +49,9 @@ def test_run_defaults():
     (["--budget", "10"], "budget", 10),
     (["-m", "qmc"], "mode", "qmc"),
     (["-N", "X0100"], "name", "X0100"),
-    (["-P", "datasets"], "parallelize_on", "datasets"),
+    (["-w", "4"], "workers", 4),
+    (["--workers", "4"], "workers", 4),
+    (["--hyperthreads"], "hyperthreads", True),
     (["-T", "/scratch"], "tmpdir", "/scratch"),
     (["-A"], "aggregate", True),
     (["-C"], "compress", True),
@@ -79,13 +81,24 @@ def test_run_requires_its_inputs():
         parse("run", ["-f", "g.fa", "-k", "kmerus", "-o", "out"])
 
 
-@pytest.mark.parametrize("argv", [["-m", "sobol"], ["-P", "cell"], ["-B", "ten"],
+@pytest.mark.parametrize("argv", [["-m", "sobol"], ["-B", "ten"], ["-w", "two"],
+                                  ["-w", "2", "--hyperthreads"],
                                   ["--stride", "1.5"], ["--no-such-option"]])
 def test_run_refuses_bad_values(argv, capsys):
     with pytest.raises(SystemExit) as exit_:
         parse("run", RUN_REQUIRED + argv)
     assert exit_.value.code == 2
     assert "error" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [["-P", "cells"], ["-P", "datasets"], ["--parallelize-on", "cells"]])
+def test_run_refuses_the_mpi_option(argv, capsys):
+    """-P is gone with MPI: an old command line stops with what to do instead."""
+    with pytest.raises(SystemExit) as exit_:
+        parse("run", RUN_REQUIRED + argv)
+    assert exit_.value.code == 2
+    err = capsys.readouterr().err
+    assert "is gone" in err and "mpiexec" in err
 
 
 def test_aggregate():

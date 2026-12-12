@@ -404,8 +404,8 @@ class Filament:
         Mark the large shared arrays read-only once the template is built, so
         that a replicate cannot mutate data every other replicate sees.
 
-        Defence in depth only: the read-only flag does not survive pickling, so
-        after the MPI broadcast these arrays are writable again on worker ranks.
+        Defence in depth only: the read-only flag does not survive pickling, so a
+        worker that unpickles its copy (spawn, outside Linux) gets writable arrays.
         """
         for arr in (self.hicmap, self._bin_pairs):
             if arr.size > 0:

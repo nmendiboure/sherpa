@@ -3,11 +3,12 @@
 #SBATCH --output=output_%A_%a.log
 #SBATCH --error=error_%A_%a.log
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=1
+#SBATCH --ntasks=1
+#SBATCH --hint=nomultithread   # one worker per physical core
 #SBATCH --mem=110G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=htc
-# --array and --ntasks are set by submit_lys2_htc_F_array.sh
+# --array and --cpus-per-task are set by submit_lys2_htc_F_array.sh
 
 set -euo pipefail
 
@@ -42,9 +43,9 @@ conda activate sherpa_env
 echo "[$(date)] Part ${PART_ID}/$((N_PARTS - 1)) on $(hostname)"
 echo "          YAML=${YAML}"
 echo "          BATCH_NAME=${BATCH_NAME}"
-echo "          ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
+echo "          workers=${SLURM_CPUS_PER_TASK}  TMP=${NODE_TMPDIR}"
 
-mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
+python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \
@@ -53,7 +54,7 @@ mpiexec -n "${SLURM_NTASKS}" python3 -m sherpa run \
         -N "$BATCH_NAME" \
         -A \
         -B "$BUDGET" \
-        -P datasets \
+        -w "${SLURM_CPUS_PER_TASK}" \
         -C \
         -m factorial \
         --part-id "$PART_ID" \
