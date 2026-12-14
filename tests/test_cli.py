@@ -39,7 +39,7 @@ def test_run_defaults():
     assert a["workers"] is None and a["hyperthreads"] is False
     assert not a["aggregate"] and not a["compress"] and not a["keep_traj"]
     # the design options belong to `scan` and `grid`
-    assert not {"points", "existing", "cursor_start", "shard_id", "part_id"} & set(a)
+    assert not {"points", "existing", "block", "shard_id", "part_id"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
@@ -59,20 +59,21 @@ def test_run_options(argv, key, value):
     assert parse("run", RUN_REQUIRED + argv)[key] == value
 
 
-SCAN_REQUIRED = RUN_REQUIRED + ["-p", "4096"]
+SCAN_REQUIRED = RUN_REQUIRED
 
 
 def test_scan_defaults():
+    """Points and block come from the yaml (`scan:`): the command line needs neither."""
     a = parse("scan", SCAN_REQUIRED)
-    assert a["points"] == 4096 and a["existing"] == []
-    assert (a["cursor_start"], a["shard_id"], a["n_shards"]) == (0, 0, 1)
+    assert a["points"] is None and a["block"] is None and a["existing"] == []
+    assert (a["shard_id"], a["n_shards"]) == (0, 1)
     assert a["cells"] is None and a["workers"] is None
     assert not {"part_id", "n_parts"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
     (["--points", "1024"], "points", 1024),
-    (["-c", "8192"], "cursor_start", 8192),
+    (["--block", "1"], "block", 1),
     (["--shard-id", "2", "--n-shards", "4"], "shard_id", 2),
     (["--shard-id", "2", "--n-shards", "4"], "n_shards", 4),
     (["-E", "a.tsv", "-E", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
@@ -88,7 +89,7 @@ def test_scan_options(argv, key, value):
 def test_grid_defaults_and_parts():
     a = parse("grid", RUN_REQUIRED)
     assert (a["part_id"], a["n_parts"], a["existing"]) == (0, 1, [])
-    assert not {"points", "cursor_start", "shard_id"} & set(a)
+    assert not {"points", "block", "shard_id"} & set(a)
     a = parse("grid", RUN_REQUIRED + ["--part-id", "1", "--n-parts", "3", "-n", "5"])
     assert (a["part_id"], a["n_parts"], a["cells"]) == (1, 3, 5)
 
@@ -103,7 +104,7 @@ def test_simulations_require_their_inputs(command):
     ("run", ["--points", "8"]), ("run", ["--shard-id", "1"]), ("run", ["--part-id", "1"]),
     ("run", ["-n", "ten"]), ("run", ["-w", "two"]), ("run", ["-w", "2", "--hyperthreads"]),
     ("run", ["--no-such-option"]),
-    ("scan", []), ("scan", ["-p", "ten"]), ("scan", ["-p", "8", "--part-id", "1"]),
+    ("scan", ["--block", "one"]), ("scan", ["-p", "ten"]), ("scan", ["-p", "8", "--part-id", "1"]),
     ("grid", ["-p", "8"]), ("grid", ["--shard-id", "1"]),
 ])
 def test_simulations_refuse_bad_values(command, argv, capsys):
@@ -118,11 +119,12 @@ def test_simulations_refuse_bad_values(command, argv, capsys):
     ("scan", ["-p", "8", "-m", "qmc"], ["sherpa grid"]),
     ("scan", ["-p", "8", "-B", "500"], ["--points"]),
     ("scan", ["-p", "8", "--stride", "64"], ["block"]),
+    ("scan", ["-c", "8192"], ["scan: block"]),
     ("grid", ["-m", "factorial"], ["sherpa scan"]),
     ("grid", ["-B", "4000"], ["no cap"]),
 ])
 def test_old_options_name_what_replaces_them(command, argv, names, capsys):
-    """-m, -B and --stride were the old way: they stop and name what to use instead."""
+    """-m, -B, --stride and -c were the old way: they stop and name what to use instead."""
     with pytest.raises(SystemExit) as exit_:
         parse(command, RUN_REQUIRED + argv)
     assert exit_.value.code == 2
@@ -217,3 +219,54 @@ def test_unknown_command_fails(monkeypatch):
     with pytest.raises(SystemExit) as exit_:
         main.main()
     assert exit_.value.code not in (None, 0)
+
+
+# --- scan: points from the yaml, shards, nodes --------------------------------------
+
+def _scan_args(tmp_path, scan_block, argv=()):
+    conf = tmp_path / "scan.yaml"
+    conf.write_text(scan_block + "parameters: {k_on: [1, 2]}\n", encoding="utf-8")
+    return main.build_parser().parse_args(["scan", *RUN_REQUIRED[:-1], str(conf), *argv])
+
+
+@pytest.mark.parametrize("block, argv, expected", [
+    ("scan: {points: 8192}\n", [], (8192, 0, 0)),
+    ("scan: {points: 8192, block: 1}\n", [], (8192, 1, 8192)),
+    ("scan: {points: 8192}\n", ["--shard-id", "3", "--n-shards", "8"], (8192, 0, 3072)),
+    ("scan: {points: 8192}\n", ["-p", "16", "--block", "2"], (16, 2, 32)),
+])
+def test_scan_reads_points_and_block_in_the_yaml(tmp_path, block, argv, expected):
+    from sherpa.cli.simulate import _scan_block
+    assert _scan_block(_scan_args(tmp_path, block, argv)) == expected
+
+
+@pytest.mark.parametrize("block, argv, match", [
+    ("", [], "no `scan: points:`"),
+    ("scan: {points: 12000}\n", [], "8192 or 16384"),
+    ("scan: {points: 8192}\n", ["--n-shards", "6"], "4 or 8 shards"),
+])
+def test_scan_stops_before_writing_anything(tmp_path, block, argv, match):
+    from sherpa.cli.simulate import _scan_block
+    with pytest.raises(ValueError, match=match):
+        _scan_block(_scan_args(tmp_path, block, argv))
+
+
+@pytest.mark.parametrize("nodes, n_splits, what, match", [
+    ("4", 1, "run", "--nodes=1"),
+    ("4", 1, "shard", "one shard per node"),
+    ("4", 8, "part", "one part per node"),
+])
+def test_a_job_of_several_nodes_needs_one_shard_per_node(monkeypatch, nodes, n_splits, what, match):
+    from sherpa.cli.simulate import _check_one_node
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", nodes)
+    with pytest.raises(ValueError, match=match):
+        _check_one_node(n_splits, what)
+
+
+def test_one_node_or_one_shard_per_node_passes(monkeypatch):
+    from sherpa.cli.simulate import _check_one_node
+    monkeypatch.delenv("SLURM_JOB_NUM_NODES", raising=False)
+    monkeypatch.delenv("SLURM_NNODES", raising=False)
+    _check_one_node(1, "run")
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "4")
+    _check_one_node(4, "shard")

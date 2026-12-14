@@ -67,6 +67,17 @@ def test_donors_name_the_genome(path):
     assert list(GENOMES.rglob(f"S288c-{donors}.fa")), f"no S288c-{donors}.fa for {_id(path)}"
 
 
+@pytest.mark.parametrize("path", YAMLS, ids=_id)
+def test_only_a_scan_has_a_scan_block(path):
+    """config/scan/ says its Sobol points (a power of 2) and block; the others have no `scan:`."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if path.parent.name != "scan":
+        assert "scan" not in data
+        return
+    points, block = data["scan"]["points"], data["scan"].get("block", 0)
+    assert points >= 1 and points & (points - 1) == 0 and block >= 0
+
+
 def test_scans_share_one_parameters_block():
     """combine matches θ by uid across constructs: every scan must draw from the same lists."""
     blocks = {p.name: yaml.safe_load(p.read_text(encoding="utf-8"))["parameters"]
@@ -74,3 +85,15 @@ def test_scans_share_one_parameters_block():
     lists = {name: {k: v for k, v in b.items() if isinstance(v, list)} for name, b in blocks.items()}
     first = next(iter(lists.values()))
     assert all(v == first for v in lists.values())
+
+
+@pytest.mark.parametrize("path", sorted((CONFIG / "scan").glob("*.yaml")), ids=_id)
+def test_the_bash_scripts_read_the_same_scan_block(path):
+    """bash/submit.sh checks the points before submitting: it must read what sherpa reads."""
+    import subprocess
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))["scan"]
+    out = subprocess.run(
+        ["bash", "-c", f'source "{ROOT}/bash/common.sh"; YAML="{path}"; '
+                       f'echo "$(scan_value points) $(scan_value block)"'],
+        capture_output=True, text=True, check=True).stdout.split()
+    assert [int(v) for v in out] == [data["points"], data.get("block", 0)]

@@ -1,8 +1,8 @@
 # Usage (version 1.2)
 
 `sherpa <command> -h` prints every option of a command. This page explains the inputs, the
-simulation commands and what they write. The analyses of a batch have their own page,
-[analysis.md](analysis.md); parallel and cluster runs too, [parallel.md](parallel.md).
+simulation commands and what they write. Analyses: [analysis.md](analysis.md). Cores:
+[parallel.md](parallel.md). Clusters: [cluster.md](cluster.md).
 
 ## Inputs
 
@@ -63,12 +63,9 @@ Every file is named `<donors>_<filament>[__<param>...].yaml`:
 - `<filament>`: the `filament.name` of the yaml (`LY`, `L500`, `Ty1LTR-LY`, `LY65x32`...).
 - `__<param>`: in a grid, each swept parameter, by its yaml key.
 
-So a regex reads every name, and `bash/run_local.sh` and the cluster scripts find the genome and
-the command on their own. `tests/test_config_names.py` checks it:
-
-```
-^(?P<donors>[A-Za-z0-9]+(-[A-Za-z0-9]+)*)_(?P<filament>[A-Za-z0-9]+(-[A-Za-z0-9]+)*)(?P<params>(__[A-Za-z0-9]+(_[A-Za-z0-9]+)*)*)\.yaml$
-```
+So the scripts of `bash/` find the command and the genome on their own, and one regex reads every
+name (in `tests/test_config_names.py`, which checks them all). A scan yaml has one more block,
+`scan:`, its number of Sobol points (below).
 
 | Filament | Length (nt) | What it is |
 |---|---|---|
@@ -127,19 +124,26 @@ others. The run then ends with status 1 and names the failed uids.
 ## `scan`: sample the lists of a yaml with Sobol points
 
 ```bash
-sherpa scan -p 1024 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/scan/Lys2_LY.yaml -o outputs/scan -N Lys2_LY -A -C
+sherpa scan -p 16 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/scan/Lys2_LY.yaml -o outputs/scan -N Lys2_LY -A -C
 ```
 
-`scan` reads N points of a scrambled Sobol sequence, a fixed list of points that covers the space
-evenly, snaps each one onto the lists of the yaml, then runs them like `run`. Sobol points are
-evenly spread only in blocks of 2^m, so N must be a power of 2: 1024, 4096, 16384... On the
-`config/scan/` grids no two points land on the same grid point, so N points give N parameter sets.
+`scan` reads points of a scrambled Sobol sequence, a fixed list of points that covers the space
+evenly, snaps each one onto the lists of the yaml, then runs them like `run`. How many points, and
+which block of them, is written in the yaml:
+
+```yaml
+scan:
+  points: 8192   # a power of 2: Sobol points are evenly spread only in blocks of 2^m
+  block: 0       # 1: the next 8192 points, to extend a finished study
+```
+
+On the `config/scan/` grids no two points land on the same grid point: N points, N parameter sets.
 
 | Option | Meaning |
 |---|---|
-| `-p N` | Sobol points to read, a power of 2; `-p 18000` stops and proposes 16384 or 32768 |
-| `--shard-id K --n-shards S` | this job reads the K-th block of N points, see [parallel.md](parallel.md) |
-| `-c CURSOR` | first Sobol point of the study, a multiple of N: to extend a study |
+| `-p N` | N points instead of the yaml's: `-p 16` for a quick try; `-p 18000` stops and proposes 16384 or 32768 |
+| `--block B` | block B instead of the yaml's |
+| `--shard-id K --n-shards S` | S a power of 2: this job reads the K-th of S equal blocks of the points ([cluster.md](cluster.md)) |
 | `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
 
 The other options are those of `run` (`-n`, `-A`, `-C`, `-w`...).
@@ -155,11 +159,12 @@ it prints the number of sets and of cells first, and the user decides.
 
 | Option | Meaning |
 |---|---|
-| `--part-id P --n-parts M` | this job runs every M-th set of the grid, from set P, see [parallel.md](parallel.md) |
+| `--part-id P --n-parts M` | this job runs every M-th set of the grid, from set P ([cluster.md](cluster.md)) |
 | `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
 
-After a failure of `scan` or `grid`, `-E <batch>/completed_datasets.tsv` with a new `-N` reruns
-only the failed sets.
+The same command again on the same batch (`-N`) resumes it: the sets of its
+`completed_datasets.tsv` are skipped, the failed or unfinished ones run again. This holds for `run`
+and `scan` too.
 
 ## `aggregate`: pool the cells of one parameter set
 
@@ -193,7 +198,7 @@ OUTDIR/NAME/
   Lys2_LY.yaml                  copy of the configuration
   parameters_space.tsv          every parameter set of the run, by uid
   completed_datasets.tsv        those already finished
-  sobol_design.json             scan only: the Sobol block read, and where the next study starts
+  sobol_design.json             scan only: the Sobol points read, and the next block
   <uid>/                        (or <uid>.tar with -C)
     <uid>.yaml                  the exact parameters of this set
     bins_meta.yaml              bins, DSB bin, donor bins
@@ -224,6 +229,6 @@ Contacts per bin and occupancy are recorded every `capture_every_min`; event tim
 pip install -e ".[test]" && python -m pytest
 ```
 
-130 tests, a few seconds, on a synthetic genome. `tests/test_run.py` compares a seeded run with
+About 270 tests, a few seconds, on a synthetic genome. `tests/test_run.py` compares a seeded run with
 `tests/golden/tiny_run.json`; after a deliberate change of the model, regenerate it with
 `SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py`.

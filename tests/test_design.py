@@ -164,8 +164,32 @@ def test_qmc_refuses_a_number_of_points_that_is_not_a_power_of_2(n_points, match
 
 
 def test_qmc_refuses_a_block_off_its_boundary():
-    with pytest.raises(ValueError, match="multiple of --points"):
+    with pytest.raises(ValueError, match="start at a multiple of 8"):
         design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8, cursor_start=4)
+
+
+@pytest.mark.parametrize("points, block", [(8192, 0), (8192, 1), (16, 3)])
+@pytest.mark.parametrize("n_shards", [1, 2, 4, 8])
+def test_shards_cut_the_study_into_equal_balanced_blocks(points, block, n_shards):
+    """The shards of a study tile [block x points, (block+1) x points), each a block of
+    points/S points on its own boundary."""
+    blocks = [design.sobol_shard(points, block, k, n_shards) for k in range(n_shards)]
+    assert blocks[0][0] == block * points
+    assert all(n == points // n_shards and first % n == 0 for first, n in blocks)
+    assert all(a[0] + a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
+    assert blocks[-1][0] + blocks[-1][1] == (block + 1) * points
+
+
+@pytest.mark.parametrize("points, block, shard, n_shards, match", [
+    (12000, 0, 0, 8, "8192 or 16384"),
+    (8192, 0, 0, 6, "4 or 8 shards"),
+    (8, 0, 0, 16, "at most 8 shards"),
+    (8192, 0, 8, 8, "shards are 0 to 7"),
+    (8192, -1, 0, 1, "block must be >= 0"),
+])
+def test_sobol_shard_refuses_what_would_unbalance_the_study(points, block, shard, n_shards, match):
+    with pytest.raises(ValueError, match=match):
+        design.sobol_shard(points, block, shard, n_shards)
 
 
 def test_partition_outside_factorial_is_refused():

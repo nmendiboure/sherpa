@@ -70,11 +70,12 @@ fragments (`false`, `false` in 1.1).
 | 1.0 | 1.2.0 |
 |---|---|
 | `mpiexec -n N sherpa run … -P …` | `sherpa run … -w N` (a process pool on one node; default: one worker per physical core) |
-| `sherpa run -m qmc`, `-B` (sets kept), `--stride` | `sherpa scan -p N`: N Sobol points, a power of 2; shard K reads the K-th block of N points |
+| `sherpa run -m qmc`, `-B` (sets kept), `--stride` | `sherpa scan`: the Sobol points of the yaml (`scan: points:`, a power of 2, and `block:` to extend a study); S shards, a power of 2, read points/S each |
 | `sherpa run -m factorial`, `-B` (cap on the grid) | `sherpa grid`: every combination, no cap |
 | `sherpa run -m sequential` | `sherpa run`: the sets written in the yaml |
 | – | `-n N` (`--cells`) on `run`, `scan`, `grid` and `profile`: N cells instead of the yaml's `n_cells`, same uid |
-| Slurm: several tasks, possibly several nodes | Slurm: `--ntasks=1 --cpus-per-task=N`, one node; more nodes = more jobs (shards, parts) |
+| Slurm: several tasks, possibly several nodes | Slurm: one `sherpa` per node, `--cpus-per-task=N`; more nodes = more shards or parts, as a job array or one job of N nodes (srun). A job of several nodes running one `sherpa` is refused |
+| a failed job: `-E completed_datasets.tsv` and a new name | the same command again resumes the batch: the sets of its `completed_datasets.tsv` are skipped |
 | docopt | argparse: same commands, `sherpa <command> -h` |
 | `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |
 
@@ -90,7 +91,7 @@ After updating, reinstall with `pip install -e .`: the entry point moved to `she
 | `test_data/`, unpacked by hand outside the repository | `resources/`, unpacked in place by `bash/unpack_resources.sh`; `genomes/`, `hicmap/`, `kmerus/` are ignored by git |
 | one README holding everything | a short README, and `docs/`: model, usage, analysis, parallel, architecture |
 | – | `.run/` (PyCharm) and `.vscode/launch.json`: every command, ready to run, paths relative to the project |
-| `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh` | `bash/run_local.sh`, `bash/<cluster>/run*.sh`, `submit_scan.sh`, `submit_grid.sh`: one layout for every cluster, the yaml as an argument |
+| `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh`, paths of one account in every script | `bash/run_local.sh` and `bash/submit.sh JOB YAML [N] [AT_ONCE]` for every cluster; `bash/<cluster>/run*.sh` hold only the Slurm resources; the paths of a machine in `bash/site.sh`, ignored by git |
 | `yaml/`: the reference, `variants/`, `F/`, `X/` (`*_X1000.yaml`), `lee2016/` (`Can1DSB_L2R_*`) | `config/run/`, `config/scan/`, `config/grid/`: the folder is the command; every name is `<donors>_<filament>[__<param>...].yaml` (see [usage.md](usage.md)) |
 | grids `…__k_jump1__…`, `__mm_gap__`, `__S__`, `__S_stringency` | the yaml keys: `__k_jump1_max__`, `__mm_gap_rad51__`, `__reject_stringency_S` |
 | filament `LY260X8` | `LY260x8` |
