@@ -18,7 +18,7 @@ pat_plus = re.compile(LY_seq)
 pat_minus = re.compile(revcomp)
 
 # --- 2. Scan chromosome by chromosome ---
-fasta_path = "/home/adminico/Documents/projects-src/genomatch/test_data/S288c_genomes/S288c-Lys2-Can1.fa"
+fasta_path = "resources/genomes/S288c-Lys2-Can1.fa"
 with open(fasta_path, encoding="utf-8") as fasta_file:
     for rec in FastaIterator(fasta_file):
         chrom = rec.id
@@ -49,7 +49,7 @@ with open(fasta_path, encoding="utf-8") as fasta_file:
 
 
 
-fasta_path2 = "/home/adminico/Documents/projects-src/sherpa/test_data/S288c_genomes/S288c-Lys2.fa"
+fasta_path2 = "resources/genomes/S288c-Lys2.fa"
 records = list(SeqIO.parse(fasta_path2, "fasta"))
 for rec in records:
     chrom = rec.id

@@ -32,7 +32,8 @@ class Aggregate(AbstractCommand):
         if not exists(self.args.simu):
             raise FileNotFoundError(f"Directory not found: {self.args.simu}")
         ag.main(
-            simu_dir=self.args.simu,
+            # the uid is the folder's name: drop the trailing "/" that shell completion adds
+            simu_dir=os.path.normpath(self.args.simu),
             plot_format=self.args.format,
             kmerus_path=self.args.kmerus,
         )
@@ -55,7 +56,7 @@ class Compress(AbstractCommand):
                        help="remove the simulation folder once archived")
 
     def execute(self):
-        simu_dir = self.args.simu
+        simu_dir = os.path.normpath(self.args.simu)     # <uid>/ would archive as ".tar"
         rm = self.args.remove
         if not exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")

@@ -1,6 +1,6 @@
 parameters:
   # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
-  # l_X length (nt); see README, "Naming of parameters".
+  # l_X length (nt); see docs/model.md, "Parameters".
 #  force_seed: 275016858
 
   # --- Time discretization ----------------------------------------------

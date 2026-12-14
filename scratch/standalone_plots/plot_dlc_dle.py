@@ -71,7 +71,7 @@ def plot_mean_with_sd_hours(
 if __name__ == "__main__":
     # DLC
     plot_mean_with_sd_hours(
-        "/home/adminico/Documents/projects-src/sherpa/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
+        "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
         "DLC_WT_LYS2_only_2kb(LY)_AP_SEM.pdf",
         title="DLC (mean ± SEM)",
         ylabel="Proportion of D-loop (%)",
@@ -80,7 +80,7 @@ if __name__ == "__main__":
 
     # DLE
     plot_mean_with_sd_hours(
-        "/home/adminico/Documents/projects-src/sherpa/test_data/dle/DLE_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
+        "resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
         "DLE_WT_LYS2_only_2kb(LY)_AP_SEM.pdf",
         title="DLE (mean ± SEM)",
         ylabel="Extended D-loops (%)",

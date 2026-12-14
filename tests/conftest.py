@@ -1,7 +1,7 @@
 """Shared fixtures: a tiny synthetic genome, its kmerus and a run configuration.
 
 Everything is built in a temporary directory from fixed seeds, so the tests need
-neither test_data/ archives nor cooler: three random chromosomes of 30 kb, a
+neither resources/ archives nor cooler: three random chromosomes of 30 kb, a
 copy of the filament sequence inserted on chr2 as the donor, and a synthetic
 Hi-C map (intra-chromosomal decay, uniform inter-chromosomal floor).
 """

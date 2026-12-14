@@ -206,7 +206,7 @@ def _sanitize_param(k, v):
 
 def _coherent(params: dict) -> bool:
     """False for a parameter set the model refuses: D-loops dropped on a jump
-    while the fragments, less stable, are kept (README, 'Moves of the filament').
+    while the fragments, less stable, are kept (docs/model.md, 'Moves of the filament').
     The design generators skip such points, so a grid may list every value of
     frags_on_move and dloops_on_move."""
     return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")

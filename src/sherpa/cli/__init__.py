@@ -13,11 +13,13 @@ from sherpa.cli.records import Aggregate, Compress, Extract, Merge
 from sherpa.cli.simulate import Kmerize, Profile, Run
 
 DESCRIPTION = """
-Comprehensive stochastic model to gain insight of homology search process during DSB (DNA Double Strand Break).
-The model is based on the assumption that the search process is a random walk on the DNA sequence.
-The model is able to simulate the search process of a single-stranded DNA (ssDNA), called Nucleo-Protein Filament (NPF).
+SHERPA simulates the homology search of a Rad51-ssDNA filament after a double-strand break in
+budding yeast, one cell at a time, from the break to the extension of a D-loop. It pools thousands
+of cells into D-loop capture (DLC), D-loop extension (DLE) and 4C-like profiles, and calibrates the
+model against the measured ones.
 
-`sherpa <command> -h` lists the options of one command.
+Typical order: kmerize once, run, then importance and calibrate on a batch.
+`sherpa <command> -h` lists the options of one command. Documentation: README.md and docs/.
 """
 
 # Subcommands in the order `sherpa -h` lists them: build, simulate, collect, analyse.
