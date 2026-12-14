@@ -42,7 +42,9 @@ def sherpa(monkeypatch, *argv):
 
 
 def run(monkeypatch, tiny_genome, config, outdir, *extra):
-    sherpa(monkeypatch, "run", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
+    """`sherpa run`, or `sherpa scan` when extra holds a design (-m)."""
+    command = "scan" if "-m" in extra else "run"
+    sherpa(monkeypatch, command, "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
            "-o", outdir, "-y", config, "-N", "batch", *extra)
     return join(outdir, "batch")
 
@@ -130,6 +132,20 @@ def test_tmpdir_writes_on_scratch(monkeypatch, tiny_genome, make_config, tmp_pat
                 "-A", "-T", scratch)
     assert len(glob.glob(join(batch, "*.tar"))) == 1
     assert not os.listdir(scratch)
+
+
+def test_cells_overrides_the_yaml(monkeypatch, tiny_genome, make_config, tmp_path):
+    """-n 2 runs 2 cells of a 4-cell yaml, under the same uid; the batch's yaml copy says 2."""
+    config = make_config()
+    full = run(monkeypatch, tiny_genome, config, tmp_path / "full", "-K")
+    short = run(monkeypatch, tiny_genome, config, tmp_path / "short", "-K", "-n", "2")
+    (sim,) = sim_dirs(short)
+    assert [basename(d) for d in sim_dirs(full)] == [basename(sim)]
+    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 2
+    space = pd.read_csv(join(short, "parameters_space.tsv"), sep="\t")
+    assert space["n_cells"].tolist() == [2]
+    with open(join(short, basename(config))) as fh:
+        assert "n_cells: 2" in fh.read()
 
 
 def test_run_on_one_worker_runs_in_this_process(monkeypatch, tiny_genome, make_config, tmp_path):

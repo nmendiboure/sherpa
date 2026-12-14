@@ -12,7 +12,7 @@ import pytest
 import sherpa.cli as main
 
 COMMANDS = ["aggregate", "compress", "kmerize", "merge", "extract", "importance",
-            "calibrate", "compare", "combine", "profile", "run"]
+            "calibrate", "compare", "combine", "profile", "run", "scan"]
 
 
 def parse(command: str, argv: list[str]) -> dict:
@@ -34,20 +34,17 @@ RUN_REQUIRED = ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-y", "conf.yaml"]
 def test_run_defaults():
     a = parse("run", RUN_REQUIRED)
     assert (a["fasta"], a["kmerus"], a["outdir"], a["yaml"]) == ("g.fa", "kmerus", "out", "conf.yaml")
-    assert a["mode"] == "sequential"
-    assert a["budget"] == 4000
-    assert a["name"] is None and a["tmpdir"] is None and a["stride"] is None
+    assert a["cells"] is None
+    assert a["name"] is None and a["tmpdir"] is None
     assert a["workers"] is None and a["hyperthreads"] is False
-    assert a["existing"] == []
     assert not a["aggregate"] and not a["compress"] and not a["keep_traj"]
-    assert (a["cursor_start"], a["shard_id"], a["n_shards"]) == (0, 0, 1)
-    assert (a["part_id"], a["n_parts"]) == (0, 1)
+    # the design options belong to `scan`
+    assert not {"budget", "existing", "stride", "cursor_start", "shard_id", "part_id"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
-    (["-B", "10"], "budget", 10),
-    (["--budget", "10"], "budget", 10),
-    (["-m", "qmc"], "mode", "qmc"),
+    (["-n", "1"], "cells", 1),
+    (["--cells", "50"], "cells", 50),
     (["-N", "X0100"], "name", "X0100"),
     (["-w", "4"], "workers", 4),
     (["--workers", "4"], "workers", 4),
@@ -57,45 +54,79 @@ def test_run_defaults():
     (["-C"], "compress", True),
     (["-K"], "keep_traj", True),
     (["--keep-traj"], "keep_traj", True),
-    (["-c", "4096"], "cursor_start", 4096),
-    (["--stride", "512"], "stride", 512),
-    (["-E", "a.tsv", "-E", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
-    (["-E", "a.tsv", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
 ])
 def test_run_options(argv, key, value):
     assert parse("run", RUN_REQUIRED + argv)[key] == value
 
 
-def test_run_qmc_shards():
-    a = parse("run", RUN_REQUIRED + ["-m", "qmc", "--shard-id", "2", "--n-shards", "4"])
+def test_scan_defaults():
+    a = parse("scan", RUN_REQUIRED + ["-m", "qmc"])
+    assert a["mode"] == "qmc" and a["budget"] == 4000 and a["existing"] == [] and a["stride"] is None
+    assert (a["cursor_start"], a["shard_id"], a["n_shards"]) == (0, 0, 1)
+    assert (a["part_id"], a["n_parts"]) == (0, 1)
+    assert a["cells"] is None and a["workers"] is None
+
+
+@pytest.mark.parametrize("argv, key, value", [
+    (["-B", "10"], "budget", 10),
+    (["--budget", "10"], "budget", 10),
+    (["-c", "4096"], "cursor_start", 4096),
+    (["--stride", "512"], "stride", 512),
+    (["-E", "a.tsv", "-E", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
+    (["-E", "a.tsv", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
+    (["-n", "10"], "cells", 10),
+    (["-w", "4"], "workers", 4),
+    (["-A"], "aggregate", True),
+])
+def test_scan_options(argv, key, value):
+    assert parse("scan", RUN_REQUIRED + ["-m", "qmc"] + argv)[key] == value
+
+
+def test_scan_qmc_shards():
+    a = parse("scan", RUN_REQUIRED + ["-m", "qmc", "--shard-id", "2", "--n-shards", "4"])
     assert (a["mode"], a["shard_id"], a["n_shards"]) == ("qmc", 2, 4)
 
 
-def test_run_factorial_parts():
-    a = parse("run", RUN_REQUIRED + ["-m", "factorial", "--part-id", "1", "--n-parts", "3"])
-    assert (a["part_id"], a["n_parts"]) == (1, 3)
+def test_scan_factorial_parts():
+    a = parse("scan", RUN_REQUIRED + ["-m", "factorial", "--part-id", "1", "--n-parts", "3"])
+    assert (a["mode"], a["part_id"], a["n_parts"]) == ("factorial", 1, 3)
 
 
-def test_run_requires_its_inputs():
+@pytest.mark.parametrize("command", ["run", "scan"])
+def test_run_and_scan_require_their_inputs(command):
     with pytest.raises(SystemExit):
-        parse("run", ["-f", "g.fa", "-k", "kmerus", "-o", "out"])
+        parse(command, ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-m", "qmc"])
 
 
-@pytest.mark.parametrize("argv", [["-m", "sobol"], ["-B", "ten"], ["-w", "two"],
-                                  ["-w", "2", "--hyperthreads"],
-                                  ["--stride", "1.5"], ["--no-such-option"]])
-def test_run_refuses_bad_values(argv, capsys):
+@pytest.mark.parametrize("command, argv", [
+    ("run", ["-B", "10"]), ("run", ["--shard-id", "1"]), ("run", ["-n", "ten"]),
+    ("run", ["-w", "two"]), ("run", ["-w", "2", "--hyperthreads"]), ("run", ["--no-such-option"]),
+    ("scan", []), ("scan", ["-m", "sequential"]), ("scan", ["-m", "sobol"]),
+    ("scan", ["-m", "qmc", "-B", "ten"]), ("scan", ["-m", "qmc", "--stride", "1.5"]),
+])
+def test_run_and_scan_refuse_bad_values(command, argv, capsys):
     with pytest.raises(SystemExit) as exit_:
-        parse("run", RUN_REQUIRED + argv)
+        parse(command, RUN_REQUIRED + argv)
     assert exit_.value.code == 2
     assert "error" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("argv", [["-P", "cells"], ["-P", "datasets"], ["--parallelize-on", "cells"]])
-def test_run_refuses_the_mpi_option(argv, capsys):
-    """-P is gone with MPI: an old command line stops with what to do instead."""
+def test_run_sends_designs_to_scan(capsys):
+    """`run -m qmc` was the old way: it stops and names `sherpa scan`."""
     with pytest.raises(SystemExit) as exit_:
-        parse("run", RUN_REQUIRED + argv)
+        parse("run", RUN_REQUIRED + ["-m", "qmc"])
+    assert exit_.value.code == 2
+    err = capsys.readouterr().err
+    assert "is gone" in err and "sherpa scan" in err
+
+
+@pytest.mark.parametrize("command", ["run", "scan"])
+@pytest.mark.parametrize("argv", [["-P", "cells"], ["-P", "datasets"], ["--parallelize-on", "cells"]])
+def test_run_refuses_the_mpi_option(command, argv, capsys):
+    """-P is gone with MPI: an old command line stops with what to do instead."""
+    mode = ["-m", "qmc"] if command == "scan" else []
+    with pytest.raises(SystemExit) as exit_:
+        parse(command, RUN_REQUIRED + mode + argv)
     assert exit_.value.code == 2
     err = capsys.readouterr().err
     assert "is gone" in err and "mpiexec" in err

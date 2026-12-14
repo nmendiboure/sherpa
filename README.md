@@ -85,7 +85,8 @@ The same steps, and every other command, are ready to run from PyCharm (`.run/`)
 
 ```
 genome .fa + Hi-C .mcool ──kmerize──> kmerus/                       once per genome × resolution
-yaml + genome + kmerus ────run──────> OUT/NAME/<uid>/                one uid per parameter set
+yaml + genome + kmerus ────run──────> OUT/NAME/<uid>/                one parameter set
+                       ────scan─────> OUT/NAME/<uid>/ ...            many sets (QMC, factorial grid)
                            -A or aggregate ──> <uid>/records/aggregated/ + <uid>/plots/
 many jobs (shards, parts) ──extract, merge──> one batch
 batch ──importance──> what each parameter does (no data)
@@ -100,8 +101,9 @@ calibrations ──compare / combine──> across designs / across constructs
 | Command | Typical call | Does |
 |---|---|---|
 | `kmerize` | `sherpa kmerize -b 5kb -k 8 -g G.fa -m H.mcool -o resources/kmerus` | k-mer index of the genome on the Hi-C bins |
-| `run` | `sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -A` | simulates every parameter set of the yaml |
-| `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT` | one run under cProfile |
+| `run` | `sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -A` | simulates the parameter set of the yaml (`-n 1 -w 1`: one cell, for a debugger) |
+| `scan` | `sherpa scan -m qmc -B 500 -f G.fa -k KMERUS -y X.yaml -o OUT -N NAME -A -C` | simulates a design: QMC draws or a factorial grid |
+| `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT -n 200` | one run under cProfile |
 | `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS` | pools the cells of one parameter set, draws the figures |
 | `compress` / `extract` | `sherpa extract -b OUT/NAME` | `<uid>/` ↔ `<uid>.tar` |
 | `merge` | `sherpa merge -o OUT/NAME_merged -b OUT/NAME` | one batch from several runs, shards or parts |

@@ -5,8 +5,8 @@
 #   sbatch bash/in2p3/run_htc.sh                       yaml/Lys2_LY.yaml, sequential
 #   sbatch --export=ALL,YAML=$PWD/yaml/variants/Lys2_L.yaml bash/in2p3/run_htc.sh
 #   sbatch --export=ALL,YAML=$PWD/yaml/X/Lys2_LY_X1000.yaml,MODE=qmc,BUDGET=500 bash/in2p3/run_htc.sh
-# Optional variables: YAML, MODE (sequential | factorial | qmc), BUDGET (-B), NAME (-N),
-# FASTA, KMERUS, OUTDIR.
+# Optional variables: YAML, MODE (sequential runs `sherpa run`; qmc or factorial runs `sherpa scan`),
+# BUDGET (-B, for scan), NAME (-N), FASTA, KMERUS, OUTDIR.
 #SBATCH --job-name=sherpa_run
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
@@ -53,14 +53,15 @@ echo "          yaml   $YAML"
 echo "          kmerus $KMERUS"
 echo "          batch  $OUTDIR/$NAME"
 
-if ! python3 -m sherpa run \
+# sequential: the sets of the yaml (sherpa run); qmc, factorial: a design (sherpa scan)
+if [ "$MODE" = sequential ]; then CMD=(run); else CMD=(scan -m "$MODE" -B "$BUDGET"); fi
+
+if ! python3 -m sherpa "${CMD[@]}" \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \
         -o "$OUTDIR" \
         -N "$NAME" \
-        -m "$MODE" \
-        -B "$BUDGET" \
         -w "$SLURM_CPUS_PER_TASK" \
         -A -C "${TMP_ARGS[@]}"; then
     echo "[$(date)] Run FAILED"

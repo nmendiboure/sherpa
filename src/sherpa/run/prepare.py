@@ -2,6 +2,7 @@
 """
 
 import os
+import re
 import shutil
 from datetime import datetime
 from os.path import join
@@ -22,8 +23,26 @@ def _require(path: str) -> None:
         raise FileNotFoundError(f"File not found: {path}")
 
 
+def _override_n_cells(yaml_data: dict, cells: int, batch_yaml: str) -> None:
+    """--cells: run `cells` cells per simulation instead of the yaml's n_cells. The copy of the
+    yaml in the batch says so too, comments kept. n_cells is not part of the uid."""
+    if cells < 1:
+        raise ValueError(f"--cells must be >= 1 (got {cells})")
+    yaml_data["parameters"]["n_cells"] = cells
+    with open(batch_yaml, encoding="utf-8") as fh:
+        text = fh.read()
+    text, n = re.subn(r"^(\s*n_cells:\s*)[^#\n]*?(\s*(#.*)?)$", rf"\g<1>{cells}\g<2>", text,
+                      count=1, flags=re.M)
+    if n == 0:
+        raise ValueError(f"no n_cells line in {batch_yaml}")
+    with open(batch_yaml, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    print(f"[CMD] :: [INFO ] : --cells: {cells} cells per simulation instead of the yaml's",
+          flush=True)
+
+
 def prepare_simulation_data(args):
-    """Common setup for Profile and Run commands"""
+    """Common setup for the run, scan and profile commands."""
     now = datetime.now()
     current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
 
@@ -46,6 +65,10 @@ def prepare_simulation_data(args):
 
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
+
+    cells = getattr(args, "cells", None)
+    if cells is not None:
+        _override_n_cells(yaml_data, cells, join(path_to_batch, os.path.basename(path_to_yaml)))
 
     kmerus: km.Kmerus = km.Kmerus(path_to_kmerus)
     ksize = kmerus.ksize

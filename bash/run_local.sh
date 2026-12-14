@@ -9,7 +9,8 @@
 # Arguments: YAML [GENOME [BIN]], GENOME a file name of resources/genomes/ without .fa (it must
 # carry the donors of the YAML), BIN a resolution of the Hi-C map. The kmerus is built the
 # first time (a few seconds). Optional variables: WORKERS (-w), NAME (-N), OUTDIR, EXTRA (more
-# options of `sherpa run`, e.g. EXTRA="-K" to keep the per-cell files).
+# options of `sherpa run`: EXTRA="-n 100" for a quick try on 100 cells, EXTRA="-K" to keep the
+# per-cell files).
 # Run bash/unpack_resources.sh once before.
 
 set -euo pipefail
