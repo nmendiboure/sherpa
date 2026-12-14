@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sherpa"
-version = "0.1.0"
+version = "1.0.1"
 description = "Stochastic Homology Exploration and Recognition Pathway Analysis"
 dynamic = ["dependencies"]
 readme = "README.md"
-license = {text = "GPLv3"}
+license = {text = "AGPL-3.0-only"}
 authors = [
     {name = "Nicolas Mendiboure", email = "nicolas.mendiboure@ens-lyon.fr"}
 ]

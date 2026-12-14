@@ -1,0 +1,24 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Lee 2016 L2R pool24" type="PythonConfigurationType" factoryName="Python" folderName="3 run reference (MPI)">
+    <module name="sherpa" />
+    <option name="ENV_FILES" value="" />
+    <option name="INTERPRETER_OPTIONS" value="" />
+    <option name="PARENT_ENVS" value="true" />
+    <envs>
+      <env name="PYTHONUNBUFFERED" value="1" />
+    </envs>
+    <option name="SDK_HOME" value="" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="IS_MODULE_SDK" value="true" />
+    <option name="ADD_CONTENT_ROOTS" value="true" />
+    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/bash/mpi_run.py" />
+    <option name="PARAMETERS" value="run -f $USER_HOME$/sherpa-data/S288c_genomes/lee2016/S288c-Leu2-pool24.fa -k $USER_HOME$/sherpa-data/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw.npz -y $PROJECT_DIR$/yaml/lee2016/Can1DSB_L2R_pool24.yaml -o $USER_HOME$/sherpa-data/outputs -N ref_Can1DSB_L2R_pool24 -A -P cells" />
+    <option name="SHOW_COMMAND_LINE" value="false" />
+    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="MODULE_MODE" value="false" />
+    <option name="REDIRECT_INPUT" value="false" />
+    <option name="INPUT_FILE" value="" />
+    <method v="2" />
+  </configuration>
+</component>
