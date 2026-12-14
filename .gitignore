@@ -33,5 +33,22 @@ venv/
 # Logs (Slurm output_*.log / error_*.log when a job is launched from the repository)
 *.log
 
+# resources/: only the shipped files are versioned (README, archives, measured curves,
+# filament sequences). Everything else -- genomes/, the unpacked Hi-C, kmerus/, any index or
+# cache a command writes there -- is ignored. A new kind of input must be listed here.
+resources/*
+!resources/README.md
+!resources/*.7z
+!resources/*.yaml
+!resources/dlc/
+!resources/dle/
+!resources/4c/
+!resources/hicmap/
+resources/hicmap/*
+!resources/hicmap/*.7z
+
+# Outputs of the IDE run configurations
+outputs/
+
 # OS
 .DS_Store

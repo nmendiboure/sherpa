@@ -146,7 +146,7 @@ sherpa merge -o OUT/X_LY_merged -b OUT/X_LY
 ```
 
 ```bash
-sherpa calibrate -b OUT/X_LY_merged -n DLC_JS --dlc "test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
+sherpa calibrate -b OUT/X_LY_merged -n DLC_JS --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
 ```
 
 `merge` finds every `part_*/` or `shard_*/` folder under `-b`, whatever its depth.

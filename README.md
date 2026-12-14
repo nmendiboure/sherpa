@@ -46,34 +46,35 @@ sherpa -v
 
 ## Quick start
 
-The test data ship as `.7z` archives in `test_data/`. Unpack them outside the repository (`7z` comes
-with `p7zip`: `sudo apt install p7zip-full`, or `brew install p7zip`):
+Everything the model needs is in [`resources/`](resources/README.md): genomes, Hi-C map, measured
+curves. The large files ship compressed; unpack them in place once (`7z` comes with `p7zip`:
+`sudo apt install p7zip-full`, or `brew install p7zip`):
 
 ```bash
-7z x test_data/S288c_genomes.7z -o$HOME/sherpa-data && 7z x test_data/AD265_AD266_mcool.7z -o$HOME/sherpa-data/hic
+bash bash/unpack_resources.sh
 ```
 
 **1. Index the genome** on the Hi-C bins, once per genome and resolution (under a minute, 200 MB):
 
 ```bash
-sherpa kmerize -b 5kb -k 8 -g ~/sherpa-data/S288c_genomes/S288c-Lys2.fa -m ~/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o ~/sherpa-data/kmerus
+sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o resources/kmerus
 ```
 
-**2. Simulate.** The reference configuration runs 5,000 cells; take a copy with 50:
+**2. Simulate** a demo copy of the reference configuration (200 cells instead of 5,000):
 
 ```bash
-sed 's/n_cells: 5000/n_cells: 50/' yaml/Lys2_LY.yaml > ~/sherpa-data/test.yaml
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz -y yaml/demo/Lys2_LY.yaml -o outputs -N demo_Lys2_LY -A
 ```
 
-```bash
-sherpa run -f ~/sherpa-data/S288c_genomes/S288c-Lys2.fa -k ~/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz -y ~/sherpa-data/test.yaml -o ~/sherpa-data/outputs -N test -A
-```
+About 0.4 s per cell on one core. To use several cores, prefix with `mpiexec -n 4` and add `-P cells`
+(see [docs/parallel.md](docs/parallel.md)).
 
-About 0.4 s per cell on one core. To use several cores, prefix with `mpiexec -n 4` and add `-P cells`.
-
-**3. Look** at `~/sherpa-data/outputs/test/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
+**3. Look** at `outputs/demo_Lys2_LY/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
 profiles, D-loop histograms and a few single-cell trajectories. The numbers behind them are in
 `<uid>/records/aggregated/`.
+
+The same steps, and every other command, are ready to run as PyCharm (`.run/`) and VS Code
+(`.vscode/launch.json`) configurations. `resources/kmerus/` and `outputs/` are ignored by git.
 
 ## Pipeline
 
@@ -110,7 +111,7 @@ calibrations ──compare / combine──> across designs / across constructs
 |---|---|
 | `src/sherpa/` | the package: `commands.py` (CLI), `classes/` (one cell), `aggregate.py`, `plot.py`, `analysis/` |
 | `yaml/` | run configurations: reference, variants, factorial grids, calibration designs |
-| `test_data/` | genomes, Hi-C, measured DLC / DLE / 4C |
+| `resources/` | genomes, Hi-C map, measured DLC / DLE / 4C ([README](resources/README.md)) |
 | `bash/` | example scripts for a workstation and Slurm clusters |
 | `scratch/` | one-off scripts, not part of the package |
 

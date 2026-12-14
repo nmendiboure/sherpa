@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="$PROJECT_DIR$/bash/mpi_run.py" />
-    <option name="PARAMETERS" value="run -f $USER_HOME$/sherpa-data/S288c_genomes/S288c-Lys2.fa -k $USER_HOME$/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz -y $PROJECT_DIR$/yaml/variants/Lys2_L500.yaml -o $USER_HOME$/sherpa-data/outputs -N ref_Lys2_L500 -A -P cells" />
+    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz -y $PROJECT_DIR$/yaml/variants/Lys2_L500.yaml -o $PROJECT_DIR$/outputs -N ref_Lys2_L500 -A -P cells" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="false" />

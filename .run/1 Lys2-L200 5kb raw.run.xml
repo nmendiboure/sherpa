@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa.main" />
-    <option name="PARAMETERS" value="kmerize -b 5kb -k 8 -g $USER_HOME$/sherpa-data/S288c_genomes/S288c-Lys2-L200.fa -m $USER_HOME$/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o $USER_HOME$/sherpa-data/kmerus" />
+    <option name="PARAMETERS" value="kmerize -b 5kb -k 8 -g $PROJECT_DIR$/resources/genomes/S288c-Lys2-L200.fa -m $PROJECT_DIR$/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o $PROJECT_DIR$/resources/kmerus" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

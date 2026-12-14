@@ -7,11 +7,14 @@ and what they write.
 
 | Input | Format | Where |
 |---|---|---|
-| genome | FASTA, chromosomes named `chr1`…`chr16` as in the Hi-C map | `test_data/S288c_genomes.7z` |
-| Hi-C map | multi-resolution `.mcool` | `test_data/AD265_AD266_mcool.7z` (1, 2, 4, 5, 8, 10, 20, 40 kb) |
+| genome | FASTA, chromosomes named `chr1`…`chr16` as in the Hi-C map | `resources/genomes/` (from `S288c_genomes.7z`) |
+| Hi-C map | multi-resolution `.mcool` | `resources/hicmap/` (from `AD265_AD266_mcool.7z`; 1, 2, 4, 5, 8, 10, 20, 40 kb) |
 | configuration | YAML, see below | `yaml/` |
-| measured DLC, DLE | TSV `time_hour  time_frac  mean  sd  n` | `test_data/dlc/`, `test_data/dle/` |
-| measured 4C | TSV `chr  chr_bins  genome_bins  frequency` | `test_data/4c/` |
+| measured DLC, DLE | TSV `time_hour  time_frac  mean  sd  n` | `resources/dlc/`, `resources/dle/` |
+| measured 4C | TSV `chr  chr_bins  genome_bins  frequency` | `resources/4c/` |
+
+Unpack the archives once with `bash bash/unpack_resources.sh`; [resources/README.md](../resources/README.md)
+describes every file.
 
 The genome must carry the donors of the configuration: use `S288c-Lys2-Can1.fa` for a LYS2 + CAN1
 configuration, `S288c-Lys2-L200.fa` for L200, and so on.
