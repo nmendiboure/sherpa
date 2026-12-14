@@ -55,7 +55,6 @@ donors:
 | `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `-m factorial` |
 | `yaml/X/` | calibration designs, one per construct, same `parameters` block | `-m qmc` |
 | `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `-m sequential` |
-| `yaml/demo/` | small copies of the above (100 to 250 cells, a 6×6 grid), used by the IDE configurations | as their source |
 
 | Filament | Length (nt) | What it is |
 |---|---|---|

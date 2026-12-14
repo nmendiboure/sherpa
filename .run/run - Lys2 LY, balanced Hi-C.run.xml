@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Lys2 LY shard 1" type="PythonConfigurationType" factoryName="Python" folderName="design (QMC)">
+  <configuration default="false" name="Lys2 LY, balanced Hi-C" type="PythonConfigurationType" factoryName="Python" folderName="run">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/demo/X_Lys2_LY.yaml -o $PROJECT_DIR$/outputs -N X_demo_Lys2_LY/shard_1 -A -m qmc -B 12 --shard-id 1 --n-shards 2" />
+    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_balanced -y $PROJECT_DIR$/yaml/Lys2_LY.yaml -o $PROJECT_DIR$/outputs -N Lys2_LY_balanced -A" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />
