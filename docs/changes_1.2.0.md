@@ -36,7 +36,7 @@ What a move of the filament does:
 | 1 | – | `drop`, `keep` |
 | 2 | `true`, `false` | `drop`, `drop` |
 | – | `false`, `true` | `keep`, `anchor` |
-| – | `true`, `true` | `drop`, `anchor` (default) |
+| – | `true`, `true` | `drop`, `anchor` |
 
 1.1 could not keep the D-loops on a move. 1.2.0 refuses to drop the D-loops while keeping the
 fragments (`false`, `false` in 1.1).
@@ -75,3 +75,16 @@ fragments (`false`, `false` in 1.1).
 | `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |
 
 After updating, reinstall with `pip install -e .`: the entry point moved to `sherpa.cli:main`.
+
+## Repository
+
+`v1.0.1` (branch `main`) already has `resources/`, `docs/`, the demos and the IDE configurations;
+1.2.0 has the same layout, with its own scripts and configurations (no MPI).
+
+| 1.0.0 | 1.2.0 |
+|---|---|
+| `test_data/`, unpacked by hand outside the repository | `resources/`, unpacked in place by `bash/unpack_resources.sh`; `genomes/`, `hicmap/`, `kmerus/` are ignored by git |
+| one README holding everything | a short README, and `docs/`: model, usage, analysis, parallel, architecture |
+| – | `yaml/demo/`: small copies of the reference, variants, a 6×6 grid and three QMC designs |
+| – | `.run/` (PyCharm) and `.vscode/launch.json`: every command, ready to run, paths relative to the project |
+| `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh` | `bash/run_local.sh`, `bash/<cluster>/run*.sh`, `submit_qmc.sh`, `submit_factorial.sh`: one layout for every cluster, the yaml as an argument |

@@ -1,148 +1,54 @@
-
-# dir
-
-data/records/
-data/inputs/tables/
-data/inputs/matrix/
-data/inputs/index/
-
-
-data/inputs/*.pkl
-data/inputs/*.png
-
-cosmohs/cython/*.so
-cosmohs/cython/*.c
-cosmohs/cython/*.cpp
-
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-
-# C extensions
 *.so
 
-# Distribution / packaging
-.Python
-
-.idea/
-
+# Packaging (pip install -e ., python -m build)
 build/
-develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-pip-wheel-metadata/
-share/python-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
+.eggs/
 
-# PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit scratch / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
+# Tests, coverage, notebooks
 .pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
 
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
-*.log
-local_settings.py
-db.sqlite3
-db.sqlite3-journal
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# PyBuilder
-target/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
-# pyenv
-.python-version
-
-# pipenv
-#   According to pypa/pipenv#598, it is recommended to include Pipfile.lock in version control.
-#   However, in case of collaboration, if having platform-specific dependencies or dependencies
-#   having no cross-platform support, pipenv may install dependencies that don't work, or not
-#   install all needed dependencies.
-#Pipfile.lock
-
-# PEP 582; used by e.g. github.com/David-OConnor/pyflow
-__pypackages__/
-
-# Celery stuff
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
+# Virtual environments
 .env
-.venv
-env/
+.venv/
 venv/
-ENV/
-env.bak/
-venv.bak/
 
-# Spyder project settings
-.spyderproject
-.spyproject
+# IDEs: the shared run configurations (.run/, .vscode/launch.json) are versioned,
+# personal settings are not
+.idea/
+.vscode/*
+!.vscode/launch.json
 
-# Rope project settings
-.ropeproject
+# Claude Code: local settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
 
-# mkdocs documentation
-/site
+# Logs (Slurm output_*.log / error_*.log when a job is launched from the repository)
+*.log
 
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
+# resources/: only the shipped files are versioned (README, archives, measured curves,
+# filament sequences). Everything else -- genomes/, the unpacked Hi-C, kmerus/, any index or
+# cache a command writes there -- is ignored. A new kind of input must be listed here.
+resources/*
+!resources/README.md
+!resources/*.7z
+!resources/*.yaml
+!resources/dlc/
+!resources/dle/
+!resources/4c/
+!resources/hicmap/
+resources/hicmap/*
+!resources/hicmap/*.7z
 
-# Pyre type checker
-.pyre/
+# Outputs of the IDE run configurations
+outputs/
+
+# OS
+.DS_Store

@@ -1,0 +1,112 @@
+# Demo copy of yaml/variants/Lys2-L200_LY.yaml: 200 cells instead of 10,000. Everything else is identical.
+parameters:
+  # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
+  # l_X length (nt); see docs/model.md, "Parameters".
+#  force_seed: 275016858
+
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
+  n_hours: 8
+  dt: 2
+  capture_every_min: 2
+
+  # --- Kinetic rates ----------------------------------------------------
+  k_on:      1.2
+  k_off1:    0.7
+  k_dloop:   0.2
+
+  k_dext:    0.2
+  k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
+  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= l_flap, Rad1-Rad10) before kdext; placeholder, not fitted
+  l_flap:    30      # shortest 3' tail (nt) that needs a clip; shorter ones Pol delta trims (Paques & Haber 1997); fixed
+
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7
+  mm_gap_rad51: 4
+  l_commit: 20      # koff1 plateau and min matched length to invade (Qi 2015: ~15 nt)
+
+  # koff2 = k_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
+  # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
+  # probability 1/2, and koff2 halves every l_half nt around it.
+  l_mid: 93
+  l_half: 25
+  reject_stringency_S: 1.3
+
+  # --- Filament cis/trans telegraph -------------------------------------
+
+  k_jump1_max: 0.16
+  k_jump2:     0.05
+  tau_open:    180
+
+  # --- HO cut -> filament onset (min) -------------------------------------
+
+  tau_cut: 22
+  v_resec:   65
+
+  # --- Other -------------------------------------------------------------
+  hic_epsilon: 0.01
+  kmer_spacing: 1
+  rdh54_per_kb: 5
+  rdh54_blocks_elongation: true
+  n_cells: 200
+  frags_on_move:  drop     # drop | keep: what a jump of the filament does to its fragments
+  dloops_on_move: anchor   # drop | keep | anchor: same for its D-loops (anchor = no jump while one exists)
+  seed_zero: 1999
+
+plots:
+  format: pdf
+  traj:
+    n: 5
+    list:
+      - n_bp_offtarget
+      - mobility
+      - n_bp_total
+      - n_bp_ontarget
+      - occupancy_states_cell
+      - bins_contacts_cell
+
+  aggr:
+    crosslinkers            : [250, 500, 1000, 2000]
+    dlc_smoothing           : 1
+    step_4c_hour            : [2, 4, 6, 8]
+    step_4c_smoothing       : 4
+    convolution_4c          : 4
+    bin_size_4c             : 1_000
+
+    donor_ratios:
+      - L200/LYS2
+
+    list:
+      - 4c_profiles
+      - bins_contacts_aggregated
+      - bins_contacts_dloops_aggregated
+      - dlc_aggregated
+      - dloops_sizes_hist
+      - dloops_period_hist
+      - dloops_bins_hist
+      - dloops_bins_grouped_hist
+      - ecdf
+      - fraction_bp_total
+      - fraction_bp_offtarget
+      - fraction_bp_donors
+      - log10_ontarget_offtarget_frac_bp
+      - inter_donors_dlc
+      - inter_donors_dle
+
+filament:
+  name: LY
+  sequence: ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAACAAGAACCTTATACGAAACAAGCTACATATTCGTTACAGCTACCTCAGCTCGATGTGCCTCATGATAGTTTTTCTAACAAATACGCTGTCGCTTTGAGTGTATGGGCTGCATTGATATATAGAGTAACCGGTGACGATGATATTGTTCTTTATATTGCGAATAACAAAATCTTAAGATTCAATATTCAACCAACGTGGTCATTTAATGAGCTGTATTCTACAATTAACAATGAGTTGAACAAGCTCAATTCTATTGAGGCCAATTTTTCCTTTGACGAGCTAGCTGAAAAAATTCAAAGTTGCCAAGATCTGGAAAGGACCCCTCAGTTGTTCCGTTTGGCCTTTTTGGAAAACCAAGATTTCAAATTAGACGAGTTCAAGCATCATTTAGTGGACTTTGCTTTGAATTTGGATACCAGTAATAATGCGCATGTTTTGAACTTAATTTATAACAGCTTACTGTATTCGAATGAAAGAGTAACCATTGTTGCGGACCAATTTACTCAATATTTGACTGCTGCGCTAAGCGATCCATCCAATTGCATAACTAAAATCTCTCTGATCACCGCATCATCCAAGGATAGTTTACCTGATCCAACTAAGAACTTGGGCTGGTGCGATTTCGTGGGGTGTATTCACGACATTTTCCAGGACAATGCTGAAGCCTTCCCAGAGAGAACCTGTGTTGTGGAGACTCCAACACTAAATTCCGACAAGTCCCGTTCTTTCACTTATCGCGACATCAACCGCACTTCTAACATAGTTGCCCATTATTTGATTAAAACAGGTATCAAAAGAGGTGATGTAGTGATGATCTATTCTTCTAGGGGTGTGGATTTGATGGTATGTGTGATGGGTGTCTTGAAAGCCGGCGCAACCTTTTCAGTTATCGACCCTGCATATCCCCCAGCCAGACAAACCATTTACTTAGGTGTTGCTAAACCACGTGGGTTGATTGTTATTAGAGCTGCTGGACAATTGGATCAACTAGTAGAAGATTACATCAATGATGAATTGGAGATTGTTTCAAGAATCAATTCCATCGCTATTCAAGAAAATGGTACCATTGAAGGTGGCAAATTGGACAATGGCGAGGATGTTTTGGCTCCATATGATCACTACAAAGACACCAGAACAGGTGTTGTAGTTGGACCAGATTCCAACCCAACCCTATCTTTCACATCTGGTTCCGAAGGTATTCCTAAGGGTGTTCTTGGTAGACATTTTTCCTTGGCTTATTATTTCAATTGGATGTCCAAAAGGTTCAACTTAACAGAAAATGATAAATTCACAATGCTGAGCGGTATTGCACATGATCCAATTCAAAGAGATATGTTTACACCATTATTTTTAGGTGCCCAATTGTATGTCCCTACTCAAGATGATATTGGTACACCGGGCCGTTTAGCGGAATGGATGAGTAAGTATGGTTGCACAGTTACCCATTTAACACCTGCCATGGGTCAATTACTTACTGCCCAAGCTACTACACCATTCCCTAAGTTACATCATGCGTTCTTTGTGGGTGACATTTTAACAAAACGTGATTGTCTGAGGTTACAAACCTTGGCAGAAAATTGCCGTATTGTTAATATGTACGGTACCACTGAAACACAGCGTGCAGTTTCTTATTTCGAAGTTAAATCAAAAAATGACGATCCAAACTTTTTGAAAAAATTGAAAGATGTCATGCCTGCTGGTAAAGGTATGTTGAACGTTCAGCTACTAGTTGTTAACAGGAACGATCGTACTCAAATATGTGGTATTGGCGAAATAGGTGAGATTTATGTTCGTGCAGGTGGTTTGGCCGAAGGTTATAGAGGATTACCAGAATTGAATAAAGAAAAATTTGTGAACAACTGGTTTGTTGAAAAAGATCACTGGAATTATTTGGATAAGGATAATGGTGAACCTTGGAGACAATTCTGGTTAGGTCCAAGAGATAGATTGTACAGAACGGGTGATTTAGGTCGTTATCTACCAAACGG
+  dsb_pos: 5:116167
+
+donors:
+  - name: L200
+    chr: 5
+    strand: 0
+    start: 33026
+    end: 33225
+
+  - name: LYS2
+    chr: 2
+    strand: 1
+    start: 339258
+    end: 341327

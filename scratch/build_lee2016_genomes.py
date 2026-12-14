@@ -50,9 +50,9 @@ def build_genome(ref_fa: str, loci_txt: str, out_fa: str, dsb: str, loci: list[s
 
 
 if __name__ == "__main__":
-    ref_fa = "test_data/lee2016/genomes/S288c-Lys2.fa"
-    loci_txt = "test_data/lee2016/loci.txt"
-    out_dir = "test_data/lee2016/genomes"
+    ref_fa = "resources/genomes/S288c-Lys2.fa"
+    loci_txt = "resources/genomes/lee2016/loci.txt"
+    out_dir = "resources/genomes/lee2016"
 
     build_genome(ref_fa, loci_txt, f"{out_dir}/S288c-Leu2-pool24.fa", dsb="can1")
     build_genome(ref_fa, loci_txt, f"{out_dir}/S288c-Leu2-L1.fa", dsb="can1", loci=["1"])

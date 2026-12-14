@@ -1,5 +1,8 @@
 #!/bin/bash
-#SBATCH --job-name=sherpa_qmc_shard
+# One shard of a QMC study (a slice of the Sobol design), one node.
+# Submitted as a job array by submit_qmc.sh, which exports YAML, STUDY_NAME,
+# N_SHARDS, BUDGET_PER_SHARD, CURSOR_OFFSET and STRIDE. Edit the block below once.
+#SBATCH --job-name=sherpa_qmc
 #SBATCH --output=output_%A_%a.log
 #SBATCH --error=error_%A_%a.log
 #SBATCH --account=genomatch2
@@ -10,70 +13,63 @@
 #SBATCH --mem=120G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=fast
-# --array is set by submit_qmc.sh
 
 set -euo pipefail
 
-# ---- Study config (passed via --export=ALL by the submit wrapper) ----
-: "${STUDY_NAME:?STUDY_NAME must be set}"
-: "${N_SHARDS:?N_SHARDS must be set}"
-: "${BUDGET_PER_SHARD:?BUDGET_PER_SHARD must be set}"
-: "${SLURM_ARRAY_TASK_ID:?Must be run as a SLURM job array}"
-
-# Optional chunk offset into the Sobol stream for continuation studies
-# (exported by submit_qmc.sh). Defaults to 0 for a fresh study.
+# ---- Edit once for your account ----------------------------------------------------------
+SHERPA_SRC=${SHERPA_SRC:-/shared/projects/genomatch2/sherpa-src}   # the clone (pip install -e .), resources unpacked, kmerus built
+OUTDIR=${OUTDIR:-/shared/projects/genomatch2/sherpa-data/outputs}   # large storage
+CONDA_ROOT=${CONDA_ROOT:-/shared/home/nmendiboure/miniforge3}
+CONDA_ENV=${CONDA_ENV:-sherpa_env}
+: "${YAML:?set by submit_qmc.sh}"
+: "${STUDY_NAME:?set by submit_qmc.sh}"
+: "${N_SHARDS:?set by submit_qmc.sh}"
+: "${BUDGET_PER_SHARD:?set by submit_qmc.sh}"
+: "${SLURM_ARRAY_TASK_ID:?run it as a job array, through submit_qmc.sh}"
 CURSOR_OFFSET=${CURSOR_OFFSET:-0}
+SHARD_ID=$SLURM_ARRAY_TASK_ID
+BATCH_NAME=$STUDY_NAME/shard_$SHARD_ID
+STRIDE_ARGS=()
+[ -n "${STRIDE:-}" ] && STRIDE_ARGS=(--stride "$STRIDE")
 
-# Optional explicit stride (Sobol points per shard), exported by the wrapper as
-# a power of 2. If unset, the code defaults to next_pow2(3 * BUDGET_PER_SHARD).
-STRIDE_ARG=""
-if [ -n "${STRIDE:-}" ]; then
-    STRIDE_ARG="--stride ${STRIDE}"
+# ---- Below this line, nothing to edit ----------------------------------------------------
+FASTA=${FASTA:-$SHERPA_SRC/resources/genomes/S288c-Lys2.fa}
+KMERUS=${KMERUS:-$SHERPA_SRC/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw}
+
+# one thread per worker: the workers already fill the cores
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_MAX_THREADS=1
+
+source "$CONDA_ROOT/etc/profile.d/conda.sh"
+conda activate "$CONDA_ENV"
+
+# write on the node's local disk when the cluster gives one ($TMPDIR), move <uid>.tar at the end
+TMP_ARGS=()
+if [ -n "${TMPDIR:-}" ]; then
+    NODE_TMP="$TMPDIR/sherpa_${SLURM_JOB_ID}_${SHARD_ID}"
+    mkdir -p "$NODE_TMP"
+    TMP_ARGS=(-T "$NODE_TMP")
 fi
 
-SHARD_ID=$SLURM_ARRAY_TASK_ID
-BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
+echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname), ${SLURM_CPUS_PER_TASK} workers"
+echo "          yaml   $YAML"
+echo "          kmerus $KMERUS"
+echo "          batch  $OUTDIR/$BATCH_NAME"
 
-YAML=/shared/projects/genomatch2/sherpa-src/yaml/X/Lys2-LY-X1.yaml
-FASTA=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw
-OUTDIR=/shared/projects/genomatch2/sherpa-data/outputs/
-
-export OMP_NUM_THREADS=1
-export MKL_NUM_THREADS=1
-export NUMEXPR_MAX_THREADS=1
-
-NODE_TMPDIR=${TMPDIR:-/tmp}/sherpa_${SLURM_JOB_ID}_${SHARD_ID}
-mkdir -p "$NODE_TMPDIR"
-
-CONDA_ROOT=/shared/home/nmendiboure/miniforge3
-source "$CONDA_ROOT/etc/profile.d/conda.sh"
-conda activate sherpa_env
-
-echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
-echo "          BATCH_NAME=${BATCH_NAME}"
-echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  workers=${SLURM_CPUS_PER_TASK}  TMP=${NODE_TMPDIR}"
-
-python3 -m sherpa run \
+if ! python3 -m sherpa run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \
         -o "$OUTDIR" \
-        -T "$NODE_TMPDIR" \
         -N "$BATCH_NAME" \
-        -A \
-        -B "$BUDGET_PER_SHARD" \
-        -w "${SLURM_CPUS_PER_TASK}" \
-        -C \
         -m qmc \
+        -B "$BUDGET_PER_SHARD" \
         -c "$CURSOR_OFFSET" \
         --shard-id "$SHARD_ID" \
         --n-shards "$N_SHARDS" \
-        $STRIDE_ARG
-
-if [ $? -ne 0 ]; then
-    echo "[$(date)] Shard ${SHARD_ID} FAILED"
+        "${STRIDE_ARGS[@]}" \
+        -w "$SLURM_CPUS_PER_TASK" \
+        -A -C "${TMP_ARGS[@]}"; then
+    echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) FAILED"
     exit 1
 fi
-
-echo "[$(date)] Shard ${SHARD_ID} DONE"
+echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) DONE"

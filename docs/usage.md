@@ -1,0 +1,188 @@
+# Usage (version 1.2)
+
+`sherpa <command> -h` prints every option of a command. This page explains the inputs, the
+simulation commands and what they write. The analyses of a batch have their own page,
+[analysis.md](analysis.md); parallel and cluster runs too, [parallel.md](parallel.md).
+
+## Inputs
+
+| Input | Format | Where |
+|---|---|---|
+| genome | FASTA, chromosomes named `chr1`…`chr16` as in the Hi-C map | `resources/genomes/` |
+| Hi-C map | multi-resolution `.mcool` (1, 2, 4, 5, 8, 10, 20, 40 kb) | `resources/hicmap/` |
+| configuration | YAML, see below | `yaml/` |
+| measured DLC, DLE | TSV `time_hour  time_frac  mean  sd  n` | `resources/dlc/`, `resources/dle/` |
+| measured 4C | TSV `chr  chr_bins  genome_bins  frequency` | `resources/4c/` |
+
+`bash bash/unpack_resources.sh` unpacks the genomes and the Hi-C map in place, once.
+[resources/README.md](../resources/README.md) describes every file.
+
+The genome must carry the donors of the configuration:
+
+| Genome | Donors it carries |
+|---|---|
+| `S288c-Lys2.fa` | LYS2 (chr II 339,258–341,327); identical to R64 |
+| `S288c-Can1.fa`, `S288c-Lys2-Can1.fa` | CAN1 (chr V 33,026–35,095), + LYS2 |
+| `S288c-Lys2-L200.fa`, `S288c-Lys2-L600.fa` | a 200 / 600-nt donor at the CAN1 locus, + LYS2 |
+| `lee2016/S288c-Leu2-*.fa` | the LEU2 donors of Lee et al. 2016 |
+
+## Configuration file
+
+A YAML has four blocks. Start from [yaml/Lys2_LY.yaml](../yaml/Lys2_LY.yaml).
+
+```yaml
+parameters:          # model parameters (docs/model.md); a list = a sweep
+  k_on: 1.2
+  k_off1: [0.35, 0.7, 1.4]
+  n_cells: 6000
+  ...
+plots:               # which figures to draw, and the readout settings
+  format: pdf
+  traj: {n: 5, list: [...]}           # single-cell figures, for n random cells
+  aggr: {crosslinkers: [250, 500, 1000, 2000], step_4c_hour: [2, 4, 6, 8], list: [...]}
+filament:
+  name: LY
+  sequence: ATGACTAACG...              # 5′→3′, the resected strand
+  dsb_pos: 5:116167                   # chr:position of the break
+donors:
+  - {name: LYS2, chr: 2, strand: 1, start: 339258, end: 341327}
+```
+
+| Folder | Content | Run with |
+|---|---|---|
+| `yaml/Lys2_LY.yaml` | reference: LY filament, LYS2 donor | `-m sequential` |
+| `yaml/variants/` | other filaments and donors (L, L500, Ty1LTR-LY, LY blocks, CAN1, L200, L600) | `-m sequential` |
+| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `-m factorial` |
+| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `-m qmc` |
+| `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `-m sequential` |
+| `yaml/demo/` | small copies of the above (100 to 250 cells, a 6×6 grid), used by the IDE configurations | as their source |
+
+| Filament | Length (nt) | What it is |
+|---|---|---|
+| `LY` | 2,069 | reference, homologous to LYS2 |
+| `L`, `L500` | 1,045, 500 | first 1 kb / 500 nt of LY |
+| `Ty1LTR-LY` | 2,469 | LY with a 0.4 kb Ty1 LTR on its 5′ side |
+| `LY<B>x<n>` | 2,105–3,305 | LY in n blocks of B nt separated by 40-nt inserts |
+| `L2R` | 1,321 | LEU2 filament at a CAN1 DSB (Lee et al. 2016) |
+
+The sequences of every filament are in [resources/filaments-sequences.yaml](../resources/filaments-sequences.yaml).
+
+## `kmerize`: index the genome once
+
+```bash
+sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o resources/kmerus
+```
+
+It writes the folder `resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw/` (230 MB, about 5 s): where
+every 8-mer occurs on both strands, which Hi-C bin each occurrence falls in, and the Hi-C matrix at
+that resolution. Its files are read by memory map, so every worker of a run shares them.
+
+| Option | Meaning |
+|---|---|
+| `-b` | bin size, one of the resolutions of the `.mcool` |
+| `--balanced` | ICE-balanced contacts instead of raw counts (folder suffix `_balanced`) |
+| `-F` | overwrite an existing kmerus |
+
+Build one kmerus per genome and per resolution. 5 kb is the working resolution.
+
+## `run`: simulate
+
+```bash
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
+```
+
+`run` simulates every parameter set of the yaml, `n_cells` cells each, on every physical core of
+the machine. About 0.3 s per cell and per core: the 6,000 cells of the reference take 2 to 3 min
+on 14 cores.
+
+| Option | Meaning |
+|---|---|
+| `-N NAME` | batch folder `OUTDIR/NAME/` (default: a timestamp) |
+| `-A` | pool the cells and draw the figures at the end of each parameter set |
+| `-K` | keep the per-cell files; without it they are deleted once pooled (`-A`) |
+| `-C` | archive each `<uid>/` as `<uid>.tar` |
+| `-w N` | worker processes (default: one per physical core); `-w 1` runs in one process, for a debugger |
+| `-T TMPDIR` | write on a local disk, move each `<uid>.tar` to the batch at the end (implies `-C`) |
+| `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
+
+How the lists of the yaml become parameter sets, `-m`:
+
+| Mode | Parameter sets |
+|---|---|
+| `sequential` (default) | the i-th values of every list go together; lists of equal length |
+| `factorial` | every combination of the lists; refused above `-B` sets (4,000) |
+| `qmc` | `-B` sets drawn by a scrambled Sobol sequence, snapped onto the yaml grids |
+
+A factorial grid can be cut into jobs with `--part-id P --n-parts M`, a QMC design with
+`--shard-id K --n-shards S` (and `-c`, `--stride` to extend a study). Both are explained in
+[parallel.md](parallel.md).
+
+A failed parameter set (an error in a cell, a worker killed for lack of memory) does not stop the
+others. The run then ends with status 1 and names the failed uids; `-E <batch>/completed_datasets.tsv`
+with a new `-N` reruns only those.
+
+## `aggregate`: pool the cells of one parameter set
+
+```bash
+sherpa aggregate -s outputs/Lys2_LY/<uid> -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw
+```
+
+This is what `run -A` does at the end of each set; use it after a run made without `-A`. `-k` is
+only read by the Hi-C position figure.
+
+## `compress`, `extract`, `merge`: move batches around
+
+| Command | Does |
+|---|---|
+| `sherpa compress -s OUT/NAME/<uid> -r` | `<uid>/` → `<uid>.tar` (`-r` removes the folder) |
+| `sherpa extract -b OUT/NAME` | every `<uid>.tar` under `NAME/` → `<uid>/`, in parallel; removes the archive unless `--keep-tar` |
+| `sherpa merge -o OUT/NAME_merged -b OUT/NAME` | one batch from several runs, shards or parts, without moving the data |
+
+`merge` writes a `manifest.tsv` that points at every `<uid>/`, wherever it is. Run `extract` first.
+
+## `profile`
+
+`sherpa profile` runs the first parameter set of a yaml under cProfile, in one process, and writes
+`profiler.stats`. Open it with `snakeviz` or `tuna` (`pip install -e ".[profile]"`).
+
+## Outputs
+
+```
+OUTDIR/NAME/
+  Lys2_LY.yaml                  copy of the configuration
+  parameters_space.tsv          every parameter set of the run, by uid
+  completed_datasets.tsv        those already finished
+  sobol_design.json             qmc only: where the Sobol sequence stopped
+  <uid>/                        (or <uid>.tar with -C)
+    <uid>.yaml                  the exact parameters of this set
+    bins_meta.yaml              bins, DSB bin, donor bins
+    records/
+      trajectories/ statistics/ occupancy/     per cell (see -K)
+      aggregated/               pooled over cells
+    plots/                      figures
+```
+
+| File in `records/aggregated/` | Content |
+|---|---|
+| `<fil>_<donor>_dlc_crosslinked_aggr.npz` | DLC per crosslink spacing (`arr250`, `arr500`…; `arr1` = raw bp) |
+| `<fil>_<donor>_dlc_raw.npz` | bp of D-loop on the donor, per cell and time |
+| `<fil>_ecdf_aggr.npz` | ECDFs: first association, first D-loop, first extension, stop; globally and per donor (`LYS2_t_1st_dext` = DLE) |
+| `<fil>_4c_profiles_aggr.npz` | 4C-like profiles at `step_4c_hour` |
+| `<fil>_bins_aggr.npz` | filament contacts per bin over time, all and D-loops only |
+| `<fil>_frac_bp_aggr.npz` | fraction of the filament paired: total, per donor, off-target |
+| `<fil>_mi_aggr.npz` | multi-invasions: cells holding several D-loops at once |
+| `<fil>_dloops.tsv.gz` | one row per D-loop: times, size, 3′ tail, bin, donor |
+| `<fil>_summary_stats.tsv.gz` | one column per cell: first-event times, counts |
+
+Contacts per bin and occupancy are recorded every `capture_every_min`; event times are in steps of
+`dt`.
+
+## Tests
+
+```bash
+pip install -e ".[test]" && python -m pytest
+```
+
+130 tests, a few seconds, on a synthetic genome. `tests/test_run.py` compares a seeded run with
+`tests/golden/tiny_run.json`; after a deliberate change of the model, regenerate it with
+`SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py`.

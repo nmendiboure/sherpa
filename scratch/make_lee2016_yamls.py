@@ -63,9 +63,9 @@ def make_yaml(ref_fa: str, template: str, loci_txt: str, out_yaml: str, n_cells:
 
 
 if __name__ == "__main__":
-    ref_fa = "test_data/lee2016/genomes/S288c-Lys2.fa"
+    ref_fa = "resources/genomes/S288c-Lys2.fa"
     template = "yaml/Lys2_LY.yaml"
-    loci_txt = "test_data/lee2016/loci.txt"
+    loci_txt = "resources/genomes/lee2016/loci.txt"
     out_dir = "yaml/lee2016"
 
     make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Can1DSB_L2R_pool24.yaml", 20000,
