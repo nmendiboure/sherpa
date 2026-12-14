@@ -4,11 +4,13 @@
 import argparse
 import cProfile
 import json
+import os
 from os.path import exists, join
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import yaml
 
 import sherpa.design as dsg
 import sherpa.kmerization as km
@@ -29,6 +31,34 @@ class _Removed(argparse.Action):
 
     def __call__(self, parser, namespace, values, option_string=None):
         parser.error(f"{option_string} is gone: {self.why}")
+
+
+def _scan_block(args) -> tuple[int, int, int]:
+    """(points, block, first point) of a scan, from the `scan:` block of the yaml or -p/--block.
+    Checked before anything is written: a wrong number of points or of shards stops here."""
+    with open(args.yaml, encoding="utf-8") as fh:
+        conf = (yaml.safe_load(fh) or {}).get("scan") or {}
+    points = args.points if args.points is not None else conf.get("points")
+    block = args.block if args.block is not None else conf.get("block", 0)
+    if points is None:
+        raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p): add a block "
+                         f"`scan: {{points: 4096, block: 0}}`, points a power of 2")
+    first, _ = dsg.sobol_shard(int(points), int(block), args.shard_id, args.n_shards)
+    return int(points), int(block), first
+
+
+def _check_one_node(n_splits: int, what: str) -> None:
+    """sherpa runs on the cores of one node. A Slurm job that holds several nodes must start one
+    shard (or part) per node, with srun: refuse a job that would leave all but one node idle."""
+    nodes = int(os.environ.get("SLURM_JOB_NUM_NODES") or os.environ.get("SLURM_NNODES") or 1)
+    if nodes <= 1 or n_splits == nodes:
+        return
+    if what == "run":
+        raise ValueError(f"this Slurm job holds {nodes} nodes, but `sherpa run` uses one: "
+                         f"ask for --nodes=1")
+    raise ValueError(f"this Slurm job holds {nodes} nodes but the study has {n_splits} {what}s: "
+                     f"start one {what} per node with srun, --n-{what}s {nodes} "
+                     f"(bash/submit.sh does it), or ask for --nodes=1")
 
 
 class Kmerize(AbstractCommand):
@@ -233,8 +263,6 @@ class Run(AbstractCommand):
         args = self.args
         mode = self.mode
 
-        n_points         = getattr(args, "points", None)
-        cursor_start_cli = getattr(args, "cursor_start", 0)
         shard_id         = getattr(args, "shard_id", 0)
         n_shards         = getattr(args, "n_shards", 1)
         part_id          = getattr(args, "part_id", 0)
@@ -250,11 +278,14 @@ class Run(AbstractCommand):
             raise ValueError(f"--workers must be >= 1 (got {self.args.workers})")
         n_workers = self.args.workers or ex.default_workers(self.args.hyperthreads)
 
-        # Shard K of a scan reads the K-th block of n_points Sobol points after the cursor.
-        cursor_start = 0
+        _check_one_node(n_shards if mode == "qmc" else n_parts if mode == "factorial" else 1,
+                        {"qmc": "shard", "factorial": "part"}.get(mode, "run"))
+
+        # Shard K of S reads the K-th of S equal blocks of the study's Sobol points.
+        n_points, cursor_start = None, 0
         if mode == "qmc":
-            dsg.check_sobol_block(n_points, cursor_start_cli)
-            cursor_start = cursor_start_cli + shard_id * n_points
+            points, block, cursor_start = _scan_block(args)
+            n_points = points // n_shards
 
         # Parse existing parameter spaces (for additivity)
         existing_df_paths = getattr(args, "existing", [])
@@ -294,10 +325,12 @@ class Run(AbstractCommand):
                 "dim"       : len([k for k, v in yaml_data["parameters"].items() if isinstance(v, list)]),
                 "param_keys": [k for k, v in yaml_data["parameters"].items() if isinstance(v, list)],
                 "scramble"  : True,
+                "points"    : points,
+                "block"     : block,
                 "shard_id"  : shard_id,
                 "n_shards"  : n_shards,
-                # the block after this study's last shard: -c of the next study
-                "next_study_cursor": cursor_start_cli + n_shards * n_points,
+                # to extend the study: the same points, the next block
+                "next_block": block + 1,
             })
             sidecar = join(path_to_batch, "sobol_design.json")
             with open(sidecar, "w", encoding="utf-8") as fh:
@@ -347,13 +380,24 @@ class Run(AbstractCommand):
         )
         print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
 
-        # Save the completed parameter space (empty at this point)
+        # The same command again on the same batch resumes it: the sets already in
+        # completed_datasets.tsv are kept and skipped, the others run (again).
         df_complete_path = join(path_to_batch, "completed_datasets.tsv")
-        df_datasets.head(0).to_csv(
-            df_complete_path,
-            sep="\t",
-            index=False
-        )
+        done: set[str] = set()
+        if exists(df_complete_path):
+            done = set(pd.read_csv(df_complete_path, sep="\t", dtype={"uid": str})["uid"])
+            done &= set(list_hash)
+        if done:
+            keep = [i for i, uid in enumerate(list_hash) if uid not in done]
+            list_datasets = [list_datasets[i] for i in keep]
+            list_hash = [list_hash[i] for i in keep]
+            print(f"[CMD] :: [INFO ] : resuming {path_to_batch}: {len(done)} parameter sets "
+                  f"already completed, {len(list_hash)} to run", flush=True)
+            if not list_hash:
+                print("[CMD] :: [INFO ] : nothing left to run", flush=True)
+                return
+        else:
+            df_datasets.head(0).to_csv(df_complete_path, sep="\t", index=False)
 
         orchestrator = orc.SimulationsOrchestrator(
             args=self.args,
@@ -377,12 +421,13 @@ class Run(AbstractCommand):
 class Scan(Run):
     """
     Sample the lists of one YAML with Sobol points, then run each parameter set, n_cells cells
-    each. --points N reads N points, N a power of 2: Sobol points are balanced only in blocks of
-    2^m. Each point is snapped onto the grids of the YAML, so N points give up to N parameter
-    sets (exactly N on the config/scan/ grids). Not a Saltelli design: no variance-based Sobol indices.
-    Same engine and same --workers as `sherpa run`. On a cluster, shard K of a study reads the
-    K-th block of N points (--shard-id, --n-shards), one Slurm job each; join the shards with
-    `sherpa merge`. A later study goes on at the next free block (-c).
+    each. The yaml says how many points (`scan: points:`, a power of 2: Sobol points are balanced
+    only in blocks of 2^m) and which block of them (`scan: block:`, 0 then 1 to extend a study).
+    Each point is snapped onto the grids of the YAML, so N points give up to N parameter sets
+    (exactly N on the config/scan/ grids). Not a Saltelli design: no variance-based Sobol indices.
+    Same engine and same --workers as `sherpa run`. On a cluster, S shards (a power of 2) cut
+    the points into S blocks, one Slurm job each (--shard-id, --n-shards); join them with
+    `sherpa merge`.
     """
 
     summary = "sample the lists of one YAML with Sobol points (QMC)"
@@ -393,9 +438,12 @@ class Scan(Run):
         _add_inputs(p)
 
         design = p.add_argument_group("sampling")
-        design.add_argument("-p", "--points", type=int, required=True, metavar="N",
-                            help="Sobol points to read, a power of 2 (1024, 4096, 16384...): "
-                                 "up to N parameter sets, per shard")
+        design.add_argument("-p", "--points", type=int, metavar="N",
+                            help="Sobol points of the study, a power of 2, instead of the "
+                                 "yaml's `scan: points:` (a quick try: -p 16)")
+        design.add_argument("--block", type=int, metavar="B",
+                            help="block of points instead of the yaml's `scan: block:`: block B "
+                                 "holds the points [B x N, (B+1) x N); 1 extends a study of block 0")
         design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
                             metavar="TSV",
                             help="parameter spaces already run (parameters_space.tsv or "
@@ -408,17 +456,17 @@ class Scan(Run):
         design.add_argument("-B", "--budget", action=_Removed,
                             why="use --points N, the number of Sobol points, a power of 2")
         design.add_argument("--stride", action=_Removed,
-                            why="shard K now reads the K-th block of --points points")
+                            why="shard K reads the K-th of --n-shards equal blocks of the points")
+        design.add_argument("-c", "--cursor-start", action=_Removed,
+                            why="set `scan: block:` in the yaml (or --block): block B holds the "
+                                "points [B x points, (B+1) x points)")
 
         shards = p.add_argument_group("shards (one cluster job each)")
         shards.add_argument("--shard-id", type=int, default=0, metavar="K",
-                            help="index of this shard (0-based): it reads the Sobol block "
-                                 "[CURSOR + K x N, CURSOR + (K+1) x N)")
+                            help="index of this shard (0-based): it reads the K-th of S equal "
+                                 "blocks of the points")
         shards.add_argument("--n-shards", type=int, default=1, metavar="S",
-                            help="number of shards in the study")
-        shards.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
-                            help="first Sobol point of the study, a multiple of N; to extend a "
-                                 "study, pass its next_study_cursor (sobol_design.json)")
+                            help="number of shards, a power of 2 (1, 2, 4, 8...): N/S points each")
 
         _add_execution(p)
 

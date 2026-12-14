@@ -232,17 +232,49 @@ def _is_pow2(n: int) -> bool:
     return n >= 1 and n & (n - 1) == 0
 
 
+def _pow2_choice(n: int) -> str:
+    """The powers of 2 around n, to propose instead of n."""
+    high = _next_pow2(n)
+    return f"{high // 2} or {high}" if high > 1 else "1, 2, 4..."
+
+
+def sobol_shard(points: int, block: int = 0, shard_id: int = 0, n_shards: int = 1
+                ) -> tuple[int, int]:
+    """(first Sobol point, number of points) that shard K of S reads in a scan.
+
+    A study holds `points` Sobol points, the block [block x points, (block + 1) x points):
+    block 0 is the first study, block 1 extends it. Its S shards cut it into S equal blocks of
+    points / S points. `points` and S are powers of 2, so every shard reads a balanced block of
+    2^m points that starts on a multiple of 2^m, and so does the whole study.
+    """
+    if not _is_pow2(points):
+        raise ValueError(f"scan points must be a power of 2 (got {points}): Sobol points are "
+                         f"balanced only in blocks of 2^m. Choose {_pow2_choice(points)}.")
+    if block < 0:
+        raise ValueError(f"scan block must be >= 0 (got {block})")
+    if not _is_pow2(n_shards):
+        raise ValueError(f"the number of shards must be a power of 2 (got {n_shards}): each "
+                         f"shard reads points/shards Sobol points, a balanced block only for a "
+                         f"power of 2. Choose {_pow2_choice(n_shards)} shards.")
+    if n_shards > points:
+        raise ValueError(f"{n_shards} shards for {points} points: at most {points} shards")
+    if not 0 <= shard_id < n_shards:
+        raise ValueError(f"shard {shard_id} does not exist: shards are 0 to {n_shards - 1}")
+    per_shard = points // n_shards
+    return block * points + shard_id * per_shard, per_shard
+
+
 def check_sobol_block(n_points: int, cursor_start: int = 0) -> None:
     """A Sobol block is balanced when it holds 2^m points and starts at a multiple of 2^m:
-    refuse anything else, naming the powers of 2 around a wrong n_points."""
+    refuse anything else, naming the powers of 2 around a wrong n_points. sobol_shard gives
+    such blocks; this guards create_dataset when it is called directly."""
     if not _is_pow2(n_points):
-        high = _next_pow2(n_points)
-        choice = f"{high // 2} or {high}" if high > 1 else "1, 2, 4..."
-        raise ValueError(f"--points must be a power of 2 (got {n_points}): Sobol points are "
-                         f"balanced only in blocks of 2^m. Choose {choice}.")
+        raise ValueError(f"a Sobol block must hold a power of 2 of points (got {n_points}): "
+                         f"Sobol points are balanced only in blocks of 2^m. "
+                         f"Choose {_pow2_choice(n_points)}.")
     if cursor_start < 0 or cursor_start % n_points:
-        raise ValueError(f"--cursor-start must be a multiple of --points ({n_points}), so that "
-                         f"the block starts on a block boundary (got {cursor_start}).")
+        raise ValueError(f"a Sobol block of {n_points} points must start at a multiple of "
+                         f"{n_points} (got {cursor_start})")
 
 
 def _qmc_grid_sampling(

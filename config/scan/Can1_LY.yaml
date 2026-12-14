@@ -1,3 +1,8 @@
+# `sherpa scan`: the Sobol points of the study. S shards (a power of 2) read points/S each.
+scan:
+  points: 8192   # a power of 2
+  block: 0       # 1: the next 8192 points, to extend a finished study (same parameters)
+
 parameters:
   # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
   # l_X length (nt); see docs/model.md, "Parameters".

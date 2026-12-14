@@ -228,21 +228,43 @@ def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config,
 
 def test_scan_shards_read_consecutive_sobol_blocks(monkeypatch, tiny_genome, make_config,
                                                    tmp_path):
-    """Two shards of 4 points: blocks [0, 4) and [4, 8), no parameter set in common, and
-    sobol_design.json names the block where the next study starts."""
+    """A study of 8 points (`scan:` in the yaml) in two shards: blocks [0, 4) and [4, 8), no
+    parameter set in common, and sobol_design.json names the block that extends the study."""
     fine = [round(0.5 + i / 100, 2) for i in range(100)]      # fine grid: no collision
     config = make_config(k_on=fine, k_dloop=fine, n_cells=1)
+    with open(config, "a", encoding="utf-8") as fh:
+        fh.write("\nscan:\n  points: 8\n  block: 0\n")
     uids, cursors = [], []
     for k in (0, 1):
         batch = run(monkeypatch, tiny_genome, config, tmp_path / f"shard_{k}", "scan",
-                    "-p", "4", "--shard-id", k, "--n-shards", 2)
+                    "--shard-id", k, "--n-shards", 2)
         uids.append(set(pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t",
                                     dtype={"uid": str})["uid"]))
         with open(join(batch, "sobol_design.json")) as fh:
             meta = json.load(fh)
-        cursors.append((meta["cursor_start"], meta["cursor_end"], meta["next_study_cursor"]))
+        cursors.append((meta["cursor_start"], meta["cursor_end"], meta["points"], meta["next_block"]))
     assert len(uids[0]) == len(uids[1]) == 4 and not uids[0] & uids[1]
-    assert cursors == [(0, 4, 8), (4, 8, 8)]
+    assert cursors == [(0, 4, 8, 1), (4, 8, 8, 1)]
+
+
+def test_the_same_command_resumes_its_batch(monkeypatch, tiny_genome, make_config, tmp_path,
+                                            capsys):
+    """Run again on the same batch: the completed sets are skipped; a set missing from
+    completed_datasets.tsv (a killed job) runs again, the others are kept."""
+    config = make_config(k_on=[0.6, 1.2], k_dloop=[0.2, 0.2], n_cells=1)
+    batch = run(monkeypatch, tiny_genome, config, tmp_path)
+    done = join(batch, "completed_datasets.tsv")
+    first = pd.read_csv(done, sep="\t", dtype={"uid": str})
+    assert len(first) == 2
+
+    run(monkeypatch, tiny_genome, config, tmp_path)
+    assert "nothing left to run" in capsys.readouterr().out
+
+    first.head(1).to_csv(done, sep="\t", index=False)          # one set lost
+    run(monkeypatch, tiny_genome, config, tmp_path)
+    assert "1 parameter sets already completed, 1 to run" in capsys.readouterr().out
+    again = pd.read_csv(done, sep="\t", dtype={"uid": str})
+    assert sorted(again["uid"]) == sorted(first["uid"])
 
 
 def test_importance_on_a_batch_too_small_to_rank(monkeypatch, tiny_genome, make_config, tmp_path):

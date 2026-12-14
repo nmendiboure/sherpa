@@ -20,7 +20,8 @@ donor on chr II.
 | [docs/model.md](docs/model.md) | the model step by step, its formulas and its parameters |
 | [docs/usage.md](docs/usage.md) | configuration files, simulation commands, outputs |
 | [docs/analysis.md](docs/analysis.md) | importance, calibration, comparison of designs, combination of constructs |
-| [docs/parallel.md](docs/parallel.md) | the process pool, workstation and cluster runs (CC-IN2P3, IFB, PSMN) |
+| [docs/parallel.md](docs/parallel.md) | how a run uses the cores of one machine |
+| [docs/cluster.md](docs/cluster.md) | Slurm: one yaml, scan shards, grid parts (CC-IN2P3, IFB, PSMN) |
 | [docs/architecture.md](docs/architecture.md) | the source tree: which file does what |
 | [docs/references.md](docs/references.md) | the literature behind each part of the model |
 | [resources/README.md](resources/README.md) | the input files: genomes, Hi-C map, measured curves |
@@ -103,8 +104,8 @@ calibrations ──compare / combine──> across designs / across constructs
 |---|---|---|
 | `kmerize` | `sherpa kmerize -b 5kb -k 8 -g G.fa -m H.mcool -o resources/kmerus` | k-mer index of the genome on the Hi-C bins |
 | `run` | `sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -A` | simulates the parameter set of the yaml (`-n 1 -w 1`: one cell, for a debugger) |
-| `scan` | `sherpa scan -p 1024 -f G.fa -k KMERUS -y X.yaml -o OUT -N NAME -A -C` | samples the lists of the yaml with Sobol points (a power of 2) |
-| `grid` | `sherpa grid -f G.fa -k KMERUS -y F.yaml -o OUT -N NAME -A -C` | runs every combination of the lists of the yaml |
+| `scan` | `sherpa scan -f G.fa -k KMERUS -y SCAN.yaml -o OUT -N NAME -A -C` | samples the lists of the yaml with its `scan: points:` Sobol points |
+| `grid` | `sherpa grid -f G.fa -k KMERUS -y GRID.yaml -o OUT -N NAME -A -C` | runs every combination of the lists of the yaml |
 | `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT -n 200` | one run under cProfile |
 | `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS` | pools the cells of one parameter set, draws the figures |
 | `compress` / `extract` | `sherpa extract -b OUT/NAME` | `<uid>/` ↔ `<uid>.tar` |
@@ -118,11 +119,11 @@ calibrations ──compare / combine──> across designs / across constructs
 
 | Script | Does |
 |---|---|
-| `bash/unpack_resources.sh` | unpacks the genomes and the Hi-C map in `resources/` (`--all`: the raw Hi-C too) |
-| `bash/run_local.sh [YAML] [GENOME] [BIN]` | one yaml on this machine; builds the kmerus if missing |
-| `bash/in2p3/`, `bash/ifb/`, `bash/psmn/` | Slurm jobs: one yaml, scan shards, grid parts ([bash/README.md](bash/README.md)) |
-| `bash/hicstuff_rebin.sh BIN` | rebins the raw Hi-C pairs, to build another map |
+| `bash/run_local.sh [YAML]` | one yaml on this machine; builds the kmerus if missing |
+| `bash/submit.sh JOB YAML [N] [AT_ONCE]` | one yaml on a Slurm cluster: one job, N scan shards or N grid parts |
 | `src/sherpa/analysis/sweep/<grid>/main.py` | figures of one factorial grid ([docs/analysis.md](docs/analysis.md)) |
+
+The others, and their options: [bash/README.md](bash/README.md).
 
 ## Repository
 
