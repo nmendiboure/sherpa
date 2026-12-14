@@ -8,7 +8,7 @@ bash bash/unpack_resources.sh
 ```
 
 The script needs `7z` (`sudo apt install p7zip-full`, or `brew install p7zip`). Add `--all` to also
-unpack the raw Hi-C matrices, which only `bash/hicstuff_rebin.sh` needs. Running it twice is safe.
+unpack the raw Hi-C matrices, which only `../scratch/hic_scripts/hicstuff_rebin.sh` needs. Running it twice is safe.
 
 Git versions only the files shipped here: this README, the `.7z` archives,
 `filaments-sequences.yaml` and the measured curves of `dlc/`, `dle/` and `4c/`. Everything else in
