@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa.main" />
-    <option name="PARAMETERS" value="merge -o $USER_HOME$/sherpa-data/outputs/X_LY_merged -b $USER_HOME$/sherpa-data/outputs/X_LY" />
+    <option name="PARAMETERS" value="merge -o $PROJECT_DIR$/outputs/X_LY_merged -b $PROJECT_DIR$/outputs/X_LY" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

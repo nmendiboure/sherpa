@@ -3,7 +3,7 @@
 # permissive (Fig. 5E, F, G).
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__S__joint_l_min/main.py -b <batch> [-o OUT]
-#       [--exp-dlc "test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv"] [--sem]
+#       [--exp-dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv"] [--sem]
 
 from __future__ import annotations
 

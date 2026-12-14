@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa.main" />
-    <option name="PARAMETERS" value="aggregate -s $USER_HOME$/sherpa-data/outputs/demo_Lys2_LY/f0378befebf7ebe6 -k $USER_HOME$/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz" />
+    <option name="PARAMETERS" value="aggregate -s $PROJECT_DIR$/outputs/demo_Lys2_LY/f0378befebf7ebe6 -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />
