@@ -333,7 +333,7 @@
       }
     },
     {
-      "name": "run: Lys2 LY, 1 worker (debugger)",
+      "name": "run: Lys2 LY, 1 cell (debugger)",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -350,8 +350,11 @@
         "-N",
         "Lys2_LY_debug",
         "-A",
+        "-n",
+        "1",
         "-w",
-        "1"
+        "1",
+        "-K"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
@@ -551,59 +554,12 @@
       }
     },
     {
-      "name": "sweep: k_on x k_off1: run (900 sets, cluster size)",
+      "name": "scan: Lys2 LY, QMC shard 0",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/F/Lys2_LY__k_on__k_off1.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "F_Lys2_LY__k_on__k_off1",
-        "-A",
-        "-m",
-        "factorial",
-        "-C"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "sweep",
-        "order": 21
-      }
-    },
-    {
-      "name": "sweep: k_on x k_off1: figures",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "${workspaceFolder}/src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py",
-      "args": [
-        "-b",
-        "${workspaceFolder}/outputs/F_Lys2_LY__k_on__k_off1"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "sweep",
-        "order": 22
-      }
-    },
-    {
-      "name": "design: Lys2 LY shard 0",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
+        "scan",
         "-f",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-k",
@@ -628,17 +584,17 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design",
-        "order": 23
+        "group": "scan",
+        "order": 21
       }
     },
     {
-      "name": "design: Lys2 LY shard 1",
+      "name": "scan: Lys2 LY, QMC shard 1",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
-        "run",
+        "scan",
         "-f",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-k",
@@ -663,17 +619,17 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design",
-        "order": 24
+        "group": "scan",
+        "order": 22
       }
     },
     {
-      "name": "design: Lys2 L shard 0",
+      "name": "scan: Lys2 L, QMC shard 0",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
-        "run",
+        "scan",
         "-f",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-k",
@@ -698,12 +654,12 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design",
-        "order": 25
+        "group": "scan",
+        "order": 23
       }
     },
     {
-      "name": "design: merge Lys2 LY shards",
+      "name": "scan: merge Lys2 LY shards",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -718,7 +674,54 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design",
+        "group": "scan",
+        "order": 24
+      }
+    },
+    {
+      "name": "scan: Lys2 LY, grid k_on x k_off1 (900 sets, cluster size)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "scan",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
+        "-y",
+        "${workspaceFolder}/yaml/F/Lys2_LY__k_on__k_off1.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-N",
+        "F_Lys2_LY__k_on__k_off1",
+        "-A",
+        "-m",
+        "factorial",
+        "-C"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "scan",
+        "order": 25
+      }
+    },
+    {
+      "name": "analysis: figures of the grid k_on x k_off1",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py",
+      "args": [
+        "-b",
+        "${workspaceFolder}/outputs/F_Lys2_LY__k_on__k_off1"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "analysis",
         "order": 26
       }
     },
@@ -970,6 +973,32 @@
       }
     },
     {
+      "name": "tools: profile Lys2 LY, 200 cells",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "profile",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-n",
+        "200"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "tools",
+        "order": 38
+      }
+    },
+    {
       "name": "tools: tests",
       "type": "debugpy",
       "request": "launch",
@@ -982,7 +1011,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 38
+        "order": 39
       }
     },
     {
@@ -998,7 +1027,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 39
+        "order": 40
       }
     }
   ]

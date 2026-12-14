@@ -1,4 +1,4 @@
-"""Commands that build inputs and run simulations: kmerize, run, profile.
+"""Commands that build inputs and run simulations: kmerize, run, scan, profile.
 """
 
 import argparse
@@ -44,7 +44,7 @@ class Kmerize(AbstractCommand):
     See sherpa/kmerization.py for the layout.
     """
 
-    summary = "index every k-mer of a genome on the bins of a Hi-C map: the kmerus `run` reads"
+    summary = "index every k-mer of a genome on the bins of a Hi-C map: the kmerus `run` and `scan` read"
 
     @staticmethod
     def add_arguments(p):
@@ -84,12 +84,7 @@ class Profile(AbstractCommand):
 
     @staticmethod
     def add_arguments(p):
-        p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
-        p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
-        p.add_argument("-o", "--outdir", required=True, help="output directory")
-        p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
-        p.add_argument("-A", "--aggregate", action="store_true",
-                       help="aggregate the cells of each simulation once they are done")
+        _add_inputs(p)
 
     def execute(self):
         (yaml_data,
@@ -169,104 +164,83 @@ class Profile(AbstractCommand):
         _exit_if_failed(failed)
 
 
+def _add_inputs(p) -> None:
+    """Inputs shared by run, scan and profile, and --cells."""
+    p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
+    p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
+    p.add_argument("-o", "--outdir", required=True, help="output directory")
+    p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
+    p.add_argument("-n", "--cells", type=int, metavar="N",
+                   help="N cells per simulation instead of the yaml's n_cells: a quick try, "
+                        "or one cell in a debugger (-n 1 -w 1). Same uid as the full run")
+    p.add_argument("-A", "--aggregate", action="store_true",
+                   help="aggregate the cells of each simulation once they are done")
+
+
+def _add_execution(p) -> None:
+    """Workers and outputs, shared by run and scan."""
+    out = p.add_argument_group("execution and outputs")
+    out.add_argument("-N", "--name",
+                     help="name of the batch folder in OUTDIR (default: a timestamp)")
+    cores = out.add_mutually_exclusive_group()
+    cores.add_argument("-w", "--workers", type=int, metavar="N",
+                       help="number of worker processes (default: one per physical core "
+                            "this process may use; 1 runs everything in this process, "
+                            "in order: breakpoints work)")
+    cores.add_argument("--hyperthreads", action="store_true",
+                       help="one worker per logical CPU instead of per physical core. "
+                            "Measured 25 %% slower on a laptop with hyperthreading: try "
+                            "it before relying on it")
+    out.add_argument("-P", "--parallelize-on", action=_Removed,
+                     why="the cells of every simulation now form one queue shared by "
+                         "--workers processes, without mpiexec. Drop -P and mpiexec")
+    out.add_argument("-C", "--compress", action="store_true",
+                     help="archive each simulation folder into <uid>.tar "
+                          "(unpack with `sherpa extract`)")
+    out.add_argument("-K", "--keep-traj", action="store_true",
+                     help="keep the records of each cell (trajectories, statistics, "
+                          "occupancy). Without -K they are removed once aggregated (-A); "
+                          "without -A they are kept")
+    out.add_argument("-T", "--tmpdir",
+                     help="scratch directory (a node's local SSD) where each simulation is "
+                          "written, then archived (implies -C) and moved to OUTDIR")
+
+
 class Run(AbstractCommand):
     """
-    Run the simulations of one YAML: every parameter set of its design, n_cells cells each.
-    The cells of every simulation form one queue that --workers processes take from, so one
-    simulation of many cells and many simulations of few cells both keep every core busy.
-    One process per physical core by default; on a cluster, ask Slurm for one task and
-    --cpus-per-task cores, and spread a study over several nodes with --shard-id or --part-id.
+    Run the parameter sets written in one YAML, n_cells cells each. Single values make one set;
+    lists of the same length are matched one to one, so lists of 3 values make 3 sets.
+    All the cells form one queue that --workers processes take from: by default one process per
+    physical core, and -w 1 runs everything in this process, for a debugger.
+    To draw many parameter sets from the ranges of a YAML (QMC, factorial grid), use `sherpa scan`.
     """
 
-    summary = "run the simulations of one YAML"
+    summary = "run the parameter sets of one YAML, on every core"
+    mode = "sequential"
 
     @staticmethod
     def add_arguments(p):
-        p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
-        p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
-        p.add_argument("-o", "--outdir", required=True, help="output directory")
-        p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
-        p.add_argument("-A", "--aggregate", action="store_true",
-                       help="aggregate the cells of each simulation once they are done")
-
-        design = p.add_argument_group("design")
-        design.add_argument("-m", "--mode", choices=["sequential", "qmc", "factorial"],
-                            default="sequential",
-                            help="how the parameter lists of the YAML are combined:\n"
-                                 "  sequential: 1-to-1 match, lists of the same length\n"
-                                 "  qmc: scrambled Sobol design snapped on the grids, -B points;"
-                                 " not a Saltelli design (no variance-based Sobol indices)\n"
-                                 "  factorial: every combination, refused above -B")
-        design.add_argument("-B", "--budget", type=int, default=4000, metavar="INT",
-                            help="number of parameter sets drawn in qmc mode, largest grid "
-                                 "accepted in factorial mode; ignored in sequential mode")
-        design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
-                            metavar="TSV",
-                            help="parameter spaces already run (parameters_space.tsv or "
-                                 "completed_datasets.tsv): their uids are skipped, so the batch "
-                                 "holds only new points. Same seed_zero as the YAML. Join the "
-                                 "batches afterwards with `sherpa merge`")
-
-        qmc = p.add_argument_group("qmc shards")
-        qmc.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
-                         help="advance the Sobol stream by CURSOR points before drawing; to "
-                              "extend a batch, pass its cursor_end (sobol_design.json)")
-        qmc.add_argument("--shard-id", type=int, default=0, metavar="ID",
-                         help="index of this shard (0-based): the draw starts at "
-                              "CURSOR + ID * stride")
-        qmc.add_argument("--n-shards", type=int, default=1, metavar="K",
-                         help="number of shards in the study")
-        qmc.add_argument("--stride", type=int, metavar="S",
-                         help="Sobol points consumed by this draw (default: next power of 2 "
-                              "of 3 x budget). Every shard of a study must share it")
-
-        fac = p.add_argument_group("factorial parts")
-        fac.add_argument("--part-id", type=int, default=0, metavar="P",
-                         help="index of this part (0-based): the grid is cut into --n-parts "
-                              "interleaved slices and this job runs slice P")
-        fac.add_argument("--n-parts", type=int, default=1, metavar="M",
-                         help="number of parts; their union is exactly the full grid")
-
-        out = p.add_argument_group("execution and outputs")
-        out.add_argument("-N", "--name",
-                         help="name of the batch folder in OUTDIR (default: a timestamp)")
-        cores = out.add_mutually_exclusive_group()
-        cores.add_argument("-w", "--workers", type=int, metavar="N",
-                           help="number of worker processes (default: one per physical core "
-                                "this process may use; 1 runs everything in this process, "
-                                "in order)")
-        cores.add_argument("--hyperthreads", action="store_true",
-                           help="one worker per logical CPU instead of per physical core. "
-                                "Measured 25 %% slower on a laptop with hyperthreading: try "
-                                "it before relying on it")
-        out.add_argument("-P", "--parallelize-on", action=_Removed,
-                         why="the cells of every simulation now form one queue shared by "
-                             "--workers processes, without mpiexec. Drop -P and mpiexec")
-        out.add_argument("-C", "--compress", action="store_true",
-                         help="archive each simulation folder into <uid>.tar "
-                              "(unpack with `sherpa extract`)")
-        out.add_argument("-K", "--keep-traj", action="store_true",
-                         help="keep the records of each cell (trajectories, statistics, "
-                              "occupancy). Without -K they are removed once aggregated (-A); "
-                              "without -A they are kept")
-        out.add_argument("-T", "--tmpdir",
-                         help="scratch directory (a node's local SSD) where each simulation is "
-                              "written, then archived (implies -C) and moved to OUTDIR")
+        _add_inputs(p)
+        p.add_argument("-m", "--mode", action=_Removed,
+                       why="designs moved to `sherpa scan -m qmc|factorial`; "
+                           "`sherpa run` runs the sets written in the yaml")
+        _add_execution(p)
 
     def execute(self):
 
-        # -m is checked by argparse (choices), the integers typed by it.
-        mode   = self.args.mode
-        budget = self.args.budget
+        # run: the sets of the yaml (sequential); scan: -m qmc|factorial and its options.
+        args   = self.args
+        mode   = getattr(args, "mode", None) or self.mode
+        budget = getattr(args, "budget", 4000)
         if budget <= 0:
             raise ValueError(f"--budget must be > 0 (got {budget})")
 
-        cursor_start_cli = self.args.cursor_start
-        shard_id         = self.args.shard_id
-        n_shards         = self.args.n_shards
-        stride_cli       = self.args.stride
-        part_id          = self.args.part_id
-        n_parts          = self.args.n_parts
+        cursor_start_cli = getattr(args, "cursor_start", 0)
+        shard_id         = getattr(args, "shard_id", 0)
+        n_shards         = getattr(args, "n_shards", 1)
+        stride_cli       = getattr(args, "stride", None)
+        part_id          = getattr(args, "part_id", 0)
+        n_parts          = getattr(args, "n_parts", 1)
 
         if n_shards < 1 or shard_id < 0 or shard_id >= n_shards:
             raise ValueError(f"Invalid shard config: --shard-id={shard_id}, --n-shards={n_shards}")
@@ -298,7 +272,7 @@ class Run(AbstractCommand):
             cursor_start     = 0
 
         # Parse existing parameter spaces (for additivity)
-        existing_df_paths = self.args.existing
+        existing_df_paths = getattr(args, "existing", [])
         existing_df_list: list[pd.DataFrame] = []
         for p in existing_df_paths:
             if not exists(p):
@@ -419,3 +393,59 @@ class Run(AbstractCommand):
         )
 
         _exit_if_failed(orchestrator.run())
+
+
+class Scan(Run):
+    """
+    Draw many parameter sets from the ranges of one YAML and run each, n_cells cells each.
+      qmc: -B sets drawn on a scrambled Sobol sequence, snapped on the grids of the YAML
+      factorial: every combination of the lists, refused above -B
+    Same engine and same --workers as `sherpa run`. On a cluster, spread a study over several
+    nodes: QMC shards (--shard-id, --n-shards) or factorial parts (--part-id, --n-parts), one
+    Slurm job each, then join them with `sherpa merge`.
+    """
+
+    summary = "run a design of many parameter sets (QMC or factorial grid)"
+    mode = None
+
+    @staticmethod
+    def add_arguments(p):
+        _add_inputs(p)
+
+        design = p.add_argument_group("design")
+        design.add_argument("-m", "--mode", choices=["qmc", "factorial"], required=True,
+                            help="how the parameter lists of the YAML are combined:\n"
+                                 "  qmc: scrambled Sobol design snapped on the grids, -B points;"
+                                 " not a Saltelli design (no variance-based Sobol indices)\n"
+                                 "  factorial: every combination, refused above -B")
+        design.add_argument("-B", "--budget", type=int, default=4000, metavar="INT",
+                            help="number of parameter sets drawn in qmc mode, largest grid "
+                                 "accepted in factorial mode")
+        design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
+                            metavar="TSV",
+                            help="parameter spaces already run (parameters_space.tsv or "
+                                 "completed_datasets.tsv): their uids are skipped, so the batch "
+                                 "holds only new points. Same seed_zero as the YAML. Join the "
+                                 "batches afterwards with `sherpa merge`")
+
+        qmc = p.add_argument_group("qmc shards")
+        qmc.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
+                         help="advance the Sobol stream by CURSOR points before drawing; to "
+                              "extend a batch, pass its cursor_end (sobol_design.json)")
+        qmc.add_argument("--shard-id", type=int, default=0, metavar="ID",
+                         help="index of this shard (0-based): the draw starts at "
+                              "CURSOR + ID * stride")
+        qmc.add_argument("--n-shards", type=int, default=1, metavar="K",
+                         help="number of shards in the study")
+        qmc.add_argument("--stride", type=int, metavar="S",
+                         help="Sobol points consumed by this draw (default: next power of 2 "
+                              "of 3 x budget). Every shard of a study must share it")
+
+        fac = p.add_argument_group("factorial parts")
+        fac.add_argument("--part-id", type=int, default=0, metavar="P",
+                         help="index of this part (0-based): the grid is cut into --n-parts "
+                              "interleaved slices and this job runs slice P")
+        fac.add_argument("--n-parts", type=int, default=1, metavar="M",
+                         help="number of parts; their union is exactly the full grid")
+
+        _add_execution(p)

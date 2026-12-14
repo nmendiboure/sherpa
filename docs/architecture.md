@@ -73,8 +73,9 @@ src/sherpa/
 ## Flow of a run
 
 ```
-sherpa run
-  cli/simulate.Run          the parameter sets of the yaml (design.py), one uid each
+sherpa run | sherpa scan
+  cli/simulate.Run, Scan    the parameter sets of the yaml, or a design drawn from it (design.py),
+                            one uid each
   run/prepare               Genome, Filament (+ its pair table and Hi-C), Donors
   run/orchestrator          one queue of (parameter set, cell), shared by the workers:
     model/simulation.Simu     onset, then one loop per time step:

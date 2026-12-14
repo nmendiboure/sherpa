@@ -70,6 +70,8 @@ fragments (`false`, `false` in 1.1).
 | 1.0 | 1.2.0 |
 |---|---|
 | `mpiexec -n N sherpa run … -P …` | `sherpa run … -w N` (a process pool on one node; default: one worker per physical core) |
+| `sherpa run -m qmc` / `-m factorial`, with `-B`, `-E`, shards, parts | `sherpa scan -m qmc` / `-m factorial`; `sherpa run` runs the sets written in the yaml |
+| – | `-n N` (`--cells`) on `run`, `scan` and `profile`: N cells instead of the yaml's `n_cells`, same uid |
 | Slurm: several tasks, possibly several nodes | Slurm: `--ntasks=1 --cpus-per-task=N`, one node; more nodes = more jobs (shards, parts) |
 | docopt | argparse: same commands, `sherpa <command> -h` |
 | `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |

@@ -55,7 +55,7 @@ echo "          yaml   $YAML"
 echo "          kmerus $KMERUS"
 echo "          batch  $OUTDIR/$BATCH_NAME"
 
-if ! python3 -m sherpa run \
+if ! python3 -m sherpa scan \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

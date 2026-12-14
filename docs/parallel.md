@@ -1,7 +1,8 @@
 # Parallel runs: a process pool, a workstation, a cluster
 
 One cell takes about 0.3 s on one core. The 6,000 cells of the reference run take half an hour on
-one core; a calibration design (thousands of parameter sets) would take months. `sherpa run`
+one core; a calibration design (thousands of parameter sets) would take months. `sherpa run` and
+`sherpa scan`
 therefore spreads the cells over every core of a machine, and a study too large for one machine is
 cut into independent jobs, one machine each.
 
@@ -19,16 +20,21 @@ hyperthreads of one core get in each other's way: on a 14-core laptop, 20 worker
 than 14. Count **one worker per physical core**, which is the default (`lscpu` shows
 `Core(s) per socket` and `Thread(s) per core`).
 
-## 2. How `sherpa run` uses the cores
+## 2. How `sherpa run` and `sherpa scan` use the cores
 
-`sherpa run` is one Python process. It reads the yaml, builds the list of parameter sets, the genome
-and the filament, then starts a pool of worker processes
+`run` (the parameter set of a yaml) and `scan` (a design of many) share one engine. It is one
+Python process: it reads the yaml, builds the list of parameter sets, the genome and the
+filament, then starts a pool of worker processes
 ([`concurrent.futures.ProcessPoolExecutor`](https://docs.python.org/3/library/concurrent.futures.html)).
 No MPI, no `mpiexec`.
 
 - **One queue.** Every cell of every parameter set is one task of a single queue. Workers take the
   next task as soon as they are free, so one set of 10,000 cells and 4,000 sets of 300 keep every
   core busy alike.
+- **In order, a few at a time.** The queue hands out the cells of set 0, then those of set 1, and
+  so on, with only 4 tasks per worker waiting at any time. A scan of 16,384 sets of 6,000 cells
+  never holds its 100 million tasks in memory, each set ends as early as it can, and a killed job
+  leaves its finished sets in `completed_datasets.tsv`.
 - **Pooling on the fly.** When the last cell of a set comes back, its pooling (`-A`), cleaning and
   archiving (`-C`) go on the same pool as one more task, while the other workers keep simulating.
 - **Shared memory.** On Linux the workers are forked: they share the genome, the kmerus and the
@@ -76,7 +82,7 @@ bash bash/run_local.sh yaml/variants/Can1_LY.yaml S288c-Can1
 
 ### One job, one node
 
-A Slurm job asks for one task and N cores, and gives them all to `sherpa run`:
+A Slurm job asks for one task and N cores, and gives them all to `sherpa run` or `sherpa scan`:
 
 ```bash
 #SBATCH --nodes=1

@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="merge Lys2 LY shards" type="PythonConfigurationType" factoryName="Python" folderName="design">
+  <configuration default="false" name="figures of the grid k_on x k_off1" type="PythonConfigurationType" factoryName="Python" folderName="analysis">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -12,11 +12,11 @@
     <option name="IS_MODULE_SDK" value="true" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
-    <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="merge -o $PROJECT_DIR$/outputs/X_Lys2_LY_merged -b $PROJECT_DIR$/outputs/X_Lys2_LY" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py" />
+    <option name="PARAMETERS" value="-b $PROJECT_DIR$/outputs/F_Lys2_LY__k_on__k_off1" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
-    <option name="MODULE_MODE" value="true" />
+    <option name="MODULE_MODE" value="false" />
     <option name="REDIRECT_INPUT" value="false" />
     <option name="INPUT_FILE" value="" />
     <method v="2" />

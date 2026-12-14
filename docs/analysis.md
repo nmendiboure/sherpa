@@ -2,7 +2,7 @@
 
 A **batch** is the folder of one study: many parameter sets (θ), each simulated with thousands of
 cells. Four commands read a batch and tell what it means. They never simulate: they only read what
-`sherpa run` wrote, so they take minutes, not days.
+`sherpa scan` wrote, so they take minutes, not days.
 
 | Question | Command | Reads data? | Writes |
 |---|---|---|---|
@@ -17,7 +17,8 @@ one process, for a debugger.
 
 ## Where a batch comes from
 
-The two kinds of study of [usage.md](usage.md), `-m qmc` and `-m factorial`, answer two questions:
+The two kinds of `sherpa scan` of [usage.md](usage.md), `-m qmc` and `-m factorial`, answer two
+questions:
 
 | Design | yaml | Covers | Read with |
 |---|---|---|---|

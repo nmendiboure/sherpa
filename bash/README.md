@@ -22,7 +22,7 @@ bash bash/run_local.sh yaml/variants/Can1_LY.yaml S288c-Can1
 ```
 
 Outputs go to `outputs/<yaml name>/`. `WORKERS=8`, `NAME=...` and `EXTRA="-K"` change the number of
-workers, the batch name and add options of `sherpa run`.
+workers, the batch name and add options of `sherpa run` (`EXTRA="-n 100"` for a quick try).
 
 ## Clusters
 
@@ -33,7 +33,7 @@ Every Slurm script is built the same way:
 2. **Inputs from the clone**: the genome and the kmerus are read in `$SHERPA_SRC/resources/`, as on
    a workstation. `FASTA` and `KMERUS` override them.
 3. **One node per job**: `--ntasks=1 --cpus-per-task=N --hint=nomultithread`, and
-   `sherpa run -w $SLURM_CPUS_PER_TASK -A -C`, with `-T` on the node's local disk when the cluster
+   `sherpa run` or `sherpa scan` with `-w $SLURM_CPUS_PER_TASK -A -C`, with `-T` on the node's local disk when the cluster
    provides `$TMPDIR`.
 
 Once per cluster, set up the clone like on a workstation:
@@ -64,8 +64,8 @@ sbatch bash/in2p3/run_htc.sh
 sbatch --export=ALL,YAML=$PWD/yaml/variants/Lys2_L.yaml bash/in2p3/run_htc.sh
 ```
 
-Variables: `YAML` (default `yaml/Lys2_LY.yaml`), `MODE` (`sequential`, `factorial`, `qmc`),
-`BUDGET` (`-B`), `NAME` (`-N`, default `<yaml>_<job id>`), `FASTA`, `KMERUS`, `OUTDIR`. The same
+Variables: `YAML` (default `yaml/Lys2_LY.yaml`), `MODE` (`sequential` runs `sherpa run`; `qmc` or
+`factorial` runs `sherpa scan`), `BUDGET` (`-B`), `NAME` (`-N`, default `<yaml>_<job id>`), `FASTA`, `KMERUS`, `OUTDIR`. The same
 works with `ifb/run.sh` and `psmn/run.sh`.
 
 ### A QMC study (`yaml/X/`)

@@ -50,11 +50,11 @@ donors:
 
 | Folder | Content | Run with |
 |---|---|---|
-| `yaml/Lys2_LY.yaml` | reference: LY filament, LYS2 donor | `-m sequential` |
-| `yaml/variants/` | other filaments and donors (L, L500, Ty1LTR-LY, LY blocks, CAN1, L200, L600) | `-m sequential` |
-| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `-m factorial` |
-| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `-m qmc` |
-| `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `-m sequential` |
+| `yaml/Lys2_LY.yaml` | reference: LY filament, LYS2 donor | `sherpa run` |
+| `yaml/variants/` | other filaments and donors (L, L500, Ty1LTR-LY, LY blocks, CAN1, L200, L600) | `sherpa run` |
+| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `sherpa scan -m factorial` |
+| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `sherpa scan -m qmc` |
+| `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `sherpa run` |
 
 | Filament | Length (nt) | What it is |
 |---|---|---|
@@ -84,41 +84,55 @@ that resolution. Its files are read by memory map, so every worker of a run shar
 
 Build one kmerus per genome and per resolution. 5 kb is the working resolution.
 
-## `run`: simulate
+## `run`: simulate one parameter set
 
 ```bash
 sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
 ```
 
-`run` simulates every parameter set of the yaml, `n_cells` cells each, on every physical core of
-the machine. About 0.3 s per cell and per core: the 6,000 cells of the reference take 2 to 3 min
-on 14 cores.
+`run` simulates the parameter set written in the yaml, `n_cells` cells each, on every physical
+core of the machine. About 0.3 s per cell and per core: the 6,000 cells of the reference take 2 to
+3 min on 14 cores. Lists of the same length in the yaml are read together: lists of 3 values make
+3 parameter sets.
 
 | Option | Meaning |
 |---|---|
 | `-N NAME` | batch folder `OUTDIR/NAME/` (default: a timestamp) |
+| `-n N` | N cells instead of the yaml's `n_cells`, same uid: a quick try |
 | `-A` | pool the cells and draw the figures at the end of each parameter set |
 | `-K` | keep the per-cell files; without it they are deleted once pooled (`-A`) |
 | `-C` | archive each `<uid>/` as `<uid>.tar` |
 | `-w N` | worker processes (default: one per physical core); `-w 1` runs in one process, for a debugger |
 | `-T TMPDIR` | write on a local disk, move each `<uid>.tar` to the batch at the end (implies `-C`) |
-| `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
 
-How the lists of the yaml become parameter sets, `-m`:
+To step through a cell in a debugger, run one cell in one process: `-n 1 -w 1`.
+
+A failed parameter set (an error in a cell, a worker killed for lack of memory) does not stop the
+others. The run then ends with status 1 and names the failed uids.
+
+## `scan`: simulate a design of many parameter sets
+
+```bash
+sherpa scan -m qmc -B 500 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/X/Lys2_LY_X1000.yaml -o outputs -N X_Lys2_LY -A -C
+```
+
+`scan` draws many parameter sets from the lists of a yaml, then runs them like `run`: same engine,
+same options, same pool of workers. `-m` says how the lists become parameter sets:
 
 | Mode | Parameter sets |
 |---|---|
-| `sequential` (default) | the i-th values of every list go together; lists of equal length |
-| `factorial` | every combination of the lists; refused above `-B` sets (4,000) |
 | `qmc` | `-B` sets drawn by a scrambled Sobol sequence, snapped onto the yaml grids |
+| `factorial` | every combination of the lists; refused above `-B` sets (4,000 by default) |
 
-A factorial grid can be cut into jobs with `--part-id P --n-parts M`, a QMC design with
-`--shard-id K --n-shards S` (and `-c`, `--stride` to extend a study). Both are explained in
-[parallel.md](parallel.md).
+| Option | Meaning |
+|---|---|
+| `-B N` | QMC: sets to draw; factorial: largest grid accepted |
+| `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
+| `--shard-id K --n-shards S` | QMC: this job runs shard K of S (`-c`, `--stride` to extend a study) |
+| `--part-id P --n-parts M` | factorial: this job runs part P of M |
 
-A failed parameter set (an error in a cell, a worker killed for lack of memory) does not stop the
-others. The run then ends with status 1 and names the failed uids; `-E <batch>/completed_datasets.tsv`
-with a new `-N` reruns only those.
+Shards and parts spread a study over several cluster jobs, see [parallel.md](parallel.md). After a
+failure, `-E <batch>/completed_datasets.tsv` with a new `-N` reruns only the failed sets.
 
 ## `aggregate`: pool the cells of one parameter set
 
@@ -142,7 +156,8 @@ only read by the Hi-C position figure.
 ## `profile`
 
 `sherpa profile` runs the first parameter set of a yaml under cProfile, in one process, and writes
-`profiler.stats`. Open it with `snakeviz` or `tuna` (`pip install -e ".[profile]"`).
+`profiler.stats`. Open it with `snakeviz` or `tuna` (`pip install -e ".[profile]"`). `-n 200`
+profiles 200 cells, about 1.5 min, instead of the whole yaml.
 
 ## Outputs
 
