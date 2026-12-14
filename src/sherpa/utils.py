@@ -203,6 +203,9 @@ def compress(folder: str, rm: bool = False):
     We therefore store (mode "w:") rather than "w:gz". Readers use "r:*"
     (auto-detect), so existing .tar.gz archives from older runs still extract.
     """
+    # A trailing "/" would put the archive INSIDE the folder ("<uid>/.tar"), then rm=True
+    # would delete it along with the folder.
+    folder = os.path.normpath(folder)
     start_time = time.time()
     with tarfile.open(folder + ".tar", "w") as ts_tar:
         ts_tar.add(folder, arcname="")

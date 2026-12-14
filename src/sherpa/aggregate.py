@@ -855,6 +855,9 @@ def main(
         verbose: Print progress information
         kmerus_path: kmerus the simulation ran on; only the 'position' plot reads it (its Hi-C)
     """
+    # The uid is the folder's name: drop a trailing "/" (shell completion adds one),
+    # otherwise basename() returns "" and the <uid>.yaml lookup fails.
+    simu_dir = os.path.normpath(simu_dir)
     uid: str = str(os.path.basename(simu_dir))
     start_time = time.time()
 

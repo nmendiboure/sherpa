@@ -1,0 +1,1152 @@
+// Generated alongside .run/ (PyCharm). Data in ~/sherpa-data: run "0 unpack test data" first.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "setup: unpack test data",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "bash ${workspaceFolder}/bash/setup_test_data.sh",
+      "cwd": "${workspaceFolder}",
+      "presentation": {
+        "group": "0 setup",
+        "order": 0
+      }
+    },
+    {
+      "name": "kmerize: Lys2 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 1
+      }
+    },
+    {
+      "name": "kmerize: Lys2 5kb balanced",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus",
+        "--balanced"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 2
+      }
+    },
+    {
+      "name": "kmerize: Lys2 10kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "10kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 3
+      }
+    },
+    {
+      "name": "kmerize: Lys2 20kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "20kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 4
+      }
+    },
+    {
+      "name": "kmerize: Can1 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Can1.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 5
+      }
+    },
+    {
+      "name": "kmerize: Lys2-Can1 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-Can1.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 6
+      }
+    },
+    {
+      "name": "kmerize: Lys2-L200 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-L200.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 7
+      }
+    },
+    {
+      "name": "kmerize: Leu2-pool24 (Lee 2016) 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "kmerize",
+        "-b",
+        "5kb",
+        "-k",
+        "8",
+        "-g",
+        "${userHome}/sherpa-data/S288c_genomes/lee2016/S288c-Leu2-pool24.fa",
+        "-m",
+        "${userHome}/sherpa-data/hic/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "-o",
+        "${userHome}/sherpa-data/kmerus"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "1 kmerize",
+        "order": 8
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2 LY 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2_LY",
+        "-A",
+        "-K"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 9
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2 LY 5kb balanced",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_balanced.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2_LY_balanced",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 10
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2 LY 10kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_10000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2_LY_10kb",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 11
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2 LY 20kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_20000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2_LY_20kb",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 12
+      }
+    },
+    {
+      "name": "run demo (1 core): Can1 LY 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Can1.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Can1_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Can1_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Can1_LY",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 13
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2+Can1 LY 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-Can1.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2-Can1_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2-Can1_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2-Can1_LY",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 14
+      }
+    },
+    {
+      "name": "run demo (1 core): Lys2+L200 LY 5kb raw",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-L200.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2-L200_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2-L200_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "demo_Lys2-L200_LY",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "2 run demo (1 core)",
+        "order": 15
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2_LY",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 16
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2 L",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Lys2_L.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2_L",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 17
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2 L500",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Lys2_L500.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2_L500",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 18
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2 Ty1LTR-LY",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Lys2_Ty1LTR-LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2_Ty1LTR-LY",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 19
+      }
+    },
+    {
+      "name": "run reference (MPI): Can1 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Can1.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Can1_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Can1_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Can1_LY",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 20
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2+Can1 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-Can1.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2-Can1_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Lys2-Can1_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2-Can1_LY",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 21
+      }
+    },
+    {
+      "name": "run reference (MPI): Lys2+L200 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2-L200.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2-L200_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/variants/Lys2-L200_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Lys2-L200_LY",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 22
+      }
+    },
+    {
+      "name": "run reference (MPI): Lee 2016 L2R pool24",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/lee2016/S288c-Leu2-pool24.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/lee2016/Can1DSB_L2R_pool24.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "ref_Can1DSB_L2R_pool24",
+        "-A",
+        "-P",
+        "cells"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "3 run reference (MPI)",
+        "order": 23
+      }
+    },
+    {
+      "name": "sweep (factorial): 1 run grid r_on x r_off1 (demo 6x6)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/F_Lys2_LY__r_on__r_off1.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "F_demo_Lys2_LY__r_on__r_off1",
+        "-m",
+        "factorial",
+        "-A",
+        "-C",
+        "-P",
+        "datasets"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "4 sweep (factorial)",
+        "order": 24
+      }
+    },
+    {
+      "name": "sweep (factorial): 2 figures grid r_on x r_off1",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py",
+      "args": [
+        "-b",
+        "${userHome}/sherpa-data/outputs/F_demo_Lys2_LY__r_on__r_off1"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "4 sweep (factorial)",
+        "order": 25
+      }
+    },
+    {
+      "name": "design (QMC): Lys2 LY shard 0",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/X_Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "X_LY/shard_0",
+        "-m",
+        "qmc",
+        "-B",
+        "12",
+        "--n-shards",
+        "2",
+        "-A",
+        "-P",
+        "datasets",
+        "--shard-id",
+        "0"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "5 design (QMC)",
+        "order": 26
+      }
+    },
+    {
+      "name": "design (QMC): Lys2 LY shard 1",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/X_Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "X_LY/shard_1",
+        "-m",
+        "qmc",
+        "-B",
+        "12",
+        "--n-shards",
+        "2",
+        "-A",
+        "-P",
+        "datasets",
+        "--shard-id",
+        "1"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "5 design (QMC)",
+        "order": 27
+      }
+    },
+    {
+      "name": "design (QMC): Lys2 L shard 0",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/X_Lys2_L.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "X_L/shard_0",
+        "-m",
+        "qmc",
+        "-B",
+        "12",
+        "--n-shards",
+        "2",
+        "-A",
+        "-P",
+        "datasets",
+        "--shard-id",
+        "0"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "5 design (QMC)",
+        "order": 28
+      }
+    },
+    {
+      "name": "design (QMC): Can1 LY shard 0",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/bash/mpi_run.py",
+      "args": [
+        "run",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Can1.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Can1_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/X_Can1_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-N",
+        "X_Can1/shard_0",
+        "-m",
+        "qmc",
+        "-B",
+        "12",
+        "--n-shards",
+        "2",
+        "-A",
+        "-P",
+        "datasets",
+        "--shard-id",
+        "0"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "5 design (QMC)",
+        "order": 29
+      }
+    },
+    {
+      "name": "design (QMC): merge Lys2 LY shards",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "merge",
+        "-o",
+        "${userHome}/sherpa-data/outputs/X_LY_merged",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "5 design (QMC)",
+        "order": 30
+      }
+    },
+    {
+      "name": "analysis: importance Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "importance",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY_merged"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 31
+      }
+    },
+    {
+      "name": "analysis: calibrate Lys2 LY - DLC DLE AP",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "calibrate",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY_merged",
+        "-n",
+        "DLC_DLE_AP",
+        "--dlc",
+        "${workspaceFolder}/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv",
+        "--dle",
+        "${workspaceFolder}/test_data/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 32
+      }
+    },
+    {
+      "name": "analysis: calibrate Lys2 LY - DLC DLE AP + 4C",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "calibrate",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY_merged",
+        "-n",
+        "DLC_DLE_AP-4C_AD403-404",
+        "--dlc",
+        "${workspaceFolder}/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv",
+        "--dle",
+        "${workspaceFolder}/test_data/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv",
+        "--4c2h",
+        "${workspaceFolder}/test_data/4c/AD403_S288c_2h_donorless_4C_avg_lefy_0-4kb_noly_freq_1kb.tsv",
+        "--4c4h",
+        "${workspaceFolder}/test_data/4c/AD404_S288c_4h_donorless_4C_avg_lefy_0-4kb_noly_freq_1kb.tsv"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 33
+      }
+    },
+    {
+      "name": "analysis: calibrate Lys2 LY shard 0 - DLC DLE AP",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "calibrate",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY/shard_0",
+        "-n",
+        "DLC_DLE_AP",
+        "--dlc",
+        "${workspaceFolder}/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv",
+        "--dle",
+        "${workspaceFolder}/test_data/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 34
+      }
+    },
+    {
+      "name": "analysis: calibrate Lys2 LY - DLC JS",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "calibrate",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_LY_merged",
+        "-n",
+        "DLC_JS",
+        "--dlc",
+        "${workspaceFolder}/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 35
+      }
+    },
+    {
+      "name": "analysis: calibrate Lys2 L - DLC JS",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "calibrate",
+        "-b",
+        "${userHome}/sherpa-data/outputs/X_L/shard_0",
+        "-n",
+        "DLC_JS",
+        "--dlc",
+        "${workspaceFolder}/test_data/dlc/DLC_WT_LYS2_only_1kb(L)_JS.tsv"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 36
+      }
+    },
+    {
+      "name": "analysis: compare Lys2 LY shard 0 vs merged",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "compare",
+        "-o",
+        "${userHome}/sherpa-data/outputs/compare_X_LY",
+        "-c",
+        "${userHome}/sherpa-data/outputs/X_LY/shard_0/calib-DLC_DLE_AP",
+        "-c",
+        "${userHome}/sherpa-data/outputs/X_LY_merged/calib-DLC_DLE_AP",
+        "--labels",
+        "shard0,merged"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 37
+      }
+    },
+    {
+      "name": "analysis: combine L + LY - DLC JS",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "combine",
+        "-o",
+        "${userHome}/sherpa-data/outputs",
+        "-n",
+        "L_LY_DLC_JS",
+        "-c",
+        "${userHome}/sherpa-data/outputs/X_L/shard_0/calib-DLC_JS",
+        "-c",
+        "${userHome}/sherpa-data/outputs/X_LY_merged/calib-DLC_JS",
+        "--min-common",
+        "10",
+        "--top",
+        "5"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "6 analysis",
+        "order": 38
+      }
+    },
+    {
+      "name": "tools: aggregate demo Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "aggregate",
+        "-s",
+        "${userHome}/sherpa-data/outputs/demo_Lys2_LY/f0378befebf7ebe6",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "7 tools",
+        "order": 39
+      }
+    },
+    {
+      "name": "tools: compress demo Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "compress",
+        "-s",
+        "${userHome}/sherpa-data/outputs/demo_Lys2_LY/f0378befebf7ebe6",
+        "-r"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "7 tools",
+        "order": 40
+      }
+    },
+    {
+      "name": "tools: extract demo Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "extract",
+        "-b",
+        "${userHome}/sherpa-data/outputs/demo_Lys2_LY"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "7 tools",
+        "order": 41
+      }
+    },
+    {
+      "name": "tools: profile demo Lys2 LY",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "profile",
+        "-f",
+        "${userHome}/sherpa-data/S288c_genomes/S288c-Lys2.fa",
+        "-k",
+        "${userHome}/sherpa-data/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw.npz",
+        "-y",
+        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
+        "-o",
+        "${userHome}/sherpa-data/outputs/profile_Lys2_LY"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "7 tools",
+        "order": 42
+      }
+    },
+    {
+      "name": "tools: help",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa.main",
+      "args": [
+        "-h"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "7 tools",
+        "order": 43
+      }
+    }
+  ]
+}

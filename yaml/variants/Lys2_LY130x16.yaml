@@ -1,30 +1,49 @@
 parameters:
-#  force_seed: 1154162577
-  capture_every: 50
-  hic_epsilon: 0.01
-  kext: 0.4
-  kmer_spacing: 1
-  koff1: 0.05
-  koff1_adj: 0.7
-  koff2: 0.001
-  koff2_lmin: 21
-  kon: 0.04
-  krec: 0.008
-  mm_gap_rad51: 4
-  n_cells: 5000
+#  force_seed: 275016858
+
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  n_timepoints: 10000
-  presyn_time_avg: 45
-  presyn_time_sd: 15
+  dt: 1
+  capture_every_min: 2
+
+  # --- Kinetic rates ----------------------------------------------------
+  r_on:      1.2
+  r_off1:    0.7
+  r_dloop:   0.2
+
+  r_off2:    0.01
+  r_dext:    0.2
+  r_elong:   300
+
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7
+  koff1_clip_nt: 18
+  mm_gap_rad51: 4
+  dloop_min_size: 18
+
+  joint_l_min: 80
+  joint_hill_n: 4
+  reject_stringency_S: 1.4
+
+  # --- Filament cis/trans telegraph -------------------------------------
+
+  r_jump1_max: 0.16
+  r_jump2:     0.05
+  tau_open:    180
+
+  # --- HO cut -> filament onset (min) -------------------------------------
+
+  t_cut_tau: 22
+  r_resec:   65
+
+  # --- Other -------------------------------------------------------------
+  hic_epsilon: 0.01
+  kmer_spacing: 1
+  dloop_mean_spacing: 200
+  n_cells: 5000
+  reset_sc_level: 1
   seed_zero: 1999
-  mature_time_avg: 22
-  mature_time_sd: 8
-  extend_time_avg: 17
-  extend_time_sd: 4
-  compact_time_avg: 3
-  compact_time_sd: 1
-
-
 
 plots:
   format: pdf

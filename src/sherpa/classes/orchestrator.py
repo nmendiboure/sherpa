@@ -161,8 +161,12 @@ class SimulationsOrchestrator:
         stats_dir = data_dirs["stats"]
         occup_dir = data_dirs["occup"]
 
+        # Per-cell files are only removed once they have been aggregated: without -A they
+        # are the only record of the run, so they are kept whatever -K says.
+        prune = (not self._keep_traj) and self._aggregate
+
         # Nothing to prune/compress
-        if self._keep_traj and not self._compress and not self.path_to_tmp:
+        if not prune and not self._compress and not self.path_to_tmp:
             return
 
         # In cells-parallel mode, only rank 0 performs filesystem operations
@@ -170,7 +174,7 @@ class SimulationsOrchestrator:
             return
 
         # ---- Prune outputs (if requested) ----
-        if not self._keep_traj:
+        if prune:
             targets = (
                 (trajs_dir, "Removing individual trajectories (npz matrices)"),
                 (stats_dir, "Removing individual statistics (json files)"),
@@ -496,7 +500,10 @@ class SimulationsOrchestrator:
             )
 
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
-            simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
+            # Same layout as the MPI modes: work in TMPDIR (-T) when given, the archive is
+            # moved to the batch by _prune_and_compress.
+            base_dir = self.path_to_tmp if self.path_to_tmp else self.path_to_batch
+            simulation_dir = os.path.join(base_dir, f"{uid}")
             data_dirs = self._make_data_dirs(simulation_dir)
 
             # bcast keeps same pattern even when SIZE==1 (harmless)
@@ -524,6 +531,7 @@ class SimulationsOrchestrator:
                   f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
 
             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
+            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
             self._append_row_locked(self.df_complete_path, row_to_write)

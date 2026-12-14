@@ -650,6 +650,14 @@ class JointFitStage(Stage):
                 keys = [q for q in cond if q != p]
                 sub = t[np.logical_and.reduce([t[q].between(*cond[q]).to_numpy() for q in keys])] \
                     if keys else t
+                if sub.empty:
+                    # the kept levels of the other parameters never co-occur (a small design):
+                    # nothing to read in this pass, keep what the previous pass found for p
+                    if p in box:
+                        new_box[p] = box[p]
+                    if p in contrast_prev:
+                        new_contrast[p] = contrast_prev[p]
+                    continue
                 g = sub.groupby(p)
                 n = g.size()
                 rate = g[screen_on].mean()

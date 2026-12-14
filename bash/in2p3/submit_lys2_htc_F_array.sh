@@ -82,7 +82,7 @@ echo "  max concurrent    = ${MAX_CONCURRENT}"
 echo "  points per part   = ${PART_LINE}"
 echo "  outputs           = <OUTDIR>/${STUDY_NAME}/part_0..${LAST}/"
 echo
-echo "  >> merge with: sherpa merge -B <OUTDIR>/${STUDY_NAME} -O <OUTDIR>/${STUDY_NAME}_merged"
+echo "  >> then: sherpa extract -b <OUTDIR>/${STUDY_NAME} && sherpa merge -o <OUTDIR>/${STUDY_NAME}_merged -b <OUTDIR>/${STUDY_NAME}"
 echo
 
 sbatch --array="0-${LAST}%${MAX_CONCURRENT}" \

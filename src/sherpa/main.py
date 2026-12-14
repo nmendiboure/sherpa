@@ -20,19 +20,18 @@ The subcommands are:
     aggregate               Aggregate every individual trajectory of a simulation, merge statistics files
                             and plot aggregated trajectory with different convolution.
 
-    compress                Compress the outputs (records and plots)
-                            of the simulation into tar.gz file so that it can be easily shared or archived
+    compress                Archive the outputs (records and plots) of one simulation
+                            into <uid>.tar so that it can be easily shared or archived
 
-    kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
-                            genome of reference and sequence of NPF of interest.
-                            This step is crucial for memoization (cache) to speed up the
-                            search process main step.
+    kmerize                 Index every k-mer of a genome on the bins of a Hi-C map (.mcool),
+                            into one .npz (the kmerus) read by run. Once per genome and
+                            resolution.
 
     merge                   Merge several batches/shards of simulations into a single
                             analysis-ready directory: concatenated completed_datasets
                             plus a manifest of absolute simulation paths + provenance.
 
-    extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
+    extract                 Extract <uid>.tar archives in place (-> <uid>/ dirs) so the
                             loader can read them from disk; removes the tars unless --keep-tar.
 
     importance              What the parameters do to the model (no experiment): per-parameter

@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 from datetime import datetime
-from os.path import exists, join, basename
+from os.path import exists, join
 from typing import Any, Optional
 
 import numpy as np
@@ -437,6 +437,30 @@ def create_dataset(
     return list_datasets, qmc_meta
 
 
+def _kmerus_ksize_binning(kmerus: NpzFile, chr_bins: list[str]) -> tuple[int, int]:
+    """k and bin size of a kmerus, read from its content rather than its file name.
+
+    k is the length of the k-mer keys; the bin size is the step between two
+    consecutive bins ("chr:start") of the same chromosome. The file can thus be
+    renamed freely.
+    """
+    kmer_keys = [f for f in kmerus.files if f not in ("matrix", "hic", "chr_bins")]
+    if not kmer_keys:
+        raise ValueError("Not a kmerus file: no k-mer entry found.")
+    ksize = len(kmer_keys[0])
+
+    binning = None
+    for prev, cur in zip(chr_bins, chr_bins[1:]):
+        c0, s0 = prev.split(":")
+        c1, s1 = cur.split(":")
+        if c0 == c1:
+            binning = int(s1) - int(s0)
+            break
+    if not binning or binning <= 0:
+        raise ValueError("Cannot read the bin size from the kmerus 'chr_bins'.")
+    return ksize, binning
+
+
 def prepare_simulation_data(args):
     """Common setup for Profile and Run commands"""
     now = datetime.now()
@@ -467,16 +491,12 @@ def prepare_simulation_data(args):
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
 
-    kmerus_filename = basename(path_to_kmerus)
-    match = re.search(r'_k(\d+)_([0-9]+)bp', kmerus_filename)
-    ksize = int(match.group(1))
-    binning = int(match.group(2))
-    print("[CMD] :: [INFO ] : K-mer size:", ksize, flush=True)
-    print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
-
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
     hicmap: np.ndarray = kmerus["hic"]
     chr_bins: list[str] = [str(b) for b in kmerus["chr_bins"]]
+    ksize, binning = _kmerus_ksize_binning(kmerus, chr_bins)
+    print("[CMD] :: [INFO ] : K-mer size:", ksize, flush=True)
+    print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
     zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
     # Creating genome — use cooler bins directly so indices match the kmer/hic matrices
@@ -679,7 +699,7 @@ class Aggregate(AbstractCommand):
 
 class Compress(AbstractCommand):
     """
-    Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived
+    Archive the outputs of one simulation into <uid>.tar so that it can be easily shared or archived
 
     Usage:
         compress -s SIMU_DIR [-r]
@@ -801,7 +821,7 @@ class Merge(AbstractCommand):
 
 class Extract(AbstractCommand):
     """
-    Extract <uid>.tar.gz simulation archives in place, each into a sibling <uid>/
+    Extract <uid>.tar simulation archives in place, each into a sibling <uid>/
     directory (<leaf>/<uid>/records/...), so the loader can read them straight from
     disk without going through the archive.
 
@@ -809,7 +829,7 @@ class Extract(AbstractCommand):
     (flat HPC run, or shard_*/ sub-directories), exactly like `merge`. Extraction is
     idempotent (already-extracted sims are skipped) and parallel.
 
-    WARNING: by default each .tar.gz is REMOVED once it has extracted successfully
+    WARNING: by default each archive is REMOVED once it has extracted successfully
     (per-archive, only on success). Pass --keep-tar to keep the archives.
 
     Usage:
@@ -821,7 +841,7 @@ class Extract(AbstractCommand):
                                                      the three batch_qmc_* dirs.
 
     Options:
-        --keep-tar                                   Keep each <uid>.tar.gz after extraction.
+        --keep-tar                                   Keep each <uid>.tar after extraction.
                                                      By default archives are deleted on
                                                      successful extraction. [default: False]
 
@@ -943,13 +963,13 @@ class Profile(AbstractCommand):
 
 class Run(AbstractCommand):
     """
-    Run the simulations with MPI on the number of cells.
+    Run the simulations of every parameter set of the YAML (with MPI if launched by mpiexec).
 
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
         [-A] [-B INT] [-C]
         [-E DATAFRAME...] [-m MODE]
-        [-N NAME] [-P ON] [--keep-traj] [-T TMPDIR]
+        [-N NAME] [-P ON] [-K] [-T TMPDIR]
         [-c CURSOR] [--shard-id ID] [--n-shards K] [--stride S]
         [--part-id P] [--n-parts M]
 
@@ -967,10 +987,10 @@ class Run(AbstractCommand):
     Options:
         -A, --aggregate                         Aggregate the results of the simulation
 
-        -B, INT, --budget INT                   Budget of the max number of combinations (dataset) to run
-                                                in combinatorial mode [default: 4000]
+        -B INT, --budget INT                    qmc: number of parameter sets to draw. factorial: largest
+                                                grid accepted. [default: 4000]
 
-        -C, --compress                          Compress the outputs of the simulation
+        -C, --compress                          Archive each simulation folder as <uid>.tar
 
 
         -E DATAFRAME, --existing DATAFRAME      Path to an existing simulation parameters space dataframe.
@@ -979,7 +999,8 @@ class Run(AbstractCommand):
                                                 simulations will be added to the existing dataframe in a merged batch.
 
         -K, --keep-traj                         Keep all individual files (occupancy, trajectories, statistics)
-                                                By default, they are removed once aggregated, to save space.
+                                                By default, they are removed once aggregated (-A), to save space.
+                                                Without -A they are always kept.
 
         -m MODE, --mode MODE                    Modes to run the simulations batch.
                                                 Options are:
@@ -996,21 +1017,20 @@ class Run(AbstractCommand):
         -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
                                                 [default: None]
 
-        -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
-                                                or over datasets themselves.
+        -P ON, --parallelize-on ON              Under mpiexec: 'cells' (spread the cells of each parameter set)
+                                                or 'datasets' (spread the parameter sets). Required with MPI.
 
-        -T TMPDIR, --tmpdir TMPDIR              TMP dir to store some simulations.
-                                                This option should be considered only on cluster.
-                                                This option only work with parallelization over datasets (see -P).
-                                                TMPDIR is in general the SSD attached to each node, for fast IOPS.
-                                                At the end of a simulation, data are moved to mandatory output dir (-o Argument). [default: None]
+        -T TMPDIR, --tmpdir TMPDIR              Cluster only. Node-local disk (fast SSD) where each simulation is
+                                                written; at its end it is archived (implies -C) and the <uid>.tar
+                                                is moved to the output dir (-o). With -P cells, one node only.
+                                                [default: None]
 
         -c CURSOR, --cursor-start CURSOR        QMC only. Advance the Sobol stream by CURSOR points before drawing.
                                                 Use this to extend a previous batch: pass the cursor_end of the
                                                 previous run (see sobol_design.json). [default: 0]
 
-        --shard-id ID                           QMC only. Index of this shard (0-based). Implies cursor-start =
-                                                shard-id * stride. Mutually exclusive with --cursor-start. [default: 0]
+        --shard-id ID                           QMC only. Index of this shard (0-based). The shard starts at
+                                                CURSOR + shard-id * stride. [default: 0]
 
         --n-shards K                            QMC only. Total number of shards in the study. Used together
                                                 with --shard-id. [default: 1]
