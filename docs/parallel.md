@@ -64,7 +64,7 @@ python bash/mpi_run.py run -f G.fa -k KMERUS.npz -y yaml/Lys2_LY.yaml -o OUT -N 
 python bash/mpi_run.py -n 8 run -f G.fa -k KMERUS.npz -y yaml/demo/X_Lys2_LY.yaml -o OUT -N X_LY -m qmc -B 12 -A -P datasets
 ```
 
-The PyCharm and VS Code configurations "3 run reference (MPI)", "4 sweep" and "5 design (QMC)" call
+The PyCharm and VS Code configurations "run reference (MPI)", "sweep (factorial)" and "design (QMC)" call
 it this way. On a 14-core workstation, the 5000 cells of `yaml/variants/Can1_LY.yaml` run in about
 40 s.
 
