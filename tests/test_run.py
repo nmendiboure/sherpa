@@ -42,8 +42,10 @@ def sherpa(monkeypatch, *argv):
 
 
 def run(monkeypatch, tiny_genome, config, outdir, *extra):
-    """`sherpa run`, or `sherpa scan` when extra holds a design (-m)."""
-    command = "scan" if "-m" in extra else "run"
+    """`sherpa run`, or `sherpa grid` / `sherpa scan` when extra starts with that command."""
+    command = "run"
+    if extra and extra[0] in ("grid", "scan"):
+        command, extra = extra[0], extra[1:]
     sherpa(monkeypatch, command, "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
            "-o", outdir, "-y", config, "-N", "batch", *extra)
     return join(outdir, "batch")
@@ -162,9 +164,9 @@ def test_records_do_not_depend_on_the_number_of_workers(monkeypatch, tiny_genome
     """A cell's seed depends on (seed_zero, uid, cell) only: one worker or three, cells taken
     in any order, every record is the same."""
     config = make_config(k_on=[0.6, 1.2], n_cells=5)
-    one = run(monkeypatch, tiny_genome, config, tmp_path / "one", "-m", "factorial", "-B", "10",
+    one = run(monkeypatch, tiny_genome, config, tmp_path / "one", "grid",
               "-K", "-A", "-w", "1")
-    three = run(monkeypatch, tiny_genome, config, tmp_path / "three", "-m", "factorial", "-B", "10",
+    three = run(monkeypatch, tiny_genome, config, tmp_path / "three", "grid",
                 "-K", "-A", "-w", "3")
     assert [basename(d) for d in sim_dirs(one)] == [basename(d) for d in sim_dirs(three)]
     for a, b in zip(sim_dirs(one), sim_dirs(three)):
@@ -218,17 +220,36 @@ def test_run_matches_golden(monkeypatch, tiny_genome, make_config, tmp_path):
 
 def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config, tmp_path):
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
-    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10")
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid")
     space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
     assert sorted(space["k_on"]) == [0.6, 1.2]
     assert sorted(basename(d) for d in sim_dirs(batch)) == sorted(space["uid"])
+
+
+def test_scan_shards_read_consecutive_sobol_blocks(monkeypatch, tiny_genome, make_config,
+                                                   tmp_path):
+    """Two shards of 4 points: blocks [0, 4) and [4, 8), no parameter set in common, and
+    sobol_design.json names the block where the next study starts."""
+    fine = [round(0.5 + i / 100, 2) for i in range(100)]      # fine grid: no collision
+    config = make_config(k_on=fine, k_dloop=fine, n_cells=1)
+    uids, cursors = [], []
+    for k in (0, 1):
+        batch = run(monkeypatch, tiny_genome, config, tmp_path / f"shard_{k}", "scan",
+                    "-p", "4", "--shard-id", k, "--n-shards", 2)
+        uids.append(set(pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t",
+                                    dtype={"uid": str})["uid"]))
+        with open(join(batch, "sobol_design.json")) as fh:
+            meta = json.load(fh)
+        cursors.append((meta["cursor_start"], meta["cursor_end"], meta["next_study_cursor"]))
+    assert len(uids[0]) == len(uids[1]) == 4 and not uids[0] & uids[1]
+    assert cursors == [(0, 4, 8), (4, 8, 8)]
 
 
 def test_importance_on_a_batch_too_small_to_rank(monkeypatch, tiny_genome, make_config, tmp_path):
     """Two simulations, far below the forest's minimum: importance ends without error, writes
     the table header, draws nothing. A header-less table left by an older run is skipped too."""
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
-    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10", "-A")
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid", "-A")
     ana = tmp_path / "ana"
     sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")
     table = ana / "importance" / "importance_table.tsv"
@@ -324,7 +345,7 @@ def test_a_crashed_cell_fails_its_simulation_only(monkeypatch, capsys, tiny_geno
     crash(monkeypatch, lambda cell, p: cell == 1 and float(p["k_on"]) == 0.6)
     config = make_config(k_on=[0.6, 1.2], n_cells=4)
     with pytest.raises(SystemExit) as exit_:
-        run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10",
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid",
             "-A", "-w", workers)
     assert exit_.value.code == 1
     batch = join(tmp_path / "out", "batch")
@@ -346,10 +367,10 @@ def test_rerun_with_existing_redoes_only_the_failed(monkeypatch, tiny_genome, ma
     with monkeypatch.context() as m:
         crash(m, lambda cell, p: float(p["k_on"]) == 0.6)
         with pytest.raises(SystemExit):
-            run(m, tiny_genome, config, tmp_path / "a", "-m", "factorial", "-B", "10", "-A",
+            run(m, tiny_genome, config, tmp_path / "a", "grid", "-A",
                 "-w", "2")
     done = join(tmp_path / "a", "batch", "completed_datasets.tsv")
-    run(monkeypatch, tiny_genome, config, tmp_path / "b", "-m", "factorial", "-B", "10", "-A",
+    run(monkeypatch, tiny_genome, config, tmp_path / "b", "grid", "-A",
         "-w", "2", "-E", done)
     space = pd.read_csv(join(tmp_path / "b", "batch", "parameters_space.tsv"), sep="\t")
     assert space["k_on"].tolist() == [0.6]
@@ -364,7 +385,7 @@ def test_a_killed_worker_fails_its_simulations_and_the_run_goes_on(monkeypatch, 
     crash(monkeypatch, lambda cell, p: cell == 0 and float(p["k_on"]) == 0.6, how="kill")
     config = make_config(k_on=[0.6, 0.8, 1.0, 1.2, 1.4, 1.6], n_cells=2)
     with pytest.raises(SystemExit) as exit_:
-        run(monkeypatch, tiny_genome, config, tmp_path / "out", "-m", "factorial", "-B", "10",
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid",
             "-A", "-w", "2")
     assert exit_.value.code == 1
     batch = join(tmp_path / "out", "batch")

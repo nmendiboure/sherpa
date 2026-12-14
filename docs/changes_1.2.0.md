@@ -70,8 +70,10 @@ fragments (`false`, `false` in 1.1).
 | 1.0 | 1.2.0 |
 |---|---|
 | `mpiexec -n N sherpa run … -P …` | `sherpa run … -w N` (a process pool on one node; default: one worker per physical core) |
-| `sherpa run -m qmc` / `-m factorial`, with `-B`, `-E`, shards, parts | `sherpa scan -m qmc` / `-m factorial`; `sherpa run` runs the sets written in the yaml |
-| – | `-n N` (`--cells`) on `run`, `scan` and `profile`: N cells instead of the yaml's `n_cells`, same uid |
+| `sherpa run -m qmc`, `-B` (sets kept), `--stride` | `sherpa scan -p N`: N Sobol points, a power of 2; shard K reads the K-th block of N points |
+| `sherpa run -m factorial`, `-B` (cap on the grid) | `sherpa grid`: every combination, no cap |
+| `sherpa run -m sequential` | `sherpa run`: the sets written in the yaml |
+| – | `-n N` (`--cells`) on `run`, `scan`, `grid` and `profile`: N cells instead of the yaml's `n_cells`, same uid |
 | Slurm: several tasks, possibly several nodes | Slurm: `--ntasks=1 --cpus-per-task=N`, one node; more nodes = more jobs (shards, parts) |
 | docopt | argparse: same commands, `sherpa <command> -h` |
 | `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |
@@ -88,4 +90,4 @@ After updating, reinstall with `pip install -e .`: the entry point moved to `she
 | `test_data/`, unpacked by hand outside the repository | `resources/`, unpacked in place by `bash/unpack_resources.sh`; `genomes/`, `hicmap/`, `kmerus/` are ignored by git |
 | one README holding everything | a short README, and `docs/`: model, usage, analysis, parallel, architecture |
 | – | `.run/` (PyCharm) and `.vscode/launch.json`: every command, ready to run, paths relative to the project |
-| `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh` | `bash/run_local.sh`, `bash/<cluster>/run*.sh`, `submit_qmc.sh`, `submit_factorial.sh`: one layout for every cluster, the yaml as an argument |
+| `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh` | `bash/run_local.sh`, `bash/<cluster>/run*.sh`, `submit_scan.sh`, `submit_grid.sh`: one layout for every cluster, the yaml as an argument |

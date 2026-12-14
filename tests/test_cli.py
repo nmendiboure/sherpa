@@ -12,7 +12,7 @@ import pytest
 import sherpa.cli as main
 
 COMMANDS = ["aggregate", "compress", "kmerize", "merge", "extract", "importance",
-            "calibrate", "compare", "combine", "profile", "run", "scan"]
+            "calibrate", "compare", "combine", "profile", "run", "scan", "grid"]
 
 
 def parse(command: str, argv: list[str]) -> dict:
@@ -38,8 +38,8 @@ def test_run_defaults():
     assert a["name"] is None and a["tmpdir"] is None
     assert a["workers"] is None and a["hyperthreads"] is False
     assert not a["aggregate"] and not a["compress"] and not a["keep_traj"]
-    # the design options belong to `scan`
-    assert not {"budget", "existing", "stride", "cursor_start", "shard_id", "part_id"} & set(a)
+    # the design options belong to `scan` and `grid`
+    assert not {"points", "existing", "cursor_start", "shard_id", "part_id"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
@@ -59,19 +59,22 @@ def test_run_options(argv, key, value):
     assert parse("run", RUN_REQUIRED + argv)[key] == value
 
 
+SCAN_REQUIRED = RUN_REQUIRED + ["-p", "4096"]
+
+
 def test_scan_defaults():
-    a = parse("scan", RUN_REQUIRED + ["-m", "qmc"])
-    assert a["mode"] == "qmc" and a["budget"] == 4000 and a["existing"] == [] and a["stride"] is None
+    a = parse("scan", SCAN_REQUIRED)
+    assert a["points"] == 4096 and a["existing"] == []
     assert (a["cursor_start"], a["shard_id"], a["n_shards"]) == (0, 0, 1)
-    assert (a["part_id"], a["n_parts"]) == (0, 1)
     assert a["cells"] is None and a["workers"] is None
+    assert not {"part_id", "n_parts"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
-    (["-B", "10"], "budget", 10),
-    (["--budget", "10"], "budget", 10),
-    (["-c", "4096"], "cursor_start", 4096),
-    (["--stride", "512"], "stride", 512),
+    (["--points", "1024"], "points", 1024),
+    (["-c", "8192"], "cursor_start", 8192),
+    (["--shard-id", "2", "--n-shards", "4"], "shard_id", 2),
+    (["--shard-id", "2", "--n-shards", "4"], "n_shards", 4),
     (["-E", "a.tsv", "-E", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
     (["-E", "a.tsv", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
     (["-n", "10"], "cells", 10),
@@ -79,52 +82,58 @@ def test_scan_defaults():
     (["-A"], "aggregate", True),
 ])
 def test_scan_options(argv, key, value):
-    assert parse("scan", RUN_REQUIRED + ["-m", "qmc"] + argv)[key] == value
+    assert parse("scan", SCAN_REQUIRED + argv)[key] == value
 
 
-def test_scan_qmc_shards():
-    a = parse("scan", RUN_REQUIRED + ["-m", "qmc", "--shard-id", "2", "--n-shards", "4"])
-    assert (a["mode"], a["shard_id"], a["n_shards"]) == ("qmc", 2, 4)
+def test_grid_defaults_and_parts():
+    a = parse("grid", RUN_REQUIRED)
+    assert (a["part_id"], a["n_parts"], a["existing"]) == (0, 1, [])
+    assert not {"points", "cursor_start", "shard_id"} & set(a)
+    a = parse("grid", RUN_REQUIRED + ["--part-id", "1", "--n-parts", "3", "-n", "5"])
+    assert (a["part_id"], a["n_parts"], a["cells"]) == (1, 3, 5)
 
 
-def test_scan_factorial_parts():
-    a = parse("scan", RUN_REQUIRED + ["-m", "factorial", "--part-id", "1", "--n-parts", "3"])
-    assert (a["mode"], a["part_id"], a["n_parts"]) == ("factorial", 1, 3)
-
-
-@pytest.mark.parametrize("command", ["run", "scan"])
-def test_run_and_scan_require_their_inputs(command):
+@pytest.mark.parametrize("command", ["run", "scan", "grid"])
+def test_simulations_require_their_inputs(command):
     with pytest.raises(SystemExit):
-        parse(command, ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-m", "qmc"])
+        parse(command, ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-p", "8"])
 
 
 @pytest.mark.parametrize("command, argv", [
-    ("run", ["-B", "10"]), ("run", ["--shard-id", "1"]), ("run", ["-n", "ten"]),
-    ("run", ["-w", "two"]), ("run", ["-w", "2", "--hyperthreads"]), ("run", ["--no-such-option"]),
-    ("scan", []), ("scan", ["-m", "sequential"]), ("scan", ["-m", "sobol"]),
-    ("scan", ["-m", "qmc", "-B", "ten"]), ("scan", ["-m", "qmc", "--stride", "1.5"]),
+    ("run", ["--points", "8"]), ("run", ["--shard-id", "1"]), ("run", ["--part-id", "1"]),
+    ("run", ["-n", "ten"]), ("run", ["-w", "two"]), ("run", ["-w", "2", "--hyperthreads"]),
+    ("run", ["--no-such-option"]),
+    ("scan", []), ("scan", ["-p", "ten"]), ("scan", ["-p", "8", "--part-id", "1"]),
+    ("grid", ["-p", "8"]), ("grid", ["--shard-id", "1"]),
 ])
-def test_run_and_scan_refuse_bad_values(command, argv, capsys):
+def test_simulations_refuse_bad_values(command, argv, capsys):
     with pytest.raises(SystemExit) as exit_:
         parse(command, RUN_REQUIRED + argv)
     assert exit_.value.code == 2
     assert "error" in capsys.readouterr().err
 
 
-def test_run_sends_designs_to_scan(capsys):
-    """`run -m qmc` was the old way: it stops and names `sherpa scan`."""
+@pytest.mark.parametrize("command, argv, names", [
+    ("run", ["-m", "qmc"], ["sherpa scan", "sherpa grid"]),
+    ("scan", ["-p", "8", "-m", "qmc"], ["sherpa grid"]),
+    ("scan", ["-p", "8", "-B", "500"], ["--points"]),
+    ("scan", ["-p", "8", "--stride", "64"], ["block"]),
+    ("grid", ["-m", "factorial"], ["sherpa scan"]),
+    ("grid", ["-B", "4000"], ["no cap"]),
+])
+def test_old_options_name_what_replaces_them(command, argv, names, capsys):
+    """-m, -B and --stride were the old way: they stop and name what to use instead."""
     with pytest.raises(SystemExit) as exit_:
-        parse("run", RUN_REQUIRED + ["-m", "qmc"])
+        parse(command, RUN_REQUIRED + argv)
     assert exit_.value.code == 2
     err = capsys.readouterr().err
-    assert "is gone" in err and "sherpa scan" in err
+    assert "is gone" in err and all(n in err for n in names)
 
 
-@pytest.mark.parametrize("command", ["run", "scan"])
+@pytest.mark.parametrize("command, mode", [("run", []), ("scan", ["-p", "8"]), ("grid", [])])
 @pytest.mark.parametrize("argv", [["-P", "cells"], ["-P", "datasets"], ["--parallelize-on", "cells"]])
-def test_run_refuses_the_mpi_option(command, argv, capsys):
+def test_run_refuses_the_mpi_option(command, mode, argv, capsys):
     """-P is gone with MPI: an old command line stops with what to do instead."""
-    mode = ["-m", "qmc"] if command == "scan" else []
     with pytest.raises(SystemExit) as exit_:
         parse(command, RUN_REQUIRED + mode + argv)
     assert exit_.value.code == 2

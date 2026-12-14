@@ -7,8 +7,8 @@ How the cores are used, and why one job runs on one node: [docs/parallel.md](../
 | `unpack_resources.sh` | unpacks the genomes and the Hi-C map in `resources/`, in place (`--all`: the raw Hi-C too) |
 | `run_local.sh [YAML] [GENOME] [BIN]` | one yaml on this machine, every physical core; builds the kmerus if missing |
 | `hicstuff_rebin.sh BIN` | rebins the raw Hi-C pairs with hicstuff, to build another map |
-| `in2p3/` | CC-IN2P3: `run_htc.sh`, `run_hpc.sh`, `submit_qmc.sh` → `run_qmc_shard.sh`, `submit_factorial.sh` → `run_factorial_part.sh` |
-| `ifb/` | IFB core cluster: `run.sh`, `submit_qmc.sh` → `run_qmc_shard.sh` (300-CPU cap per user) |
+| `in2p3/` | CC-IN2P3: `run_htc.sh`, `run_hpc.sh`, `submit_scan.sh` → `run_scan_shard.sh`, `submit_grid.sh` → `run_grid_part.sh` |
+| `ifb/` | IFB core cluster: `run.sh`, `submit_scan.sh` → `run_scan_shard.sh` (300-CPU cap per user) |
 | `psmn/` | PSMN (ENS de Lyon): `run.sh` |
 
 ## Local
@@ -33,7 +33,7 @@ Every Slurm script is built the same way:
 2. **Inputs from the clone**: the genome and the kmerus are read in `$SHERPA_SRC/resources/`, as on
    a workstation. `FASTA` and `KMERUS` override them.
 3. **One node per job**: `--ntasks=1 --cpus-per-task=N --hint=nomultithread`, and
-   `sherpa run` or `sherpa scan` with `-w $SLURM_CPUS_PER_TASK -A -C`, with `-T` on the node's local disk when the cluster
+   `sherpa run`, `scan` or `grid` with `-w $SLURM_CPUS_PER_TASK -A -C`, with `-T` on the node's local disk when the cluster
    provides `$TMPDIR`.
 
 Once per cluster, set up the clone like on a workstation:
@@ -64,25 +64,26 @@ sbatch bash/in2p3/run_htc.sh
 sbatch --export=ALL,YAML=$PWD/yaml/variants/Lys2_L.yaml bash/in2p3/run_htc.sh
 ```
 
-Variables: `YAML` (default `yaml/Lys2_LY.yaml`), `MODE` (`sequential` runs `sherpa run`; `qmc` or
-`factorial` runs `sherpa scan`), `BUDGET` (`-B`), `NAME` (`-N`, default `<yaml>_<job id>`), `FASTA`, `KMERUS`, `OUTDIR`. The same
-works with `ifb/run.sh` and `psmn/run.sh`.
+Variables: `YAML` (default `yaml/Lys2_LY.yaml`), `COMMAND` (`run`, `scan` or `grid`), `POINTS`
+(`-p` of a scan, a power of 2), `NAME` (`-N`, default `<yaml>_<job id>`), `FASTA`, `KMERUS`,
+`OUTDIR`. The same works with `ifb/run.sh` and `psmn/run.sh`.
 
-### A QMC study (`yaml/X/`)
+### A Sobol scan (`yaml/X/`)
 
 ```bash
-bash/in2p3/submit_qmc.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 500 4
+bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 512 4
 ```
 
-Arguments: `YAML STUDY N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]`. Each
-shard is one job of the array and writes `OUTDIR/STUDY/shard_<k>/`. The script prints the
-`CURSOR_OFFSET` that extends the study later with the same Sobol sequence. `ifb/submit_qmc.sh`
-takes the same arguments.
+Arguments: `YAML STUDY N_SHARDS POINTS_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]`. Each shard is
+one job of the array, reads its block of `POINTS_PER_SHARD` Sobol points (a power of 2) and writes
+`OUTDIR/STUDY/shard_<k>/`. The script refuses a wrong number of points before submitting, and
+prints the `CURSOR_OFFSET` that extends the study later. `ifb/submit_scan.sh` takes the same
+arguments.
 
 ### A factorial grid (`yaml/F/`)
 
 ```bash
-bash/in2p3/submit_factorial.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
+bash/in2p3/submit_grid.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
 ```
 
 Arguments: `YAML STUDY [N_PARTS] [NCPUS] [MAX_CONCURRENT]`. Part p runs every N_PARTS-th point of

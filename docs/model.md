@@ -165,7 +165,7 @@ in some *srs2* mutants.
 
 ## Parameters
 
-Rates in min⁻¹, lengths in nt. A list in the yaml is swept (`sherpa scan`, see
+Rates in min⁻¹, lengths in nt. A list in the yaml is swept (`sherpa scan` or `sherpa grid`, see
 [usage.md](usage.md)).
 
 | Name | Value | Sets |

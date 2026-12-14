@@ -228,6 +228,23 @@ def _next_pow2(n: int) -> int:
     return 1 << max(0, (max(int(n), 1) - 1).bit_length())
 
 
+def _is_pow2(n: int) -> bool:
+    return n >= 1 and n & (n - 1) == 0
+
+
+def check_sobol_block(n_points: int, cursor_start: int = 0) -> None:
+    """A Sobol block is balanced when it holds 2^m points and starts at a multiple of 2^m:
+    refuse anything else, naming the powers of 2 around a wrong n_points."""
+    if not _is_pow2(n_points):
+        high = _next_pow2(n_points)
+        choice = f"{high // 2} or {high}" if high > 1 else "1, 2, 4..."
+        raise ValueError(f"--points must be a power of 2 (got {n_points}): Sobol points are "
+                         f"balanced only in blocks of 2^m. Choose {choice}.")
+    if cursor_start < 0 or cursor_start % n_points:
+        raise ValueError(f"--cursor-start must be a multiple of --points ({n_points}), so that "
+                         f"the block starts on a block boundary (got {cursor_start}).")
+
+
 def _qmc_grid_sampling(
     data,
     grids,
@@ -236,33 +253,30 @@ def _qmc_grid_sampling(
     ignore_keys,
     set_of_uid,
     list_datasets,
-    budget: int,
+    n_points: int,
     cursor_start: int = 0,
-    stride: Optional[int] = None,
-    oversample_factor: float = 3.0,
 ):
     # MODE: qmc (scrambled Sobol). NOT a Saltelli design; cannot be used
     # to compute variance-based Sobol indices Si / STi.
     #
-    # cursor_start  : where to start in the Sobol stream (fast_forward).
-    # stride        : max number of Sobol points consumed in this draw.
-    #                 Auto-sized from budget * oversample_factor if None.
-    # set_of_uid    : pre-populated with UIDs to exclude (from --existing).
-    #                 Grid-snap collisions are tracked separately.
-
-    if stride is None:
-        stride = int(budget * oversample_factor)
-    stride = _next_pow2(stride)
+    # Reads exactly the block [cursor_start, cursor_start + n_points) of the Sobol stream,
+    # n_points a power of 2 and cursor_start a multiple of it: such a block is balanced on its
+    # own, so shard K of a study reads block K. Each point is snapped onto the grids of the yaml;
+    # a parameter set is kept once (grid collisions), unless incoherent or already run
+    # (set_of_uid, pre-populated from --existing). On the yaml/X/ grids collisions are nil, so
+    # n_points points give n_points parameter sets.
+    check_sobol_block(n_points, cursor_start)
 
     seed = int(data["parameters"]["seed_zero"])
     sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
     if cursor_start > 0:
         sampler.fast_forward(cursor_start)
+    cursor_end = cursor_start + n_points
 
-    print(f"[CMD] :: [INFO ] : QMC draw  cursor=[{cursor_start}, {cursor_start + stride})  "
-          f"target={budget} unique  d={len(param_keys)}  seed={seed}")
+    print(f"[CMD] :: [INFO ] : Sobol block [{cursor_start}, {cursor_end})  "
+          f"{n_points} points  d={len(param_keys)}  seed={seed}")
 
-    sample = sampler.random(stride)
+    sample = sampler.random(n_points)
 
     grid_arr = {k: np.asarray(grids[k]) for k in param_keys}
     grid_len = {k: int(grid_arr[k].size) for k in param_keys}
@@ -274,10 +288,9 @@ def _qmc_grid_sampling(
     n_added = 0
     n_collisions = 0
     n_excluded = 0
-    n_consumed = 0
+    n_incoherent = 0
 
     for row in sample:
-        n_consumed += 1
         param_set = {key: grid_arr[key][_u_to_index(float(row[i]), grid_len[key])]
                      for i, key in enumerate(param_keys)}
 
@@ -285,7 +298,7 @@ def _qmc_grid_sampling(
         full_params.update(param_set)
         full_params = {k: _sanitize_param(k, v) for k, v in full_params.items()}
         if not _coherent(full_params):
-            n_excluded += 1
+            n_incoherent += 1
             continue
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
@@ -305,21 +318,9 @@ def _qmc_grid_sampling(
         list_datasets.append(new_data)
         n_added += 1
 
-        if n_added >= budget:
-            break
-
-    cursor_end = cursor_start + n_consumed
-
-    if n_added < budget:
-        raise RuntimeError(
-            f"[CMD] QMC stride exhausted: produced {n_added}/{budget} unique datasets "
-            f"from {n_consumed} Sobol points (cursor {cursor_start}..{cursor_end}, "
-            f"collisions={n_collisions}, excluded_by_existing={n_excluded}). "
-            f"Increase --stride or oversample_factor, or reduce -B/--budget."
-        )
-
-    print(f"[CMD] :: [INFO ] : QMC done  unique={n_added}  collisions={n_collisions}  "
-          f"excluded={n_excluded}  consumed={n_consumed}  cursor_end={cursor_end}")
+    print(f"[CMD] :: [INFO ] : {n_added} parameter sets from {n_points} points  "
+          f"(grid collisions {n_collisions}, incoherent {n_incoherent}, "
+          f"already run {n_excluded})  next block at {cursor_end}")
 
     try:
         from collections import Counter
@@ -336,12 +337,13 @@ def _qmc_grid_sampling(
         pass
 
     meta = {
-        "cursor_start"     : cursor_start,
-        "cursor_end"       : cursor_end,
-        "stride_allocated" : stride,
-        "n_unique"         : n_added,
-        "n_collisions"     : n_collisions,
-        "n_excluded"       : n_excluded,
+        "cursor_start" : cursor_start,
+        "cursor_end"   : cursor_end,
+        "n_points"     : n_points,
+        "n_sets"       : n_added,
+        "n_collisions" : n_collisions,
+        "n_incoherent" : n_incoherent,
+        "n_excluded"   : n_excluded,
     }
     return list_datasets, meta
 
@@ -349,11 +351,9 @@ def _qmc_grid_sampling(
 def create_dataset(
         data: dict,
         mode: str = "sequential",
-        max_n_comb: Optional[int] = None,
+        n_points: Optional[int] = None,
         df_existing_params: Optional[pd.DataFrame] = None,
-        oversample_factor: Optional[float] = 3.0,
         cursor_start: int = 0,
-        stride: Optional[int] = None,
         part_id: int = 0,
         n_parts: int = 1,
 ) -> tuple[list[dict], Optional[dict]]:
@@ -362,19 +362,17 @@ def create_dataset(
 
     Modes
     -----
-    - "sequential" : 1-to-1 matching of parameter lists.
-    - "qmc"        : scrambled Sobol design snapped onto the discrete grids.
-                     Extensible via cursor_start (fast_forward). NOT a Saltelli
-                     design -- cannot compute variance-based Sobol indices.
-    - "factorial"  : full factorial design (all combinations across all lists).
+    - "sequential" : 1-to-1 matching of parameter lists (`sherpa run`).
+    - "qmc"        : scrambled Sobol design snapped onto the discrete grids (`sherpa scan`).
+                     NOT a Saltelli design -- cannot compute variance-based Sobol indices.
+    - "factorial"  : full factorial design, every combination of the lists (`sherpa grid`).
 
-    QMC extensibility
-    -----------------
-    The Sobol stream is fully determined by (d, seed_zero, scramble=True).
-    A run consumes the contiguous range [cursor_start, cursor_start + stride)
-    of that stream and produces `max_n_comb` unique grid-snapped datasets
-    (raises if the stride is too small). Use cursor_start to extend a previous
-    design without re-drawing it.
+    QMC blocks
+    ----------
+    The Sobol stream is fully determined by (d, seed_zero, scramble=True). A draw reads the
+    block [cursor_start, cursor_start + n_points), n_points a power of 2 and cursor_start a
+    multiple of it, and keeps the distinct grid points of the block. Such blocks are balanced
+    on their own: shard K reads block K, and a later study goes on at the next free block.
 
     `df_existing_params` excludes UIDs from *any* origin (different yaml, other
     runs, manual grid). It is orthogonal to cursor_start.
@@ -387,7 +385,8 @@ def create_dataset(
     p, p + n_parts, p + 2*n_parts, ... Each part enumerates the same grid in the
     same order, so the union of the parts is exactly the full design, with no
     overlap and no coordination between jobs. This is the factorial counterpart
-    of QMC sharding, minus the stride/cursor bookkeeping.
+    of QMC sharding, minus the cursor bookkeeping. The grid has no cap: its size is printed
+    first, and the user decides.
 
     Returns
     -------
@@ -401,11 +400,10 @@ def create_dataset(
             "Allowed: sequential, qmc, factorial."
         )
 
-    if mode in {"qmc", "factorial"}:
-        if max_n_comb is None:
-            raise ValueError(f"Mode '{mode}' requires max_n_comb to be set.")
-        if max_n_comb <= 0:
-            raise ValueError(f"max_n_comb must be > 0 in mode '{mode}' (got {max_n_comb}).")
+    if mode == "qmc":
+        if n_points is None:
+            raise ValueError("Mode 'qmc' requires n_points.")
+        check_sobol_block(n_points, cursor_start)
 
     if n_parts < 1 or part_id < 0 or part_id >= n_parts:
         raise ValueError(f"Invalid part config: part_id={part_id}, n_parts={n_parts}")
@@ -505,13 +503,6 @@ def create_dataset(
     # MODE: FACTORIAL (full grid, no reduction)
     # ------------------------------------------------------------------
     if mode == "factorial":
-        if n_full > max_n_comb:
-            raise ValueError(
-                f"Factorial mode requested but full grid size ({n_full}) exceeds max_n_comb ({max_n_comb}). "
-                "Reduce the number of variable parameters or their grid sizes, "
-                "or increase --budget if you know what you're doing."
-            )
-
         print("[CMD] :: [INFO ] : Using full factorial grid (no space reduction)")
         if n_parts > 1:
             print(f"[CMD] :: [INFO ] : Part {part_id}/{n_parts - 1} "
@@ -570,10 +561,8 @@ def create_dataset(
         ignore_keys=ignore_keys,
         set_of_uid=set_of_uid,
         list_datasets=list_datasets,
-        budget=max_n_comb,
+        n_points=n_points,
         cursor_start=cursor_start,
-        stride=stride,
-        oversample_factor=oversample_factor,
     )
 
     return list_datasets, qmc_meta

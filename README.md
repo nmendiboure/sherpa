@@ -86,7 +86,8 @@ The same steps, and every other command, are ready to run from PyCharm (`.run/`)
 ```
 genome .fa + Hi-C .mcool ──kmerize──> kmerus/                       once per genome × resolution
 yaml + genome + kmerus ────run──────> OUT/NAME/<uid>/                one parameter set
-                       ────scan─────> OUT/NAME/<uid>/ ...            many sets (QMC, factorial grid)
+                       ────scan─────> OUT/NAME/<uid>/ ...            Sobol points (yaml/X/)
+                       ────grid─────> OUT/NAME/<uid>/ ...            every combination (yaml/F/)
                            -A or aggregate ──> <uid>/records/aggregated/ + <uid>/plots/
 many jobs (shards, parts) ──extract, merge──> one batch
 batch ──importance──> what each parameter does (no data)
@@ -102,7 +103,8 @@ calibrations ──compare / combine──> across designs / across constructs
 |---|---|---|
 | `kmerize` | `sherpa kmerize -b 5kb -k 8 -g G.fa -m H.mcool -o resources/kmerus` | k-mer index of the genome on the Hi-C bins |
 | `run` | `sherpa run -f G.fa -k KMERUS -y CONF.yaml -o OUT -N NAME -A` | simulates the parameter set of the yaml (`-n 1 -w 1`: one cell, for a debugger) |
-| `scan` | `sherpa scan -m qmc -B 500 -f G.fa -k KMERUS -y X.yaml -o OUT -N NAME -A -C` | simulates a design: QMC draws or a factorial grid |
+| `scan` | `sherpa scan -p 1024 -f G.fa -k KMERUS -y X.yaml -o OUT -N NAME -A -C` | samples the lists of the yaml with Sobol points (a power of 2) |
+| `grid` | `sherpa grid -f G.fa -k KMERUS -y F.yaml -o OUT -N NAME -A -C` | runs every combination of the lists of the yaml |
 | `profile` | `sherpa profile -f G.fa -k KMERUS -y CONF.yaml -o OUT -n 200` | one run under cProfile |
 | `aggregate` | `sherpa aggregate -s OUT/NAME/<uid> -k KMERUS` | pools the cells of one parameter set, draws the figures |
 | `compress` / `extract` | `sherpa extract -b OUT/NAME` | `<uid>/` ↔ `<uid>.tar` |
@@ -118,7 +120,7 @@ calibrations ──compare / combine──> across designs / across constructs
 |---|---|
 | `bash/unpack_resources.sh` | unpacks the genomes and the Hi-C map in `resources/` (`--all`: the raw Hi-C too) |
 | `bash/run_local.sh [YAML] [GENOME] [BIN]` | one yaml on this machine; builds the kmerus if missing |
-| `bash/in2p3/`, `bash/ifb/`, `bash/psmn/` | Slurm jobs: one yaml, QMC shards, factorial parts ([bash/README.md](bash/README.md)) |
+| `bash/in2p3/`, `bash/ifb/`, `bash/psmn/` | Slurm jobs: one yaml, scan shards, grid parts ([bash/README.md](bash/README.md)) |
 | `bash/hicstuff_rebin.sh BIN` | rebins the raw Hi-C pairs, to build another map |
 | `src/sherpa/analysis/sweep/<grid>/main.py` | figures of one factorial grid ([docs/analysis.md](docs/analysis.md)) |
 
