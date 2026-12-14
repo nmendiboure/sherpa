@@ -65,16 +65,16 @@ bash bash/unpack_resources.sh
 sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o resources/kmerus
 ```
 
-**2. Simulate** a demo copy of the reference configuration (200 cells instead of 6,000):
+**2. Simulate** the reference configuration (6,000 cells):
 
 ```bash
-sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/demo/Lys2_LY.yaml -o outputs -N demo_Lys2_LY -A
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
 ```
 
-About 10 s: `run` uses every physical core of the machine (`-w N` to choose,
+About 2 to 3 minutes on 14 cores: `run` uses every physical core of the machine (`-w N` to choose,
 [docs/parallel.md](docs/parallel.md)).
 
-**3. Look** at `outputs/demo_Lys2_LY/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
+**3. Look** at `outputs/Lys2_LY/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
 profiles, D-loop histograms and a few single-cell trajectories. The numbers behind them are in
 `<uid>/records/aggregated/`.
 
@@ -125,7 +125,7 @@ calibrations ──compare / combine──> across designs / across constructs
 | Path | Content |
 |---|---|
 | `src/sherpa/` | the package: `cli/` (commands), `model/` (one cell), `run/` (a study), `records/` (outputs), `plots/`, `analysis/` |
-| `yaml/` | run configurations: reference, variants, factorial grids, calibration designs, demos |
+| `yaml/` | run configurations: reference, variants, factorial grids, calibration designs |
 | `resources/` | genomes, Hi-C map, measured DLC / DLE / 4C |
 | `bash/` | local and Slurm scripts |
 | `tests/` | pytest suite on a synthetic genome (`python -m pytest`, a few seconds) |

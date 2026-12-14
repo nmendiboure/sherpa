@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Lys2 LY 20kb raw" type="PythonConfigurationType" factoryName="Python" folderName="run demo">
+  <configuration default="false" name="compress Lys2 LY" type="PythonConfigurationType" factoryName="Python" folderName="tools">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_20000bp_raw -y $PROJECT_DIR$/yaml/demo/Lys2_LY.yaml -o $PROJECT_DIR$/outputs -N demo_Lys2_LY_20kb -A" />
+    <option name="PARAMETERS" value="compress -s $PROJECT_DIR$/outputs/Lys2_LY/a33873ddf308c343 -r" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

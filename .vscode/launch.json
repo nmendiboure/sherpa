@@ -224,227 +224,7 @@
       }
     },
     {
-      "name": "run demo: Lys2 LY 5kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2_LY",
-        "-A",
-        "-K"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 9
-      }
-    },
-    {
-      "name": "run demo: Lys2 LY 5kb balanced",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_balanced",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2_LY_balanced",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 10
-      }
-    },
-    {
-      "name": "run demo: Lys2 LY 10kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_10000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2_LY_10kb",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 11
-      }
-    },
-    {
-      "name": "run demo: Lys2 LY 20kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_20000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2_LY_20kb",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 12
-      }
-    },
-    {
-      "name": "run demo: Can1 LY 5kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Can1.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Can1_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Can1_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Can1_LY",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 13
-      }
-    },
-    {
-      "name": "run demo: Lys2+Can1 LY 5kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2-Can1.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2-Can1_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2-Can1_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2-Can1_LY",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 14
-      }
-    },
-    {
-      "name": "run demo: Lys2+L200 LY 5kb raw",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2-L200.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2-L200_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2-L200_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "demo_Lys2-L200_LY",
-        "-A"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 15
-      }
-    },
-    {
-      "name": "run demo: Lys2 LY, 1 worker (debugger)",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "debug_Lys2_LY",
-        "-A",
-        "-w",
-        "1",
-        "-K"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "run demo",
-        "order": 16
-      }
-    },
-    {
-      "name": "run reference: Lys2 LY",
+      "name": "run: Lys2 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -459,19 +239,130 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2_LY",
+        "Lys2_LY",
+        "-A",
+        "-K"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "run",
+        "order": 9
+      }
+    },
+    {
+      "name": "run: Lys2 LY, balanced Hi-C",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "run",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_balanced",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-N",
+        "Lys2_LY_balanced",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 17
+        "group": "run",
+        "order": 10
       }
     },
     {
-      "name": "run reference: Lys2 L",
+      "name": "run: Lys2 LY, 10 kb bins",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "run",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_10000bp_raw",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-N",
+        "Lys2_LY_10kb",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "run",
+        "order": 11
+      }
+    },
+    {
+      "name": "run: Lys2 LY, 20 kb bins",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "run",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_20000bp_raw",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-N",
+        "Lys2_LY_20kb",
+        "-A"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "run",
+        "order": 12
+      }
+    },
+    {
+      "name": "run: Lys2 LY, 1 worker (debugger)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "sherpa",
+      "args": [
+        "run",
+        "-f",
+        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
+        "-k",
+        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
+        "-y",
+        "${workspaceFolder}/yaml/Lys2_LY.yaml",
+        "-o",
+        "${workspaceFolder}/outputs",
+        "-N",
+        "Lys2_LY_debug",
+        "-A",
+        "-w",
+        "1"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": {
+        "group": "run",
+        "order": 13
+      }
+    },
+    {
+      "name": "run: Lys2 L",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -486,19 +377,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2_L",
+        "Lys2_L",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 18
+        "group": "run",
+        "order": 14
       }
     },
     {
-      "name": "run reference: Lys2 L500",
+      "name": "run: Lys2 L500",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -513,19 +404,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2_L500",
+        "Lys2_L500",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 19
+        "group": "run",
+        "order": 15
       }
     },
     {
-      "name": "run reference: Lys2 Ty1LTR-LY",
+      "name": "run: Lys2 Ty1LTR-LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -540,19 +431,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2_Ty1LTR-LY",
+        "Lys2_Ty1LTR-LY",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 20
+        "group": "run",
+        "order": 16
       }
     },
     {
-      "name": "run reference: Can1 LY",
+      "name": "run: Can1 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -567,19 +458,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Can1_LY",
+        "Can1_LY",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 21
+        "group": "run",
+        "order": 17
       }
     },
     {
-      "name": "run reference: Lys2+Can1 LY",
+      "name": "run: Lys2+Can1 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -594,19 +485,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2-Can1_LY",
+        "Lys2-Can1_LY",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 22
+        "group": "run",
+        "order": 18
       }
     },
     {
-      "name": "run reference: Lys2+L200 LY",
+      "name": "run: Lys2+L200 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -621,19 +512,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Lys2-L200_LY",
+        "Lys2-L200_LY",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 23
+        "group": "run",
+        "order": 19
       }
     },
     {
-      "name": "run reference: Lee 2016 L2R pool24",
+      "name": "run: Lee 2016 L2R pool24",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -648,19 +539,19 @@
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "ref_Can1DSB_L2R_pool24",
+        "Can1DSB_L2R_pool24",
         "-A"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "run reference",
-        "order": 24
+        "group": "run",
+        "order": 20
       }
     },
     {
-      "name": "sweep (factorial): grid k_on x k_off1: run (demo 6x6)",
+      "name": "sweep: k_on x k_off1: run (900 sets, cluster size)",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -671,11 +562,11 @@
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
         "-y",
-        "${workspaceFolder}/yaml/demo/F_Lys2_LY__k_on__k_off1.yaml",
+        "${workspaceFolder}/yaml/F/Lys2_LY__k_on__k_off1.yaml",
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "F_demo_Lys2_LY__k_on__k_off1",
+        "F_Lys2_LY__k_on__k_off1",
         "-A",
         "-m",
         "factorial",
@@ -685,29 +576,29 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "sweep (factorial)",
-        "order": 25
+        "group": "sweep",
+        "order": 21
       }
     },
     {
-      "name": "sweep (factorial): grid k_on x k_off1: figures (after the run)",
+      "name": "sweep: k_on x k_off1: figures",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py",
       "args": [
         "-b",
-        "${workspaceFolder}/outputs/F_demo_Lys2_LY__k_on__k_off1"
+        "${workspaceFolder}/outputs/F_Lys2_LY__k_on__k_off1"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "sweep (factorial)",
-        "order": 26
+        "group": "sweep",
+        "order": 22
       }
     },
     {
-      "name": "design (QMC): Lys2 LY shard 0",
+      "name": "design: Lys2 LY shard 0",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -718,11 +609,11 @@
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
         "-y",
-        "${workspaceFolder}/yaml/demo/X_Lys2_LY.yaml",
+        "${workspaceFolder}/yaml/X/Lys2_LY_X1000.yaml",
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "X_demo_Lys2_LY/shard_0",
+        "X_Lys2_LY/shard_0",
         "-A",
         "-m",
         "qmc",
@@ -737,12 +628,12 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design (QMC)",
-        "order": 27
+        "group": "design",
+        "order": 23
       }
     },
     {
-      "name": "design (QMC): Lys2 LY shard 1",
+      "name": "design: Lys2 LY shard 1",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -753,11 +644,11 @@
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
         "-y",
-        "${workspaceFolder}/yaml/demo/X_Lys2_LY.yaml",
+        "${workspaceFolder}/yaml/X/Lys2_LY_X1000.yaml",
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "X_demo_Lys2_LY/shard_1",
+        "X_Lys2_LY/shard_1",
         "-A",
         "-m",
         "qmc",
@@ -772,12 +663,12 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design (QMC)",
-        "order": 28
+        "group": "design",
+        "order": 24
       }
     },
     {
-      "name": "design (QMC): Lys2 L shard 0",
+      "name": "design: Lys2 L shard 0",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -788,11 +679,11 @@
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
         "-y",
-        "${workspaceFolder}/yaml/demo/X_Lys2_L.yaml",
+        "${workspaceFolder}/yaml/X/Lys2_L_X1000.yaml",
         "-o",
         "${workspaceFolder}/outputs",
         "-N",
-        "X_demo_Lys2_L/shard_0",
+        "X_Lys2_L/shard_0",
         "-A",
         "-m",
         "qmc",
@@ -807,63 +698,28 @@
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design (QMC)",
-        "order": 29
+        "group": "design",
+        "order": 25
       }
     },
     {
-      "name": "design (QMC): Can1 LY shard 0",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "run",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Can1.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Can1_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/X_Can1_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs",
-        "-N",
-        "X_demo_Can1_LY/shard_0",
-        "-A",
-        "-m",
-        "qmc",
-        "-B",
-        "12",
-        "--shard-id",
-        "0",
-        "--n-shards",
-        "2"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "design (QMC)",
-        "order": 30
-      }
-    },
-    {
-      "name": "design (QMC): merge Lys2 LY shards",
+      "name": "design: merge Lys2 LY shards",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
         "merge",
         "-o",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY"
+        "${workspaceFolder}/outputs/X_Lys2_LY"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
-        "group": "design (QMC)",
-        "order": 31
+        "group": "design",
+        "order": 26
       }
     },
     {
@@ -874,14 +730,14 @@
       "args": [
         "importance",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged"
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 32
+        "order": 27
       }
     },
     {
@@ -892,7 +748,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged",
         "-n",
         "DLC_DLE_AP",
         "--dlc",
@@ -905,7 +761,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 33
+        "order": 28
       }
     },
     {
@@ -916,7 +772,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged",
         "-n",
         "DLC_DLE_AP-4C_AD403-404",
         "--dlc",
@@ -933,7 +789,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 34
+        "order": 29
       }
     },
     {
@@ -944,7 +800,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY/shard_0",
+        "${workspaceFolder}/outputs/X_Lys2_LY/shard_0",
         "-n",
         "DLC_DLE_AP",
         "--dlc",
@@ -957,7 +813,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 35
+        "order": 30
       }
     },
     {
@@ -968,7 +824,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged",
         "-n",
         "DLC_JS",
         "--dlc",
@@ -979,7 +835,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 36
+        "order": 31
       }
     },
     {
@@ -990,7 +846,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/X_demo_Lys2_L/shard_0",
+        "${workspaceFolder}/outputs/X_Lys2_L/shard_0",
         "-n",
         "DLC_JS",
         "--dlc",
@@ -1001,7 +857,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 37
+        "order": 32
       }
     },
     {
@@ -1012,11 +868,11 @@
       "args": [
         "compare",
         "-o",
-        "${workspaceFolder}/outputs/compare_X_demo_Lys2_LY",
+        "${workspaceFolder}/outputs/compare_X_Lys2_LY",
         "-c",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY/shard_0/calib-DLC_DLE_AP",
+        "${workspaceFolder}/outputs/X_Lys2_LY/shard_0/calib-DLC_DLE_AP",
         "-c",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged/calib-DLC_DLE_AP",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged/calib-DLC_DLE_AP",
         "--labels",
         "shard0,merged"
       ],
@@ -1025,7 +881,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 38
+        "order": 33
       }
     },
     {
@@ -1040,9 +896,9 @@
         "-n",
         "L_LY_DLC_JS",
         "-c",
-        "${workspaceFolder}/outputs/X_demo_Lys2_L/shard_0/calib-DLC_JS",
+        "${workspaceFolder}/outputs/X_Lys2_L/shard_0/calib-DLC_JS",
         "-c",
-        "${workspaceFolder}/outputs/X_demo_Lys2_LY_merged/calib-DLC_JS",
+        "${workspaceFolder}/outputs/X_Lys2_LY_merged/calib-DLC_JS",
         "--min-common",
         "10",
         "--top",
@@ -1053,18 +909,18 @@
       "justMyCode": true,
       "presentation": {
         "group": "analysis",
-        "order": 39
+        "order": 34
       }
     },
     {
-      "name": "tools: aggregate demo Lys2 LY",
+      "name": "tools: aggregate Lys2 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
         "aggregate",
         "-s",
-        "${workspaceFolder}/outputs/demo_Lys2_LY/a33873ddf308c343",
+        "${workspaceFolder}/outputs/Lys2_LY/a33873ddf308c343",
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw"
       ],
@@ -1073,18 +929,18 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 40
+        "order": 35
       }
     },
     {
-      "name": "tools: compress demo Lys2 LY",
+      "name": "tools: compress Lys2 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
         "compress",
         "-s",
-        "${workspaceFolder}/outputs/demo_Lys2_LY/a33873ddf308c343",
+        "${workspaceFolder}/outputs/Lys2_LY/a33873ddf308c343",
         "-r"
       ],
       "cwd": "${workspaceFolder}",
@@ -1092,49 +948,25 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 41
+        "order": 36
       }
     },
     {
-      "name": "tools: extract demo Lys2 LY",
+      "name": "tools: extract Lys2 LY",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
         "extract",
         "-b",
-        "${workspaceFolder}/outputs/demo_Lys2_LY"
+        "${workspaceFolder}/outputs/Lys2_LY"
       ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 42
-      }
-    },
-    {
-      "name": "tools: profile demo Lys2 LY",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "sherpa",
-      "args": [
-        "profile",
-        "-f",
-        "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
-        "-k",
-        "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw",
-        "-y",
-        "${workspaceFolder}/yaml/demo/Lys2_LY.yaml",
-        "-o",
-        "${workspaceFolder}/outputs/profile_Lys2_LY"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "presentation": {
-        "group": "tools",
-        "order": 43
+        "order": 37
       }
     },
     {
@@ -1150,7 +982,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 44
+        "order": 38
       }
     },
     {
@@ -1166,7 +998,7 @@
       "justMyCode": true,
       "presentation": {
         "group": "tools",
-        "order": 45
+        "order": 39
       }
     }
   ]

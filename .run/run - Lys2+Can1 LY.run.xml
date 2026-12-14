@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Lee 2016 L2R pool24" type="PythonConfigurationType" factoryName="Python" folderName="run reference">
+  <configuration default="false" name="Lys2+Can1 LY" type="PythonConfigurationType" factoryName="Python" folderName="run">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/lee2016/S288c-Leu2-pool24.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/lee2016/Can1DSB_L2R_pool24.yaml -o $PROJECT_DIR$/outputs -N ref_Can1DSB_L2R_pool24 -A" />
+    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2-Can1.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2-Can1_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/variants/Lys2-Can1_LY.yaml -o $PROJECT_DIR$/outputs -N Lys2-Can1_LY -A" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />
