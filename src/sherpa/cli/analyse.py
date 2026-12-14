@@ -13,7 +13,7 @@ class Compare(AbstractCommand):
     Compare N ALREADY-CALIBRATED batches as a calibration chain.
 
     A calibration campaign is a sequence of batches, each drawn inside what the previous one
-    taught us (yaml/X/Lys2-LY-X1 -> X2 -> X3): X2's ranges come from X1's posterior, X3's from
+    taught us (X1 -> X2 -> X3): X2's ranges come from X1's posterior, X3's from
     X2's. Every batch's own calib-<name>/ folder says how good THAT batch is; none of them says the
     campaign is converging. This does, and nothing else here does.
 
@@ -128,7 +128,7 @@ class Combine(AbstractCommand):
 
     Theta are matched by uid, the hash of the model parameters (n_cells and seed_zero excluded;
     the filament is not a parameter). Batches run from ONE `parameters` block -- e.g. the
-    yaml/X/*_X0100.yaml family -- simulate the same theta under the same uid. A theta missing from
+    config/scan/ yamls -- simulate the same theta under the same uid. A theta missing from
     one batch drops out; under --min-common common theta the combination is refused, since the
     batches were then drawn from different designs.
 

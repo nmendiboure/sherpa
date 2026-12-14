@@ -22,16 +22,16 @@ questions:
 
 | Design | yaml | Covers | Read with |
 |---|---|---|---|
-| `scan` (Sobol points) | `yaml/X/` | many parameters at once, a few thousand points spread evenly | `importance`, `calibrate`, `compare`, `combine` |
-| `grid` (factorial) | `yaml/F/` | two parameters, every combination | a figure script per grid (below), and `calibrate` |
+| `scan` (Sobol points) | `config/scan/` | many parameters at once, a few thousand points spread evenly | `importance`, `calibrate`, `compare`, `combine` |
+| `grid` (factorial) | `config/grid/` | one or two parameters, every combination | a figure script per grid (below), and `calibrate` |
 
-The `yaml/X/` files share one `parameters` block: their batches simulate the same θ under the same
+The `config/scan/` files share one `parameters` block: their batches simulate the same θ under the same
 uid, which is what `combine` needs.
 
 ## `importance`: what the parameters do
 
 ```bash
-sherpa importance -b outputs/X_LY_merged
+sherpa importance -b outputs/scan/Lys2_LY_merged
 ```
 
 It reads every simulation once and summarises it into a few observables: how many cells form a
@@ -51,7 +51,7 @@ whatever it is later calibrated on.
 ## `calibrate`: which θ reproduce the data
 
 ```bash
-sherpa calibrate -b outputs/X_LY_merged -n DLC_DLE_AP --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv" --dle "resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
+sherpa calibrate -b outputs/scan/Lys2_LY_merged -n DLC_DLE_AP --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv" --dle "resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
 ```
 
 A calibration compares every θ of the batch with one set of measured curves, and keeps those a
@@ -96,7 +96,7 @@ fitted on its own.
 ## `compare`: is a chain of designs converging?
 
 ```bash
-sherpa compare -o outputs/compare_LY -c outputs/X1/calib-DLC_JS -c outputs/X2/calib-DLC_JS -c outputs/X3/calib-DLC_JS
+sherpa compare -o outputs/compare/Lys2_LY -c outputs/scan/X1/calib-DLC_JS -c outputs/scan/X2/calib-DLC_JS -c outputs/scan/X3/calib-DLC_JS
 ```
 
 A calibration campaign is a chain: X2 is drawn inside what X1 accepted, X3 inside X2. Each
@@ -108,7 +108,7 @@ data pinned.
 ## `combine`: θ that fit several constructs
 
 ```bash
-sherpa combine -o outputs -n L_LY_L500_JS -c outputs/X_L/calib-DLC_JS -c outputs/X_LY/calib-DLC_JS -c outputs/X_L500/calib-DLC_JS
+sherpa combine -o outputs/combine -n L_LY_L500_JS -c outputs/scan/Lys2_L/calib-DLC_JS -c outputs/scan/Lys2_LY/calib-DLC_JS -c outputs/scan/Lys2_L500/calib-DLC_JS
 ```
 
 Each construct (L, LY, L500…) is first calibrated on its own data, in its own batch. `combine` keeps
@@ -119,14 +119,14 @@ construct, its K best θ on every other construct.
 
 ## Figure scripts of the factorial grids
 
-Each grid of `yaml/F/` has its figures drawn by a script of
+Each grid of `config/grid/` has its figures drawn by a script of
 [analysis/sweep/](../src/sherpa/analysis/sweep/), run with `python`:
 
 | Script | Grid |
 |---|---|
-| `Lys2-LY__k_on__k_off1/main.py -b BATCH` | association against dissociation |
-| `Lys2-LY__jump/main.py -b STUDY` | mobility: `k_jump1_max` against `k_jump2` or `tau_open` |
-| `Lys2-L500-L-LY/main.py -b DIR` | homology length: LY, L and L500 on LYS2 |
+| `Lys2_LY__k_on__k_off1/main.py -b BATCH` | association against dissociation |
+| `Lys2_LY__k_jump1_max/main.py -b STUDY` | mobility: `k_jump1_max` against `k_jump2` or `tau_open` |
+| `Lys2_L-L500-LY/main.py -b DIR` | homology length: LY, L and L500 on LYS2 |
 
 They read the batch once into a cached table (`--recompute` reads it again) and write their
 figures next to the batch (`-o` to choose). `--pareto <calib>/jointfit/pareto_LYS2.tsv` marks, on the grid, the θ that fit a

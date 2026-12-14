@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/lee2016/S288c-Leu2-pool24.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/lee2016/Can1DSB_L2R_pool24.yaml -o $PROJECT_DIR$/outputs -N Can1DSB_L2R_pool24 -A" />
+    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/lee2016/S288c-Leu2-pool24.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Leu2-pool24_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/config/run/Leu2-pool24_L2R.yaml -o $PROJECT_DIR$/outputs/run -N Leu2-pool24_L2R -A" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

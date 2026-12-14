@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-#   python src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py -b <batch dir> [-o OUT]
+#   python src/sherpa/analysis/sweep/Lys2_LY__k_on__k_off1/main.py -b <batch dir> [-o OUT]
 #     [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import loader as L                                                      # noqa: 
 import figures as FG                                                    # noqa: E402
 import summary as SM                                                    # noqa: E402
 
-# The rates the model is run at elsewhere (yaml/Lys2_LY.yaml). The ECDF ladders are slices
+# The rates the model is run at elsewhere (config/run/Lys2_LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.
 REF = {"k_on": 1.2, "k_off1": 0.7}
 

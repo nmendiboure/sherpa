@@ -14,15 +14,22 @@ How the cores are used, and why one job runs on one node: [docs/parallel.md](../
 ## Local
 
 ```bash
-bash bash/run_local.sh                                         # yaml/Lys2_LY.yaml, S288c-Lys2, 5 kb
+bash bash/run_local.sh                                         # config/run/Lys2_LY.yaml, S288c-Lys2, 5 kb
 ```
 
 ```bash
-bash bash/run_local.sh yaml/variants/Can1_LY.yaml S288c-Can1
+bash bash/run_local.sh config/run/Can1_LY.yaml
 ```
 
-Outputs go to `outputs/<yaml name>/`. `WORKERS=8`, `NAME=...` and `EXTRA="-K"` change the number of
-workers, the batch name and add options of `sherpa run` (`EXTRA="-n 100"` for a quick try).
+```bash
+POINTS=64 bash bash/run_local.sh config/scan/Lys2_LY.yaml
+```
+
+The folder of the yaml picks the command (`run`, `scan`, `grid`), its name the genome
+(`Can1_LY.yaml` → `S288c-Can1.fa`, see [docs/usage.md](../docs/usage.md)). A second argument
+changes the Hi-C resolution (`10kb`). Outputs go to `outputs/<command>/<yaml name>/`.
+`WORKERS=8`, `NAME=...`, `POINTS=...` and `EXTRA="-K"` change the number of workers, the batch
+name, the Sobol points of a scan and add options (`EXTRA="-n 100"` for a quick try).
 
 ## Clusters
 
@@ -61,17 +68,18 @@ sbatch bash/in2p3/run_htc.sh
 ```
 
 ```bash
-sbatch --export=ALL,YAML=$PWD/yaml/variants/Lys2_L.yaml bash/in2p3/run_htc.sh
+sbatch --export=ALL,YAML=$PWD/config/run/Can1_LY.yaml bash/in2p3/run_htc.sh
 ```
 
-Variables: `YAML` (default `yaml/Lys2_LY.yaml`), `COMMAND` (`run`, `scan` or `grid`), `POINTS`
-(`-p` of a scan, a power of 2), `NAME` (`-N`, default `<yaml>_<job id>`), `FASTA`, `KMERUS`,
-`OUTDIR`. The same works with `ifb/run.sh` and `psmn/run.sh`.
+The folder of the yaml picks the command, its name the genome and the kmerus (5 kb), as for
+`run_local.sh`. Variables: `YAML` (default `config/run/Lys2_LY.yaml`), `POINTS` (`-p` of a scan, a
+power of 2, default 1024), `NAME` (`-N`, default `<yaml>_<job id>`), and to override: `COMMAND`,
+`GENOME`, `FASTA`, `KMERUS`, `OUTDIR`. The same works with `ifb/run.sh` and `psmn/run.sh`.
 
-### A Sobol scan (`yaml/X/`)
+### A Sobol scan (`config/scan/`)
 
 ```bash
-bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 512 4
+bash/in2p3/submit_scan.sh config/scan/Lys2_LY.yaml Lys2_LY 8 512 4
 ```
 
 Arguments: `YAML STUDY N_SHARDS POINTS_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]`. Each shard is
@@ -80,10 +88,10 @@ one job of the array, reads its block of `POINTS_PER_SHARD` Sobol points (a powe
 prints the `CURSOR_OFFSET` that extends the study later. `ifb/submit_scan.sh` takes the same
 arguments.
 
-### A factorial grid (`yaml/F/`)
+### A factorial grid (`config/grid/`)
 
 ```bash
-bash/in2p3/submit_grid.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
+bash/in2p3/submit_grid.sh config/grid/Lys2_LY__k_on__k_off1.yaml Lys2_LY__k_on__k_off1 4 52
 ```
 
 Arguments: `YAML STUDY [N_PARTS] [NCPUS] [MAX_CONCURRENT]`. Part p runs every N_PARTS-th point of

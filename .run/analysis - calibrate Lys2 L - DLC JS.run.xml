@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="calibrate -b $PROJECT_DIR$/outputs/X_Lys2_L/shard_0 -n DLC_JS --dlc $PROJECT_DIR$/resources/dlc/DLC_WT_LYS2_only_1kb(L)_JS.tsv" />
+    <option name="PARAMETERS" value="calibrate -b $PROJECT_DIR$/outputs/scan/Lys2_L/shard_0 -n DLC_JS --dlc $PROJECT_DIR$/resources/dlc/DLC_WT_LYS2_only_1kb(L)_JS.tsv" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

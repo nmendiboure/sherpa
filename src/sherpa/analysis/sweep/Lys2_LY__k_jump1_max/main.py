@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # Filament mobility: two grids that sweep kjump1_max against kjump2 or tau_open.
 #
-#   python src/sherpa/analysis/sweep/Lys2-LY__jump/main.py -b <study root> [-o OUT] [--no-heavy]
+#   python src/sherpa/analysis/sweep/Lys2_LY__k_jump1_max/main.py -b <study root> [-o OUT] [--no-heavy]
 
 from __future__ import annotations
 

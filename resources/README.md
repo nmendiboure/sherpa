@@ -34,7 +34,7 @@ versioned; any other new kind of input must be added to the `resources/` block o
 | `S288c-Can1.fa` | CAN1 (chr V 33,026–35,095) | `Can1_LY` |
 | `S288c-Lys2-Can1.fa` | LYS2 + CAN1 | `Lys2-Can1_LY` |
 | `S288c-Lys2-L200.fa`, `S288c-Lys2-L600.fa` | LYS2 + 200 / 600 nt of LY at the CAN1 locus | `Lys2-L200_LY`, `Lys2-L600_LY` |
-| `lee2016/S288c-Leu2-L1.fa`, `-L19.fa`, `-pool24.fa` | LEU2 at locus 1, at locus 19, or at all 24 loci of Lee et al. 2016 | `yaml/lee2016/` |
+| `lee2016/S288c-Leu2-L1.fa`, `-L19.fa`, `-pool24.fa` | LEU2 at locus 1, at locus 19, or at all 24 loci of Lee et al. 2016 | `config/run/Leu2-*_L2R.yaml` |
 
 The genome must carry the donors that the configuration lists (`donors:` in the YAML).
 `lee2016/loci.txt` lists the 24 loci (chromosome, position, viability, low Hi-C).

@@ -5,7 +5,7 @@ Rad51, the **filament**, and no sister chromatid. The filament sits in one Hi-C 
 probes the genome with 8-nt words until one of them lands on a donor and turns into a D-loop that
 extends.
 
-Values below are those of [yaml/Lys2_LY.yaml](../yaml/Lys2_LY.yaml). The time loop is in
+Values below are those of [config/run/Lys2_LY.yaml](../config/run/Lys2_LY.yaml). The time loop is in
 [model/simulation.py](../src/sherpa/model/simulation.py), the events in
 [model/filament.py](../src/sherpa/model/filament.py), the rate formulas in
 [model/rates.py](../src/sherpa/model/rates.py).
@@ -71,7 +71,7 @@ What a jump does to what the filament holds:
 | `frags_on_move` | the fragments dissociate | they stay paired on their donor | – |
 | `dloops_on_move` | the D-loops dissociate | they stay on their donor while the filament moves on | no jump while a D-loop exists |
 
-`yaml/Lys2_LY.yaml` uses `drop` and `keep`. Dropping the D-loops while keeping the less stable
+`config/run/Lys2_LY.yaml` uses `drop` and `keep`. Dropping the D-loops while keeping the less stable
 fragments is refused.
 
 ## 3. Association (kon)

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Submit a factorial grid (yaml/F/) to CC-IN2P3 HTC as a Slurm job array, one part per node.
+# Submit a factorial grid (config/grid/) to CC-IN2P3 HTC as a Slurm job array, one part per node.
 #
 #   bash/in2p3/submit_grid.sh YAML STUDY [N_PARTS] [NCPUS] [MAX_CONCURRENT]
-#   bash/in2p3/submit_grid.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
+#   bash/in2p3/submit_grid.sh config/grid/Lys2_LY__k_on__k_off1.yaml Lys2_LY__k_on__k_off1 4 52
 #
 # The grid is every combination of the YAML lists, with no cap: its size is printed before the
 # jobs are submitted. Part p runs points p, p + N_PARTS, p + 2 N_PARTS ...: each part gets cheap

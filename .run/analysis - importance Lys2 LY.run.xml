@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="importance -b $PROJECT_DIR$/outputs/X_Lys2_LY_merged" />
+    <option name="PARAMETERS" value="importance -b $PROJECT_DIR$/outputs/scan/Lys2_LY_merged" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />
