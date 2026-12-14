@@ -1,6 +1,6 @@
 """The `sherpa` command line: one subcommand per class of COMMANDS.
 
-The commands live by theme: simulate.py (kmerize, run, scan, profile), records.py (aggregate, compress,
+The commands live by theme: simulate.py (kmerize, run, scan, grid, profile), records.py (aggregate, compress,
 extract, merge), analyse.py (importance, calibrate, compare, combine); base.py holds what they share.
 """
 
@@ -10,7 +10,7 @@ from sherpa import __version__
 from sherpa.cli.analyse import Calibrate, Combine, Compare, Importance
 from sherpa.cli.base import AbstractCommand, HelpFormatter
 from sherpa.cli.records import Aggregate, Compress, Extract, Merge
-from sherpa.cli.simulate import Kmerize, Profile, Run, Scan
+from sherpa.cli.simulate import Grid, Kmerize, Profile, Run, Scan
 
 DESCRIPTION = """
 SHERPA simulates the homology search of a Rad51-ssDNA filament after a double-strand break in
@@ -18,8 +18,8 @@ budding yeast, one cell at a time, from the break to the extension of a D-loop. 
 of cells into D-loop capture (DLC), D-loop extension (DLE) and 4C-like profiles, and calibrates the
 model against the measured ones.
 
-Typical order: kmerize once, run one configuration or scan a design of many, then importance
-and calibrate on a scan.
+Typical order: kmerize once; run one configuration, scan its lists with Sobol points or run
+their whole grid; then importance and calibrate on a scan.
 `sherpa <command> -h` lists the options of one command. Documentation: README.md and docs/.
 """
 
@@ -28,6 +28,7 @@ COMMANDS: dict[str, type[AbstractCommand]] = {
     "kmerize": Kmerize,
     "run": Run,
     "scan": Scan,
+    "grid": Grid,
     "profile": Profile,
     "aggregate": Aggregate,
     "compress": Compress,

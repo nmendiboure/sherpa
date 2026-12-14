@@ -1,4 +1,4 @@
-"""Commands that build inputs and run simulations: kmerize, run, scan, profile.
+"""Commands that build inputs and run simulations: kmerize, run, scan, grid, profile.
 """
 
 import argparse
@@ -15,7 +15,7 @@ import sherpa.kmerization as km
 import sherpa.run.executor as ex
 import sherpa.run.orchestrator as orc
 from sherpa.cli.base import AbstractCommand, _exit_if_failed
-from sherpa.design import _UID_IGNORE_KEYS, _next_pow2, create_dataset
+from sherpa.design import _UID_IGNORE_KEYS, create_dataset
 from sherpa.run.prepare import prepare_simulation_data
 
 
@@ -44,7 +44,7 @@ class Kmerize(AbstractCommand):
     See sherpa/kmerization.py for the layout.
     """
 
-    summary = "index every k-mer of a genome on the bins of a Hi-C map: the kmerus `run` and `scan` read"
+    summary = "index every k-mer of a genome on the bins of a Hi-C map: the kmerus the simulations read"
 
     @staticmethod
     def add_arguments(p):
@@ -212,7 +212,8 @@ class Run(AbstractCommand):
     lists of the same length are matched one to one, so lists of 3 values make 3 sets.
     All the cells form one queue that --workers processes take from: by default one process per
     physical core, and -w 1 runs everything in this process, for a debugger.
-    To draw many parameter sets from the ranges of a YAML (QMC, factorial grid), use `sherpa scan`.
+    To draw many parameter sets from the lists of a YAML: `sherpa scan` (Sobol points) or
+    `sherpa grid` (every combination).
     """
 
     summary = "run the parameter sets of one YAML, on every core"
@@ -222,23 +223,20 @@ class Run(AbstractCommand):
     def add_arguments(p):
         _add_inputs(p)
         p.add_argument("-m", "--mode", action=_Removed,
-                       why="designs moved to `sherpa scan -m qmc|factorial`; "
-                           "`sherpa run` runs the sets written in the yaml")
+                       why="designs have their own commands: `sherpa scan` (Sobol points, was "
+                           "-m qmc) and `sherpa grid` (every combination, was -m factorial)")
         _add_execution(p)
 
     def execute(self):
 
-        # run: the sets of the yaml (sequential); scan: -m qmc|factorial and its options.
-        args   = self.args
-        mode   = getattr(args, "mode", None) or self.mode
-        budget = getattr(args, "budget", 4000)
-        if budget <= 0:
-            raise ValueError(f"--budget must be > 0 (got {budget})")
+        # run: the sets of the yaml; scan: a Sobol block per shard; grid: every combination.
+        args = self.args
+        mode = self.mode
 
+        n_points         = getattr(args, "points", None)
         cursor_start_cli = getattr(args, "cursor_start", 0)
         shard_id         = getattr(args, "shard_id", 0)
         n_shards         = getattr(args, "n_shards", 1)
-        stride_cli       = getattr(args, "stride", None)
         part_id          = getattr(args, "part_id", 0)
         n_parts          = getattr(args, "n_parts", 1)
 
@@ -252,24 +250,11 @@ class Run(AbstractCommand):
             raise ValueError(f"--workers must be >= 1 (got {self.args.workers})")
         n_workers = self.args.workers or ex.default_workers(self.args.hyperthreads)
 
-        if cursor_start_cli < 0:
-            raise ValueError(f"--cursor-start must be >= 0 (got {cursor_start_cli})")
-
-        if mode != "qmc" and (cursor_start_cli != 0 or n_shards > 1 or stride_cli is not None):
-            raise ValueError("--cursor-start / --shard-id / --n-shards / --stride are only valid with -m qmc.")
-
-        if mode != "factorial" and (part_id != 0 or n_parts > 1):
-            raise ValueError("--part-id / --n-parts are only valid with -m factorial.")
-
-        # Effective stride and cursor_start. cursor_start_cli acts as a chunk
-        # offset (e.g. across successive 8-shard submissions); shard_id * stride
-        # is the within-chunk offset. Both compose linearly.
+        # Shard K of a scan reads the K-th block of n_points Sobol points after the cursor.
+        cursor_start = 0
         if mode == "qmc":
-            stride_effective = stride_cli if stride_cli is not None else _next_pow2(int(budget * 3.0))
-            cursor_start     = cursor_start_cli + shard_id * stride_effective
-        else:
-            stride_effective = None
-            cursor_start     = 0
+            dsg.check_sobol_block(n_points, cursor_start_cli)
+            cursor_start = cursor_start_cli + shard_id * n_points
 
         # Parse existing parameter spaces (for additivity)
         existing_df_paths = getattr(args, "existing", [])
@@ -293,19 +278,12 @@ class Run(AbstractCommand):
          path_to_batch,
          path_to_tmp) = prepare_simulation_data(self.args)
 
-        # Decide max_n_comb per mode
-        if mode == "sequential":
-            max_n_comb = None  # ignored in sequential mode
-        else:
-            max_n_comb = budget
-
         list_datasets, qmc_meta = create_dataset(
             data=yaml_data,
             mode=mode,
-            max_n_comb=max_n_comb,
+            n_points=n_points,
             df_existing_params=existing_df,
             cursor_start=cursor_start,
-            stride=stride_effective,
             part_id=part_id,
             n_parts=n_parts,
         )
@@ -318,7 +296,8 @@ class Run(AbstractCommand):
                 "scramble"  : True,
                 "shard_id"  : shard_id,
                 "n_shards"  : n_shards,
-                "budget"    : budget,
+                # the block after this study's last shard: -c of the next study
+                "next_study_cursor": cursor_start_cli + n_shards * n_points,
             })
             sidecar = join(path_to_batch, "sobol_design.json")
             with open(sidecar, "w", encoding="utf-8") as fh:
@@ -335,8 +314,8 @@ class Run(AbstractCommand):
         np.random.seed(42)
         cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
-        print(f"[CMD] :: [INFO ] : {n_datasets} datasets", flush=True)
-        print(f"[CMD] :: [INFO ] : {n_cells} replicates per dataset", flush=True)
+        print(f"[CMD] :: [INFO ] : {n_datasets} parameter sets x {n_cells} cells = "
+              f"{n_datasets * n_cells:,} cells", flush=True)
         print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
         print(f"[CMD] :: [INFO ] : {n_workers} worker process(es)", flush=True)
 
@@ -397,55 +376,84 @@ class Run(AbstractCommand):
 
 class Scan(Run):
     """
-    Draw many parameter sets from the ranges of one YAML and run each, n_cells cells each.
-      qmc: -B sets drawn on a scrambled Sobol sequence, snapped on the grids of the YAML
-      factorial: every combination of the lists, refused above -B
-    Same engine and same --workers as `sherpa run`. On a cluster, spread a study over several
-    nodes: QMC shards (--shard-id, --n-shards) or factorial parts (--part-id, --n-parts), one
-    Slurm job each, then join them with `sherpa merge`.
+    Sample the lists of one YAML with Sobol points, then run each parameter set, n_cells cells
+    each. --points N reads N points, N a power of 2: Sobol points are balanced only in blocks of
+    2^m. Each point is snapped onto the grids of the YAML, so N points give up to N parameter
+    sets (exactly N on the yaml/X/ grids). Not a Saltelli design: no variance-based Sobol indices.
+    Same engine and same --workers as `sherpa run`. On a cluster, shard K of a study reads the
+    K-th block of N points (--shard-id, --n-shards), one Slurm job each; join the shards with
+    `sherpa merge`. A later study goes on at the next free block (-c).
     """
 
-    summary = "run a design of many parameter sets (QMC or factorial grid)"
-    mode = None
+    summary = "sample the lists of one YAML with Sobol points (QMC)"
+    mode = "qmc"
 
     @staticmethod
     def add_arguments(p):
         _add_inputs(p)
 
-        design = p.add_argument_group("design")
-        design.add_argument("-m", "--mode", choices=["qmc", "factorial"], required=True,
-                            help="how the parameter lists of the YAML are combined:\n"
-                                 "  qmc: scrambled Sobol design snapped on the grids, -B points;"
-                                 " not a Saltelli design (no variance-based Sobol indices)\n"
-                                 "  factorial: every combination, refused above -B")
-        design.add_argument("-B", "--budget", type=int, default=4000, metavar="INT",
-                            help="number of parameter sets drawn in qmc mode, largest grid "
-                                 "accepted in factorial mode")
+        design = p.add_argument_group("sampling")
+        design.add_argument("-p", "--points", type=int, required=True, metavar="N",
+                            help="Sobol points to read, a power of 2 (1024, 4096, 16384...): "
+                                 "up to N parameter sets, per shard")
         design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
                             metavar="TSV",
                             help="parameter spaces already run (parameters_space.tsv or "
-                                 "completed_datasets.tsv): their uids are skipped, so the batch "
-                                 "holds only new points. Same seed_zero as the YAML. Join the "
-                                 "batches afterwards with `sherpa merge`")
+                                 "completed_datasets.tsv): their uids are skipped. Same "
+                                 "seed_zero as the YAML. Join the batches afterwards with "
+                                 "`sherpa merge`")
+        design.add_argument("-m", "--mode", action=_Removed,
+                            why="`sherpa scan` always samples Sobol points; for every "
+                                "combination of the lists use `sherpa grid`")
+        design.add_argument("-B", "--budget", action=_Removed,
+                            why="use --points N, the number of Sobol points, a power of 2")
+        design.add_argument("--stride", action=_Removed,
+                            why="shard K now reads the K-th block of --points points")
 
-        qmc = p.add_argument_group("qmc shards")
-        qmc.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
-                         help="advance the Sobol stream by CURSOR points before drawing; to "
-                              "extend a batch, pass its cursor_end (sobol_design.json)")
-        qmc.add_argument("--shard-id", type=int, default=0, metavar="ID",
-                         help="index of this shard (0-based): the draw starts at "
-                              "CURSOR + ID * stride")
-        qmc.add_argument("--n-shards", type=int, default=1, metavar="K",
-                         help="number of shards in the study")
-        qmc.add_argument("--stride", type=int, metavar="S",
-                         help="Sobol points consumed by this draw (default: next power of 2 "
-                              "of 3 x budget). Every shard of a study must share it")
+        shards = p.add_argument_group("shards (one cluster job each)")
+        shards.add_argument("--shard-id", type=int, default=0, metavar="K",
+                            help="index of this shard (0-based): it reads the Sobol block "
+                                 "[CURSOR + K x N, CURSOR + (K+1) x N)")
+        shards.add_argument("--n-shards", type=int, default=1, metavar="S",
+                            help="number of shards in the study")
+        shards.add_argument("-c", "--cursor-start", type=int, default=0, metavar="CURSOR",
+                            help="first Sobol point of the study, a multiple of N; to extend a "
+                                 "study, pass its next_study_cursor (sobol_design.json)")
 
-        fac = p.add_argument_group("factorial parts")
-        fac.add_argument("--part-id", type=int, default=0, metavar="P",
-                         help="index of this part (0-based): the grid is cut into --n-parts "
-                              "interleaved slices and this job runs slice P")
-        fac.add_argument("--n-parts", type=int, default=1, metavar="M",
-                         help="number of parts; their union is exactly the full grid")
+        _add_execution(p)
+
+
+class Grid(Run):
+    """
+    Run every combination of the lists of one YAML, n_cells cells each. The grid has no cap:
+    its size and its number of cells are printed first. Same engine and same --workers as
+    `sherpa run`. On a cluster, cut the grid into interleaved parts (--part-id, --n-parts), one
+    Slurm job each; join them with `sherpa merge`.
+    """
+
+    summary = "run every combination of the lists of one YAML (factorial grid)"
+    mode = "factorial"
+
+    @staticmethod
+    def add_arguments(p):
+        _add_inputs(p)
+
+        design = p.add_argument_group("grid")
+        design.add_argument("-E", "--existing", nargs="+", action="extend", default=[],
+                            metavar="TSV",
+                            help="parameter spaces already run (parameters_space.tsv or "
+                                 "completed_datasets.tsv): their uids are skipped")
+        design.add_argument("-m", "--mode", action=_Removed,
+                            why="`sherpa grid` always runs every combination; to sample Sobol "
+                                "points use `sherpa scan`")
+        design.add_argument("-B", "--budget", action=_Removed,
+                            why="the grid has no cap any more: its size is printed first")
+
+        parts = p.add_argument_group("parts (one cluster job each)")
+        parts.add_argument("--part-id", type=int, default=0, metavar="P",
+                           help="index of this part (0-based): the grid is cut into --n-parts "
+                                "interleaved slices and this job runs slice P")
+        parts.add_argument("--n-parts", type=int, default=1, metavar="M",
+                           help="number of parts; their union is exactly the full grid")
 
         _add_execution(p)

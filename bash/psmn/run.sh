@@ -2,11 +2,12 @@
 # One YAML on one node: every parameter set of its design, n_cells cells each.
 # Inputs are read in $SHERPA_SRC/resources/; edit the block below once.
 #
-#   sbatch bash/psmn/run.sh                       yaml/Lys2_LY.yaml, sequential
+#   sbatch bash/psmn/run.sh                       yaml/Lys2_LY.yaml, sherpa run
 #   sbatch --export=ALL,YAML=$PWD/yaml/variants/Lys2_L.yaml bash/psmn/run.sh
-#   sbatch --export=ALL,YAML=$PWD/yaml/X/Lys2_LY_X1000.yaml,MODE=qmc,BUDGET=500 bash/psmn/run.sh
-# Optional variables: YAML, MODE (sequential runs `sherpa run`; qmc or factorial runs `sherpa scan`),
-# BUDGET (-B, for scan), NAME (-N), FASTA, KMERUS, OUTDIR.
+#   sbatch --export=ALL,YAML=$PWD/yaml/X/Lys2_LY_X1000.yaml,COMMAND=scan,POINTS=512 bash/psmn/run.sh
+#   sbatch --export=ALL,YAML=$PWD/yaml/F/Lys2_LY__k_on__k_off1.yaml,COMMAND=grid bash/psmn/run.sh
+# Optional variables: YAML, COMMAND (run, scan or grid: `sherpa run|scan|grid`), POINTS (--points
+# of a scan, a power of 2), NAME (-N), FASTA, KMERUS, OUTDIR.
 #SBATCH --job-name=sherpa_run
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
@@ -26,8 +27,8 @@ OUTDIR=${OUTDIR:-/home/nmendibo/Documents/sherpa-data/outputs}   # large storage
 CONDA_ROOT=${CONDA_ROOT:-/scratch/Cascade/nmendibo/miniforge3}
 CONDA_ENV=${CONDA_ENV:-sherpa_env}
 YAML=${YAML:-$SHERPA_SRC/yaml/Lys2_LY.yaml}
-MODE=${MODE:-sequential}
-BUDGET=${BUDGET:-4000}
+COMMAND=${COMMAND:-run}
+POINTS=${POINTS:-1024}
 NAME=${NAME:-$(basename "$YAML" .yaml)_${SLURM_JOB_ID}}
 
 # ---- Below this line, nothing to edit ----------------------------------------------------
@@ -53,8 +54,12 @@ echo "          yaml   $YAML"
 echo "          kmerus $KMERUS"
 echo "          batch  $OUTDIR/$NAME"
 
-# sequential: the sets of the yaml (sherpa run); qmc, factorial: a design (sherpa scan)
-if [ "$MODE" = sequential ]; then CMD=(run); else CMD=(scan -m "$MODE" -B "$BUDGET"); fi
+# run: the sets of the yaml; scan: POINTS Sobol points (a power of 2); grid: every combination
+case "$COMMAND" in
+    run|grid) CMD=("$COMMAND") ;;
+    scan)     CMD=(scan -p "$POINTS") ;;
+    *) echo "ERROR: COMMAND must be run, scan or grid (got ${COMMAND})" >&2; exit 1 ;;
+esac
 
 if ! python3 -m sherpa "${CMD[@]}" \
         -f "$FASTA" \

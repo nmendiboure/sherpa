@@ -70,7 +70,7 @@ def test_sequential_refuses_lists_of_unequal_length():
 
 def test_factorial_is_the_full_grid():
     datasets, _ = design.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]),
-                                     mode="factorial", max_n_comb=100)
+                                     mode="factorial")
     assert sorted(_values(datasets, "k_on", "k_dloop")) == [
         (k, d) for k in (1.0, 2.0) for d in (0.1, 0.2, 0.3)]
 
@@ -78,20 +78,22 @@ def test_factorial_is_the_full_grid():
 def test_factorial_skips_incoherent_moves():
     datasets, _ = design.create_dataset(_data(frags_on_move=["drop", "keep"],
                                            dloops_on_move=["drop", "keep"]),
-                                     mode="factorial", max_n_comb=100)
+                                     mode="factorial")
     assert ("keep", "drop") not in _values(datasets, "frags_on_move", "dloops_on_move")
     assert len(datasets) == 3
 
 
-def test_factorial_refuses_grid_above_budget():
-    with pytest.raises(ValueError, match="exceeds max_n_comb"):
-        design.create_dataset(_data(k_on=[1.0, 2.0, 3.0]), mode="factorial", max_n_comb=2)
+def test_factorial_has_no_cap():
+    datasets, _ = design.create_dataset(_data(k_on=[float(i) for i in range(50)],
+                                              k_dloop=[float(i) for i in range(100)]),
+                                        mode="factorial")
+    assert len(datasets) == 5000
 
 
 def test_factorial_parts_are_a_disjoint_cover():
     data = _data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3, 0.4])
-    full, _ = design.create_dataset(data, mode="factorial", max_n_comb=100)
-    parts = [_uids(design.create_dataset(data, mode="factorial", max_n_comb=100,
+    full, _ = design.create_dataset(data, mode="factorial")
+    parts = [_uids(design.create_dataset(data, mode="factorial",
                                       part_id=p, n_parts=3)[0]) for p in range(3)]
     assert set.union(*parts) == _uids(full)
     assert sum(len(p) for p in parts) == len(full)
@@ -99,16 +101,16 @@ def test_factorial_parts_are_a_disjoint_cover():
 
 def test_existing_uids_are_excluded():
     data = _data(k_on=[1.0, 2.0, 3.0])
-    full, _ = design.create_dataset(data, mode="factorial", max_n_comb=100)
+    full, _ = design.create_dataset(data, mode="factorial")
     done = pd.DataFrame({"uid": sorted(_uids(full[:1])), "seed_zero": [1999]})
-    rest, _ = design.create_dataset(data, mode="factorial", max_n_comb=100, df_existing_params=done)
+    rest, _ = design.create_dataset(data, mode="factorial", df_existing_params=done)
     assert _values(rest, "k_on") == [(2.0,), (3.0,)]
 
 
 def test_existing_with_another_seed_is_refused():
     done = pd.DataFrame({"uid": ["0" * 16], "seed_zero": [1]})
     with pytest.raises(ValueError, match="seed_zero"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="factorial", max_n_comb=100,
+        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="factorial",
                            df_existing_params=done)
 
 
@@ -120,30 +122,52 @@ QMC_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
 
 def test_qmc_is_pinned():
     """The scrambled Sobol stream decides which points a batch holds, and later shards
-    continue it from a cursor: a change of scipy that moves it breaks that continuity."""
-    datasets, meta = design.create_dataset(_data(**QMC_DATA), mode="qmc", max_n_comb=6)
+    continue it block by block: a change of scipy that moves it breaks that continuity."""
+    datasets, meta = design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8)
     assert _values(datasets, "k_on", "k_dloop", "tau_cut") == [
-        (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0),
-        (1.0, 0.1, 40.0), (1.0, 0.4, 30.0), (1.5, 0.1, 10.0)]
-    assert meta["cursor_start"] == 0 and meta["n_unique"] == 6
+        (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0), (1.0, 0.1, 40.0),
+        (1.0, 0.4, 30.0), (1.5, 0.1, 10.0), (2.0, 0.3, 40.0), (0.5, 0.2, 20.0)]
+    assert meta == {"cursor_start": 0, "cursor_end": 8, "n_points": 8, "n_sets": 8,
+                    "n_collisions": 0, "n_incoherent": 0, "n_excluded": 0}
 
 
-def test_qmc_cursor_continues_the_stream():
-    """A draw from cursor 8 holds the points a draw from 0 meets at ranks 8..15: what
-    --cursor-start and --shard-id rely on to extend a batch without redrawing it."""
+def test_qmc_block_is_balanced():
+    """8 points on 4-level grids: every level of every parameter exactly twice."""
+    datasets, _ = design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8)
+    for key in QMC_DATA:
+        counts = pd.Series([d["parameters"][key] for d in datasets]).value_counts()
+        assert sorted(counts) == [2, 2, 2, 2]
+
+
+def test_qmc_blocks_continue_the_stream():
+    """Block [8, 16) holds the points a draw of 16 meets at ranks 8..15: what --shard-id and
+    --cursor-start rely on to extend a study without redrawing it."""
     fine = [i / 1000 for i in range(1000)]          # fine grids: no snapping collision
     data = _data(k_on=fine, k_dloop=fine)
-    whole, _ = design.create_dataset(data, mode="qmc", max_n_comb=16, stride=16)
-    later, meta = design.create_dataset(data, mode="qmc", max_n_comb=8, cursor_start=8, stride=8)
+    whole, _ = design.create_dataset(data, mode="qmc", n_points=16)
+    later, meta = design.create_dataset(data, mode="qmc", n_points=8, cursor_start=8)
     assert _values(later, "k_on", "k_dloop") == _values(whole, "k_on", "k_dloop")[8:]
     assert (meta["cursor_start"], meta["cursor_end"]) == (8, 16)
 
 
-def test_qmc_raises_when_stride_is_too_short():
-    with pytest.raises(RuntimeError, match="stride exhausted"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", max_n_comb=5, stride=4)
+def test_qmc_counts_grid_collisions():
+    """Two levels each: 8 points fall on at most 4 grid points, each kept once."""
+    datasets, meta = design.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2]),
+                                           mode="qmc", n_points=8)
+    assert len(datasets) == meta["n_sets"] == 4 and meta["n_collisions"] == 4
+
+
+@pytest.mark.parametrize("n_points, match", [(6, "8"), (18000, "16384 or 32768"), (0, "power of 2")])
+def test_qmc_refuses_a_number_of_points_that_is_not_a_power_of_2(n_points, match):
+    with pytest.raises(ValueError, match=match):
+        design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=n_points)
+
+
+def test_qmc_refuses_a_block_off_its_boundary():
+    with pytest.raises(ValueError, match="multiple of --points"):
+        design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8, cursor_start=4)
 
 
 def test_partition_outside_factorial_is_refused():
     with pytest.raises(ValueError, match="factorial"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", max_n_comb=2, n_parts=2)
+        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", n_points=2, n_parts=2)

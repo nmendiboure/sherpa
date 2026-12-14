@@ -1,8 +1,8 @@
 # Parallel runs: a process pool, a workstation, a cluster
 
 One cell takes about 0.3 s on one core. The 6,000 cells of the reference run take half an hour on
-one core; a calibration design (thousands of parameter sets) would take months. `sherpa run` and
-`sherpa scan`
+one core; a calibration design (thousands of parameter sets) would take months. `sherpa run`,
+`sherpa scan` and `sherpa grid`
 therefore spreads the cells over every core of a machine, and a study too large for one machine is
 cut into independent jobs, one machine each.
 
@@ -20,9 +20,10 @@ hyperthreads of one core get in each other's way: on a 14-core laptop, 20 worker
 than 14. Count **one worker per physical core**, which is the default (`lscpu` shows
 `Core(s) per socket` and `Thread(s) per core`).
 
-## 2. How `sherpa run` and `sherpa scan` use the cores
+## 2. How the simulations use the cores
 
-`run` (the parameter set of a yaml) and `scan` (a design of many) share one engine. It is one
+`run` (the parameter set of a yaml), `scan` (Sobol points) and `grid` (every combination) share
+one engine. It is one
 Python process: it reads the yaml, builds the list of parameter sets, the genome and the
 filament, then starts a pool of worker processes
 ([`concurrent.futures.ProcessPoolExecutor`](https://docs.python.org/3/library/concurrent.futures.html)).
@@ -82,7 +83,7 @@ bash bash/run_local.sh yaml/variants/Can1_LY.yaml S288c-Can1
 
 ### One job, one node
 
-A Slurm job asks for one task and N cores, and gives them all to `sherpa run` or `sherpa scan`:
+A Slurm job asks for one task and N cores, and gives them all to `sherpa run`, `scan` or `grid`:
 
 ```bash
 #SBATCH --nodes=1
@@ -118,25 +119,18 @@ A study is a list of independent parameter sets, so it can be cut into jobs that
 other. Slurm runs them as a **job array** (`sbatch --array=0-7`); each job reads its index from
 `$SLURM_ARRAY_TASK_ID` and runs its part. Every job reads the same YAML and options.
 
-**Factorial grid: `--part-id P --n-parts M`.** Part P runs sets P, P + M, P + 2M… of the grid.
-Interleaving gives every part cheap and costly corners alike, and the parts together are exactly
-the grid. `-B` must cover the full grid, not one part.
+**Factorial grid: `sherpa grid --part-id P --n-parts M`.** Part P runs sets P, P + M, P + 2M… of
+the grid. Interleaving gives every part cheap and costly corners alike, and the parts together are
+exactly the grid.
 
-**QMC design: `--shard-id K --n-shards S`.** A QMC design reads its parameter sets along a Sobol
-sequence: a fixed, ordered list of points that covers the space evenly, the same for a given YAML.
-Each point is snapped onto the YAML grids, and several can land on the same grid point, so a shard
-reads more points than it keeps.
+**Sobol scan: `sherpa scan -p N --shard-id K --n-shards S`.** The Sobol sequence of a YAML is a
+fixed, ordered list of points. Shard K reads the K-th block of N points after the cursor `c` (`-c`,
+0 by default): points `[c + K × N, c + (K+1) × N)`. N is a power of 2 and `c` a multiple of N, so
+every block is evenly spread on its own, and the S shards together are the block `[c, c + S × N)`.
 
-| Word | Meaning |
-|---|---|
-| budget `-B` | parameter sets kept by one shard |
-| stride | Sobol points read by one shard: `next_pow2(3 × budget)` by default, a power of 2 because Sobol blocks are balanced only on powers of 2 |
-| shard K | reads points `[c + K × stride, c + (K+1) × stride)` and keeps the first `budget` distinct grid points |
-| study | S shards: the block `[c, c + S × stride)`, `c` = `-c` (0 by default) |
-
-To extend a finished study, give the new one the next block: `-c` = old `-c` + S × stride, the same
-YAML and the same stride. `submit_qmc.sh` prints that value. Shards do not check each other for
-duplicates.
+To extend a finished study, give the new one the next block: `-c` = old `-c` + S × N, the same
+YAML and the same N. `submit_scan.sh` prints that value, and each shard writes it in
+`sobol_design.json` (`next_study_cursor`).
 
 **After all jobs**, gather them into one batch, then analyse it:
 
@@ -161,9 +155,9 @@ way: a block to edit once (clone, output storage, conda), then the run. The subm
 YAML as first argument:
 
 ```bash
-bash/in2p3/submit_qmc.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 500 4
+bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 512 4
 ```
 
 ```bash
-bash/in2p3/submit_factorial.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
+bash/in2p3/submit_grid.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
 ```

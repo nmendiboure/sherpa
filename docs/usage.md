@@ -52,8 +52,8 @@ donors:
 |---|---|---|
 | `yaml/Lys2_LY.yaml` | reference: LY filament, LYS2 donor | `sherpa run` |
 | `yaml/variants/` | other filaments and donors (L, L500, Ty1LTR-LY, LY blocks, CAN1, L200, L600) | `sherpa run` |
-| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `sherpa scan -m factorial` |
-| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `sherpa scan -m qmc` |
+| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `sherpa grid` |
+| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `sherpa scan` |
 | `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `sherpa run` |
 
 | Filament | Length (nt) | What it is |
@@ -110,29 +110,42 @@ To step through a cell in a debugger, run one cell in one process: `-n 1 -w 1`.
 A failed parameter set (an error in a cell, a worker killed for lack of memory) does not stop the
 others. The run then ends with status 1 and names the failed uids.
 
-## `scan`: simulate a design of many parameter sets
+## `scan`: sample the lists of a yaml with Sobol points
 
 ```bash
-sherpa scan -m qmc -B 500 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/X/Lys2_LY_X1000.yaml -o outputs -N X_Lys2_LY -A -C
+sherpa scan -p 1024 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/X/Lys2_LY_X1000.yaml -o outputs -N X_Lys2_LY -A -C
 ```
 
-`scan` draws many parameter sets from the lists of a yaml, then runs them like `run`: same engine,
-same options, same pool of workers. `-m` says how the lists become parameter sets:
-
-| Mode | Parameter sets |
-|---|---|
-| `qmc` | `-B` sets drawn by a scrambled Sobol sequence, snapped onto the yaml grids |
-| `factorial` | every combination of the lists; refused above `-B` sets (4,000 by default) |
+`scan` reads N points of a scrambled Sobol sequence, a fixed list of points that covers the space
+evenly, snaps each one onto the lists of the yaml, then runs them like `run`. Sobol points are
+evenly spread only in blocks of 2^m, so N must be a power of 2: 1024, 4096, 16384... On the
+`yaml/X/` grids no two points land on the same grid point, so N points give N parameter sets.
 
 | Option | Meaning |
 |---|---|
-| `-B N` | QMC: sets to draw; factorial: largest grid accepted |
+| `-p N` | Sobol points to read, a power of 2; `-p 18000` stops and proposes 16384 or 32768 |
+| `--shard-id K --n-shards S` | this job reads the K-th block of N points, see [parallel.md](parallel.md) |
+| `-c CURSOR` | first Sobol point of the study, a multiple of N: to extend a study |
 | `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
-| `--shard-id K --n-shards S` | QMC: this job runs shard K of S (`-c`, `--stride` to extend a study) |
-| `--part-id P --n-parts M` | factorial: this job runs part P of M |
 
-Shards and parts spread a study over several cluster jobs, see [parallel.md](parallel.md). After a
-failure, `-E <batch>/completed_datasets.tsv` with a new `-N` reruns only the failed sets.
+The other options are those of `run` (`-n`, `-A`, `-C`, `-w`...).
+
+## `grid`: run every combination of the lists of a yaml
+
+```bash
+sherpa grid -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/F/Lys2_LY__k_on__k_off1.yaml -o outputs -N F_Lys2_LY__k_on__k_off1 -A -C
+```
+
+`grid` runs the full factorial grid: two lists of 30 values give 900 parameter sets. It has no cap:
+it prints the number of sets and of cells first, and the user decides.
+
+| Option | Meaning |
+|---|---|
+| `--part-id P --n-parts M` | this job runs every M-th set of the grid, from set P, see [parallel.md](parallel.md) |
+| `-E TSV` | skip the parameter sets of an earlier `parameters_space.tsv` or `completed_datasets.tsv` |
+
+After a failure of `scan` or `grid`, `-E <batch>/completed_datasets.tsv` with a new `-N` reruns
+only the failed sets.
 
 ## `aggregate`: pool the cells of one parameter set
 
@@ -166,7 +179,7 @@ OUTDIR/NAME/
   Lys2_LY.yaml                  copy of the configuration
   parameters_space.tsv          every parameter set of the run, by uid
   completed_datasets.tsv        those already finished
-  sobol_design.json             qmc only: where the Sobol sequence stopped
+  sobol_design.json             scan only: the Sobol block read, and where the next study starts
   <uid>/                        (or <uid>.tar with -C)
     <uid>.yaml                  the exact parameters of this set
     bins_meta.yaml              bins, DSB bin, donor bins

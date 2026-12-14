@@ -2,7 +2,7 @@
 
 A **batch** is the folder of one study: many parameter sets (θ), each simulated with thousands of
 cells. Four commands read a batch and tell what it means. They never simulate: they only read what
-`sherpa scan` wrote, so they take minutes, not days.
+`sherpa scan` or `sherpa grid` wrote, so they take minutes, not days.
 
 | Question | Command | Reads data? | Writes |
 |---|---|---|---|
@@ -17,13 +17,13 @@ one process, for a debugger.
 
 ## Where a batch comes from
 
-The two kinds of `sherpa scan` of [usage.md](usage.md), `-m qmc` and `-m factorial`, answer two
+The two kinds of study of [usage.md](usage.md), `sherpa scan` and `sherpa grid`, answer two
 questions:
 
 | Design | yaml | Covers | Read with |
 |---|---|---|---|
-| QMC (Sobol) | `yaml/X/` | many parameters at once, a few thousand points spread evenly | `importance`, `calibrate`, `compare`, `combine` |
-| factorial grid | `yaml/F/` | two parameters, every combination | a figure script per grid (below), and `calibrate` |
+| `scan` (Sobol points) | `yaml/X/` | many parameters at once, a few thousand points spread evenly | `importance`, `calibrate`, `compare`, `combine` |
+| `grid` (factorial) | `yaml/F/` | two parameters, every combination | a figure script per grid (below), and `calibrate` |
 
 The `yaml/X/` files share one `parameters` block: their batches simulate the same θ under the same
 uid, which is what `combine` needs.
