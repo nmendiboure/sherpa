@@ -68,7 +68,7 @@ the MPI ranks that waited at 100 % CPU while rank 0 was pooling.
 ## 3. On a workstation
 
 ```bash
-sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/run/Lys2_LY.yaml -o outputs/run -N Lys2_LY -A
 ```
 
 Every physical core by default: the 6,000 cells take about 3 min on 14 cores.
@@ -76,7 +76,7 @@ Every physical core by default: the 6,000 cells take about 3 min on 14 cores.
 missing:
 
 ```bash
-bash bash/run_local.sh yaml/variants/Can1_LY.yaml S288c-Can1
+bash bash/run_local.sh config/run/Can1_LY.yaml
 ```
 
 ## 4. On a cluster
@@ -135,15 +135,15 @@ YAML and the same N. `submit_scan.sh` prints that value, and each shard writes i
 **After all jobs**, gather them into one batch, then analyse it:
 
 ```bash
-sherpa extract -b OUT/X_LY
+sherpa extract -b OUT/Lys2_LY
 ```
 
 ```bash
-sherpa merge -o OUT/X_LY_merged -b OUT/X_LY
+sherpa merge -o OUT/Lys2_LY_merged -b OUT/Lys2_LY
 ```
 
 ```bash
-sherpa calibrate -b OUT/X_LY_merged -n DLC_JS --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
+sherpa calibrate -b OUT/Lys2_LY_merged -n DLC_JS --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
 ```
 
 `extract` and `merge` find every `shard_*/` or `part_*/` folder under `-b`, at any depth.
@@ -155,9 +155,9 @@ way: a block to edit once (clone, output storage, conda), then the run. The subm
 YAML as first argument:
 
 ```bash
-bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 512 4
+bash/in2p3/submit_scan.sh config/scan/Lys2_LY.yaml Lys2_LY 8 512 4
 ```
 
 ```bash
-bash/in2p3/submit_grid.sh yaml/F/Lys2_LY__k_on__k_off1.yaml F_kon_koff1 4 52
+bash/in2p3/submit_grid.sh config/grid/Lys2_LY__k_on__k_off1.yaml Lys2_LY__k_on__k_off1 4 52
 ```

@@ -91,3 +91,7 @@ After updating, reinstall with `pip install -e .`: the entry point moved to `she
 | one README holding everything | a short README, and `docs/`: model, usage, analysis, parallel, architecture |
 | – | `.run/` (PyCharm) and `.vscode/launch.json`: every command, ready to run, paths relative to the project |
 | `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh` | `bash/run_local.sh`, `bash/<cluster>/run*.sh`, `submit_scan.sh`, `submit_grid.sh`: one layout for every cluster, the yaml as an argument |
+| `yaml/`: the reference, `variants/`, `F/`, `X/` (`*_X1000.yaml`), `lee2016/` (`Can1DSB_L2R_*`) | `config/run/`, `config/scan/`, `config/grid/`: the folder is the command; every name is `<donors>_<filament>[__<param>...].yaml` (see [usage.md](usage.md)) |
+| grids `…__k_jump1__…`, `__mm_gap__`, `__S__`, `__S_stringency` | the yaml keys: `__k_jump1_max__`, `__mm_gap_rad51__`, `__reject_stringency_S` |
+| filament `LY260X8` | `LY260x8` |
+| `analysis/sweep/Lys2-LY__k_on__k_off1`, `Lys2-LY__jump`, `Lys2-L500-L-LY` | `Lys2_LY__k_on__k_off1`, `Lys2_LY__k_jump1_max`, `Lys2_L-L500-LY` |

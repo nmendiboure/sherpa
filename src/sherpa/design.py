@@ -263,7 +263,7 @@ def _qmc_grid_sampling(
     # n_points a power of 2 and cursor_start a multiple of it: such a block is balanced on its
     # own, so shard K of a study reads block K. Each point is snapped onto the grids of the yaml;
     # a parameter set is kept once (grid collisions), unless incoherent or already run
-    # (set_of_uid, pre-populated from --existing). On the yaml/X/ grids collisions are nil, so
+    # (set_of_uid, pre-populated from --existing). On the config/scan/ grids collisions are nil, so
     # n_points points give n_points parameter sets.
     check_sobol_block(n_points, cursor_start)
 

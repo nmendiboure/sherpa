@@ -10,7 +10,7 @@ simulation commands and what they write. The analyses of a batch have their own 
 |---|---|---|
 | genome | FASTA, chromosomes named `chr1`…`chr16` as in the Hi-C map | `resources/genomes/` |
 | Hi-C map | multi-resolution `.mcool` (1, 2, 4, 5, 8, 10, 20, 40 kb) | `resources/hicmap/` |
-| configuration | YAML, see below | `yaml/` |
+| configuration | YAML, see below | `config/` |
 | measured DLC, DLE | TSV `time_hour  time_frac  mean  sd  n` | `resources/dlc/`, `resources/dle/` |
 | measured 4C | TSV `chr  chr_bins  genome_bins  frequency` | `resources/4c/` |
 
@@ -28,7 +28,7 @@ The genome must carry the donors of the configuration:
 
 ## Configuration file
 
-A YAML has four blocks. Start from [yaml/Lys2_LY.yaml](../yaml/Lys2_LY.yaml).
+A YAML has four blocks. Start from [config/run/Lys2_LY.yaml](../config/run/Lys2_LY.yaml).
 
 ```yaml
 parameters:          # model parameters (docs/model.md); a list = a sweep
@@ -48,13 +48,27 @@ donors:
   - {name: LYS2, chr: 2, strand: 1, start: 339258, end: 341327}
 ```
 
+The folder of a yaml is the command that runs it:
+
 | Folder | Content | Run with |
 |---|---|---|
-| `yaml/Lys2_LY.yaml` | reference: LY filament, LYS2 donor | `sherpa run` |
-| `yaml/variants/` | other filaments and donors (L, L500, Ty1LTR-LY, LY blocks, CAN1, L200, L600) | `sherpa run` |
-| `yaml/F/` | two-parameter grids, `<Donors>_<Filament>__<p1>__<p2>.yaml` | `sherpa grid` |
-| `yaml/X/` | calibration designs, one per construct, same `parameters` block | `sherpa scan` |
-| `yaml/lee2016/` | DSB at CAN1, LEU2 donors of Lee et al. 2016 | `sherpa run` |
+| `config/run/` | the reference `Lys2_LY.yaml`, the other filaments and donors, Lee et al. 2016 | `sherpa run` |
+| `config/scan/` | calibration designs, one per construct, same `parameters` block | `sherpa scan` |
+| `config/grid/` | one- or two-parameter grids | `sherpa grid` |
+
+Every file is named `<donors>_<filament>[__<param>...].yaml`:
+
+- `<donors>`: the genome without `S288c-`, donors joined by `-`. `Lys2-Can1_LY.yaml` runs on
+  `S288c-Lys2-Can1.fa`, `Leu2-pool24_L2R.yaml` on `lee2016/S288c-Leu2-pool24.fa`.
+- `<filament>`: the `filament.name` of the yaml (`LY`, `L500`, `Ty1LTR-LY`, `LY65x32`...).
+- `__<param>`: in a grid, each swept parameter, by its yaml key.
+
+So a regex reads every name, and `bash/run_local.sh` and the cluster scripts find the genome and
+the command on their own. `tests/test_config_names.py` checks it:
+
+```
+^(?P<donors>[A-Za-z0-9]+(-[A-Za-z0-9]+)*)_(?P<filament>[A-Za-z0-9]+(-[A-Za-z0-9]+)*)(?P<params>(__[A-Za-z0-9]+(_[A-Za-z0-9]+)*)*)\.yaml$
+```
 
 | Filament | Length (nt) | What it is |
 |---|---|---|
@@ -87,7 +101,7 @@ Build one kmerus per genome and per resolution. 5 kb is the working resolution.
 ## `run`: simulate one parameter set
 
 ```bash
-sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/run/Lys2_LY.yaml -o outputs/run -N Lys2_LY -A
 ```
 
 `run` simulates the parameter set written in the yaml, `n_cells` cells each, on every physical
@@ -113,13 +127,13 @@ others. The run then ends with status 1 and names the failed uids.
 ## `scan`: sample the lists of a yaml with Sobol points
 
 ```bash
-sherpa scan -p 1024 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/X/Lys2_LY_X1000.yaml -o outputs -N X_Lys2_LY -A -C
+sherpa scan -p 1024 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/scan/Lys2_LY.yaml -o outputs/scan -N Lys2_LY -A -C
 ```
 
 `scan` reads N points of a scrambled Sobol sequence, a fixed list of points that covers the space
 evenly, snaps each one onto the lists of the yaml, then runs them like `run`. Sobol points are
 evenly spread only in blocks of 2^m, so N must be a power of 2: 1024, 4096, 16384... On the
-`yaml/X/` grids no two points land on the same grid point, so N points give N parameter sets.
+`config/scan/` grids no two points land on the same grid point, so N points give N parameter sets.
 
 | Option | Meaning |
 |---|---|
@@ -133,7 +147,7 @@ The other options are those of `run` (`-n`, `-A`, `-C`, `-w`...).
 ## `grid`: run every combination of the lists of a yaml
 
 ```bash
-sherpa grid -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/F/Lys2_LY__k_on__k_off1.yaml -o outputs -N F_Lys2_LY__k_on__k_off1 -A -C
+sherpa grid -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/grid/Lys2_LY__k_on__k_off1.yaml -o outputs/grid -N Lys2_LY__k_on__k_off1 -A -C
 ```
 
 `grid` runs the full factorial grid: two lists of 30 values give 900 parameter sets. It has no cap:
@@ -150,7 +164,7 @@ only the failed sets.
 ## `aggregate`: pool the cells of one parameter set
 
 ```bash
-sherpa aggregate -s outputs/Lys2_LY/<uid> -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw
+sherpa aggregate -s outputs/run/Lys2_LY/<uid> -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw
 ```
 
 This is what `run -A` does at the end of each set; use it after a run made without `-A`. `-k` is

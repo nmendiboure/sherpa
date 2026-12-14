@@ -68,13 +68,13 @@ sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicma
 **2. Simulate** the reference configuration (6,000 cells):
 
 ```bash
-sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y yaml/Lys2_LY.yaml -o outputs -N Lys2_LY -A
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/run/Lys2_LY.yaml -o outputs/run -N Lys2_LY -A
 ```
 
 About 2 to 3 minutes on 14 cores: `run` uses every physical core of the machine (`-w N` to choose,
 [docs/parallel.md](docs/parallel.md)).
 
-**3. Look** at `outputs/Lys2_LY/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
+**3. Look** at `outputs/run/Lys2_LY/<uid>/plots/`: DLC, DLE (ECDF of extension times), 4C
 profiles, D-loop histograms and a few single-cell trajectories. The numbers behind them are in
 `<uid>/records/aggregated/`.
 
@@ -86,8 +86,8 @@ The same steps, and every other command, are ready to run from PyCharm (`.run/`)
 ```
 genome .fa + Hi-C .mcool ──kmerize──> kmerus/                       once per genome × resolution
 yaml + genome + kmerus ────run──────> OUT/NAME/<uid>/                one parameter set
-                       ────scan─────> OUT/NAME/<uid>/ ...            Sobol points (yaml/X/)
-                       ────grid─────> OUT/NAME/<uid>/ ...            every combination (yaml/F/)
+                       ────scan─────> OUT/NAME/<uid>/ ...            Sobol points (config/scan/)
+                       ────grid─────> OUT/NAME/<uid>/ ...            every combination (config/grid/)
                            -A or aggregate ──> <uid>/records/aggregated/ + <uid>/plots/
 many jobs (shards, parts) ──extract, merge──> one batch
 batch ──importance──> what each parameter does (no data)
@@ -129,7 +129,7 @@ calibrations ──compare / combine──> across designs / across constructs
 | Path | Content |
 |---|---|
 | `src/sherpa/` | the package: `cli/` (commands), `model/` (one cell), `run/` (a study), `records/` (outputs), `plots/`, `analysis/` |
-| `yaml/` | run configurations: reference, variants, factorial grids, calibration designs |
+| `config/` | run configurations, one folder per command: `run/`, `scan/`, `grid/` ([docs/usage.md](docs/usage.md)) |
 | `resources/` | genomes, Hi-C map, measured DLC / DLE / 4C |
 | `bash/` | local and Slurm scripts |
 | `tests/` | pytest suite on a synthetic genome (`python -m pytest`, a few seconds) |

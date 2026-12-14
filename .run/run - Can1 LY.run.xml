@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Can1.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Can1_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/variants/Can1_LY.yaml -o $PROJECT_DIR$/outputs -N Can1_LY -A" />
+    <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Can1.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Can1_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/config/run/Can1_LY.yaml -o $PROJECT_DIR$/outputs/run -N Can1_LY -A" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

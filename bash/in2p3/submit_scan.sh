@@ -1,16 +1,16 @@
 #!/bin/bash
-# Submit a Sobol scan (yaml/X/) to CC-IN2P3 HTC as a Slurm job array, one shard per node.
+# Submit a Sobol scan (config/scan/) to CC-IN2P3 HTC as a Slurm job array, one shard per node.
 #
 #   bash/in2p3/submit_scan.sh YAML STUDY N_SHARDS POINTS_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]
 #
-#   bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY 8 512 4          a new study
-#   bash/in2p3/submit_scan.sh yaml/X/Lys2_LY_X1000.yaml X_LY_bis 8 512 4 4096   its extension
+#   bash/in2p3/submit_scan.sh config/scan/Lys2_LY.yaml Lys2_LY 8 512 4          a new study
+#   bash/in2p3/submit_scan.sh config/scan/Lys2_LY.yaml Lys2_LY_bis 8 512 4 4096   its extension
 #
 # The design is the scrambled Sobol sequence fixed by the YAML (seed_zero and the swept
 # parameters). Shard k reads POINTS_PER_SHARD points of it, the block
 # [OFFSET + k x POINTS, OFFSET + (k+1) x POINTS). POINTS_PER_SHARD is a power of 2 (256, 512,
 # 1024...): a block of 2^m points is balanced on its own. Each point is snapped onto the YAML
-# grids; on the yaml/X/ grids, POINTS points give POINTS parameter sets.
+# grids; on the config/scan/ grids, POINTS points give POINTS parameter sets.
 #
 # To extend a study, give the new one the next block: CURSOR_OFFSET = old offset +
 # N_SHARDS x POINTS_PER_SHARD (printed below), the same POINTS_PER_SHARD and the same

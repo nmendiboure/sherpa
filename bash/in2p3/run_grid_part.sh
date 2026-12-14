@@ -27,8 +27,10 @@ PART_ID=$SLURM_ARRAY_TASK_ID
 BATCH_NAME=$STUDY_NAME/part_$PART_ID
 
 # ---- Below this line, nothing to edit ----------------------------------------------------
-FASTA=${FASTA:-$SHERPA_SRC/resources/genomes/S288c-Lys2.fa}
-KMERUS=${KMERUS:-$SHERPA_SRC/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw}
+STEM=$(basename "$YAML" .yaml)
+GENOME=${GENOME:-S288c-${STEM%%_*}}   # the donors: what comes before the first "_"
+FASTA=${FASTA:-$(find "$SHERPA_SRC/resources/genomes" -name "$GENOME.fa" -print -quit)}
+KMERUS=${KMERUS:-$SHERPA_SRC/resources/kmerus/${GENOME}_kmerus_k8_5000bp_raw}
 
 # one thread per worker: the workers already fill the cores
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_MAX_THREADS=1
@@ -46,6 +48,7 @@ fi
 
 echo "[$(date)] Part ${PART_ID}/$((N_PARTS - 1)) on $(hostname), ${SLURM_CPUS_PER_TASK} workers"
 echo "          yaml   $YAML"
+echo "          genome $FASTA"
 echo "          kmerus $KMERUS"
 echo "          batch  $OUTDIR/$BATCH_NAME"
 

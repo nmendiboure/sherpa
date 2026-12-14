@@ -12,8 +12,8 @@
     <option name="IS_MODULE_SDK" value="true" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
-    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/src/sherpa/analysis/sweep/Lys2-LY__k_on__k_off1/main.py" />
-    <option name="PARAMETERS" value="-b $PROJECT_DIR$/outputs/F_Lys2_LY__k_on__k_off1" />
+    <option name="SCRIPT_NAME" value="$PROJECT_DIR$/src/sherpa/analysis/sweep/Lys2_LY__k_on__k_off1/main.py" />
+    <option name="PARAMETERS" value="-b $PROJECT_DIR$/outputs/grid/Lys2_LY__k_on__k_off1" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="false" />

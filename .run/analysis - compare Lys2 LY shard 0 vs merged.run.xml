@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="compare -o $PROJECT_DIR$/outputs/compare_X_Lys2_LY -c $PROJECT_DIR$/outputs/X_Lys2_LY/shard_0/calib-DLC_DLE_AP -c $PROJECT_DIR$/outputs/X_Lys2_LY_merged/calib-DLC_DLE_AP --labels shard0,merged" />
+    <option name="PARAMETERS" value="compare -o $PROJECT_DIR$/outputs/compare/Lys2_LY_shard0_vs_merged -c $PROJECT_DIR$/outputs/scan/Lys2_LY/shard_0/calib-DLC_DLE_AP -c $PROJECT_DIR$/outputs/scan/Lys2_LY_merged/calib-DLC_DLE_AP --labels shard0,merged" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

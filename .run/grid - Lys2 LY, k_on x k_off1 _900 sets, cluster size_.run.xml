@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="grid -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/yaml/F/Lys2_LY__k_on__k_off1.yaml -o $PROJECT_DIR$/outputs -N F_Lys2_LY__k_on__k_off1 -A -C" />
+    <option name="PARAMETERS" value="grid -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/config/grid/Lys2_LY__k_on__k_off1.yaml -o $PROJECT_DIR$/outputs/grid -N Lys2_LY__k_on__k_off1 -A -C" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

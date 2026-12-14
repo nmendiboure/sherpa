@@ -2,7 +2,7 @@
 # Homology length: three filaments (LY 2.1 kb, L 1.0 kb, L500 0.5 kb) searching the same on-target
 # donor LYS2, nothing else varying.
 #
-#   python src/sherpa/analysis/sweep/Lys2-L500-L-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
+#   python src/sherpa/analysis/sweep/Lys2_L-L500-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
 #       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>] [--sem]
 
 from __future__ import annotations

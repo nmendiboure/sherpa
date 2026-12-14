@@ -55,8 +55,8 @@ def discover_grids(root):
 
     A study groups several grids that belong to one figure set:
 
-        Lys2-LY__jump/Lys2-LY__r_jump1__tau_open/part_{0,1}/
-        Lys2-LY__jump/Lys2-LY__r_jump1__r_jump2/part_{0,1}/
+        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__tau_open/part_{0,1}/
+        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__k_jump2/part_{0,1}/
 
     A grid is the first path component under `root` that is not a part_*/shard_* dir;
     when the leaves sit directly under `root` (a plain single batch, parts or not),

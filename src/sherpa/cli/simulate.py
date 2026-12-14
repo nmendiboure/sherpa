@@ -379,7 +379,7 @@ class Scan(Run):
     Sample the lists of one YAML with Sobol points, then run each parameter set, n_cells cells
     each. --points N reads N points, N a power of 2: Sobol points are balanced only in blocks of
     2^m. Each point is snapped onto the grids of the YAML, so N points give up to N parameter
-    sets (exactly N on the yaml/X/ grids). Not a Saltelli design: no variance-based Sobol indices.
+    sets (exactly N on the config/scan/ grids). Not a Saltelli design: no variance-based Sobol indices.
     Same engine and same --workers as `sherpa run`. On a cluster, shard K of a study reads the
     K-th block of N points (--shard-id, --n-shards), one Slurm job each; join the shards with
     `sherpa merge`. A later study goes on at the next free block (-c).
