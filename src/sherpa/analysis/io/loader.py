@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Literal
 import numpy as np
 import pandas as pd
 
-ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins"]
+ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins", "mi"]
 
 _AGGR = "records/aggregated"
 
@@ -24,6 +24,7 @@ class SimulationData:
     dloops: Optional[pd.DataFrame] = None
     fourc: Optional[np.ndarray] = None                # [n_4c_steps x n_bins] population 4C profiles
     bins: Optional[np.ndarray] = None                 # [n_steps x n_bins] raw contact counts (noisefloor)
+    mi: Optional[Dict[str, np.ndarray]] = None        # multi-invasions (aggregate.multi_invasions)
     missing: Tuple[str, ...] = ()
     error: Optional[str] = None
 
@@ -43,6 +44,8 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
         smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
     if "4c" in requested:
         smap["4c"] = f"{_AGGR}/{filament}_4c_profiles_aggr.npz"
+    if "mi" in requested:
+        smap["mi"] = f"{_AGGR}/{filament}_mi_aggr.npz"
     if "bins" in requested:
         smap["bins"] = f"{_AGGR}/{filament}_bins_aggr.npz"
     if "dlc" in requested:
@@ -55,22 +58,13 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
 
 
 def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
-    """Read each requested member as bytes, keyed by its *requested* suffix.
-
-    stats/dloops are requested as ``*.tsv.gz`` (current default); sims aggregated
-    before the gzip switch only have the plain ``*.tsv`` on disk, so we fall back
-    to that legacy name and still store the bytes under the ``.tsv.gz`` key --
-    `_parse_blobs` sniffs the gzip magic number rather than trusting the name.
-    """
+    """Read each requested member that exists as bytes, keyed by its suffix."""
     blobs: Dict[str, bytes] = {}
     for suf in suffixes:
-        candidates = [suf, suf[:-3]] if suf.endswith(".gz") else [suf]
-        for cand in candidates:
-            path = os.path.join(sim_dir, cand)
-            if os.path.isfile(path):
-                with open(path, "rb") as fh:
-                    blobs[suf] = fh.read()
-                break
+        path = os.path.join(sim_dir, suf)
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                blobs[suf] = fh.read()
     return blobs
 
 
@@ -110,6 +104,14 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
             else:
                 with np.load(io.BytesIO(b)) as npz:
                     data.ecdf = {k: npz[k] for k in npz.files}
+
+        if "mi" in requested:
+            b = blobs.get(smap["mi"])
+            if b is None:
+                missing.append(smap["mi"])
+            else:
+                with np.load(io.BytesIO(b)) as npz:
+                    data.mi = {k: npz[k] for k in npz.files}
 
         if "4c" in requested:
             b = blobs.get(smap["4c"])

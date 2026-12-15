@@ -1,9 +1,0 @@
-#!/bin/bash
-
-SPARSE=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt
-OUT=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_20kb
-BINNING=20kb
-FRAGMENTS=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/fragments_list_S288c_chr3_DpnIIHinfI.txt
-INFOCONTIGS=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/info_contigs_S288c_chr3_DpnIIHinfI.txt
-
-hicstuff rebin $SPARSE $OUT -b $BINNING -f $FRAGMENTS -c $INFOCONTIGS -F

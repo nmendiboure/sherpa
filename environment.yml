@@ -1,8 +1,7 @@
 name: sherpa_env
 channels:
-  - defaults
   - conda-forge
 dependencies:
-  - pip=26.1.1
+  - pip=26.3.1
   - python=3.14
   - python-build=1.2.2.post1

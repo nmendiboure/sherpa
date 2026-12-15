@@ -58,49 +58,56 @@ _RC = {
 }
 
 # The manuscript's symbol for each YAML key, so a figure and the model description name the same
-# thing. The kinetic symbols are the ones the YAML itself already commits to (r_on -> kon, ...).
+# thing. YAML key and symbol agree by construction (k_on -> k_on, v_resec -> v_resec, ...).
 # A key that is absent falls back to itself, so a batch varying something new still draws.
 PARAM_LABELS: dict[str, str] = {
     # search / filament
-    "r_on":                 "$k_\\mathrm{on}$",
-    "r_off1":               "$k_\\mathrm{off1}$",
-    "r_elong":              "$v_\\mathrm{elong}$",
+    "k_on":                 "$k_\\mathrm{on}$",
+    "k_off1":               "$k_\\mathrm{off1}$",
     "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
-    "koff1_clip_nt":        "$L_\\mathrm{clip}$",
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
-    "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
-    "r_jump2":              "$k_\\mathrm{jump2}$",
+    "k_jump1_max":          "$k_\\mathrm{jump1,max}$",
+    "k_jump2":              "$k_\\mathrm{jump2}$",
     "tau_open":             "$\\tau_\\mathrm{open}$",
+    # what a jump does to what the filament holds: categorical (drop / keep / anchor), M for move
+    "frags_on_move":        "$M_\\mathrm{frag}$",
+    "dloops_on_move":       "$M_\\mathrm{dloop}$",
     # D-loop nucleation and reversal
-    "r_dloop":              "$k_\\mathrm{dloop}$",
-    "r_off2":               "$k_\\mathrm{off2}$",
-    "dloop_min_size":       "$L_\\mathrm{min}$",
-    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",
+    "k_dloop":              "$k_\\mathrm{dloop}$",
+    "l_commit":             "$L_\\mathrm{commit}$",   # koff1 plateau and invasion threshold
+    "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
+    "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
-    # extension / commitment
-    "r_dext":               "$k_\\mathrm{dext}$",
-    "joint_l_min":          "$L_{1/2}$",
-    "joint_hill_n":         "$n_\\mathrm{Hill}$",
+    # extension and D-loop reversal: koff2 = kdext 2^(-(L - L_mid) / lambda_off2) S^mm
+    "k_dext":               "$k_\\mathrm{dext}$",
+    "k_clip":               "$k_\\mathrm{clip}$",
+    "l_flap":               "$L_\\mathrm{flap}$",     # shortest 3' flap that needs a clip
+    "k_stop":               "$k_\\mathrm{stop}$",
+    "l_mid":                "$L_\\mathrm{mid}$",          # joint length extended with probability 1/2
+    "l_half":               "$\\lambda_\\mathrm{off2}$",  # koff2 halves every lambda_off2 nt
     "reject_stringency_S":  "$S$",
-    "reset_sc_level":       "$\\ell_\\mathrm{SC}$",
 
     # resection / onset
-    "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
-    "r_resec":              "$v_\\mathrm{resec}$",
+    "tau_cut":              "$\\tau_\\mathrm{cut}$",
+    "v_resec":              "$v_\\mathrm{resec}$",
+
+    # Hi-C input
+    "hic_epsilon":          "$\\varepsilon_\\mathrm{HiC}$",
 }
 
-# Unit of each parameter, printed ONLY where a value is read off an axis (the dose-responses).
-# On a tick label it would be noise: the symbol identifies, the axis quantifies.
+# Unit of each parameter, printed ONLY where a value is read off an axis (the sweep dose-responses,
+# sweep/common.label and .value). On a tick label it would be noise: the symbol identifies, the
+# axis quantifies. Switches (delta) and pure numbers (alpha, epsilon, n) have none.
 PARAM_UNITS: dict[str, str] = {
-    "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
-    "r_off2": "min$^{-1}$", "r_dext": "min$^{-1}$",
-    "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
-    "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
-    "tau_open": "min", "t_cut_tau": "min",
-    "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
-    "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
-    "reject_stringency_S": "per 1% divergence",
+    "k_on": "min$^{-1}$", "k_off1": "min$^{-1}$", "k_dloop": "min$^{-1}$",
+    "k_dext": "min$^{-1}$", "k_clip": "min$^{-1}$", "k_stop": "min$^{-1}$",
+    "k_jump1_max": "min$^{-1}$", "k_jump2": "min$^{-1}$",
+    "v_resec": "nt min$^{-1}$",
+    "tau_open": "min", "tau_cut": "min",
+    "l_commit": "nt", "l_flap": "nt", "l_mid": "nt", "l_half": "nt",
+    "mm_gap_rad51": "nt", "kmer_spacing": "nt",
+    "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure
@@ -112,8 +119,8 @@ SET_ORDER = ("dlc", "dle", "4c2h", "4c4h", "dlc+dle", "4c2h+4c4h", "all")
 
 
 def apply_style() -> None:
-    import sherpa.utils as utils
-    matplotlib.rcParams.update(getattr(utils, "MPL_CARLITO_FONT", {}))
+    from sherpa.plots.style import MPL_CARLITO_FONT
+    matplotlib.rcParams.update(MPL_CARLITO_FONT)
     matplotlib.rcParams.update(_RC)
 
 
@@ -121,10 +128,13 @@ def param_label(p: str) -> str:
     return PARAM_LABELS.get(str(p), str(p))
 
 
-def param_axis_label(p: str) -> str:
-    """Symbol + unit, for the one place a parameter value is READ (a dose-response x axis)."""
-    u = PARAM_UNITS.get(str(p))
-    return f"{param_label(p)}  ({u})" if u else param_label(p)
+def param_value(p: str, v) -> str:
+    """A parameter value as a figure shows it: the YAML word for a categorical one (its code
+    in the tables, design.CATEGORICAL_LEVELS), the number otherwise."""
+    import sherpa.design as design
+    if str(p) in design.CATEGORICAL_LEVELS:
+        return design.category_name(str(p), v)
+    return f"{float(v):g}"
 
 
 def label_len(label: str) -> int:
@@ -160,26 +170,40 @@ def series_shades(n: int, *, floor: float = 0.42) -> list:
     return [floor + (1.0 - floor) * i / (int(n) - 1) for i in range(int(n))]
 
 
-def series_colours(colour: str, n: int, *, light: float = 0.45, dark: float = 0.40) -> list:
-    """n colours along ONE hue, light first, dark last -- the same job as `shade` + `series_shades`
-    over a wider range.
+# The ColorBrewer sequential family an ordered series takes, by the hue (degrees) of its base
+# colour: the nearest anchor wins. Each runs light -> dark with EVEN steps in perceived lightness
+# and drifts in hue on the way (teal -> blue -> navy, yellow -> orange -> brown), which keeps the
+# neighbours of a 7-level series apart where a one-hue ladder blurs them.
+SERIES_CMAPS = ((0.0, "YlOrRd"), (25.0, "YlOrBr"), (45.0, "YlOrBr"), (100.0, "YlGn"),
+                (160.0, "YlGn"), (205.0, "YlGnBu"), (265.0, "BuPu"), (325.0, "RdPu"),
+                (360.0, "YlOrRd"))
+SERIES_SPAN = (0.35, 1.0)     # the pale end of every map is cut: too faint for a line on white
 
-    `shade` can only lighten toward white, so its darkest member IS the base colour and a series of
-    four spans only the pale half of the hue: on 1.5 pt lines the middle two are hard to tell
-    apart. This runs from a tint (`light` of the way to white) to a shade (`dark` of the way to
-    black), which roughly doubles the usable range.
 
-    Luminance is monotone along the series, so the order survives greyscale printing and every
-    colour-vision deficiency -- the hue is decoration, the lightness carries the reading. That is
-    what makes it safe to spend a hue on an ordered series at all.
+def series_cmap(colour: str) -> str:
+    """The SERIES_CMAPS family of `colour`; a grey (no hue) takes Greys."""
+    import colorsys
+    h, _l, sat = colorsys.rgb_to_hls(*mcolors.to_rgb(colour))
+    if sat < 0.08:
+        return "Greys"
+    deg = h * 360.0
+    return min(SERIES_CMAPS, key=lambda a: abs(a[0] - deg))[1]
+
+
+def series_colours(colour: str, n: int, *, span: tuple = SERIES_SPAN) -> list:
+    """n colours for an ORDERED series in the colour family of `colour`, light first, dark last.
+
+    Not one hue lightened and darkened -- that only varies lightness, and the middle members of a
+    long series blur on thin lines -- but the ColorBrewer sequential of that family (series_cmap):
+    DLC blue runs YlGnBu, DLE vermillion YlOrBr, a red YlOrRd, a green YlGn, a pink RdPu. Lightness
+    falls in even perceptual steps, so the order survives greyscale printing and every colour-vision
+    deficiency; the hue drift is what keeps neighbours apart in colour.
     """
-    r, g, b = mcolors.to_rgb(colour)
-    lo = tuple(1.0 - (1.0 - c) * (1.0 - float(light)) for c in (r, g, b))
-    hi = tuple(c * (1.0 - float(dark)) for c in (r, g, b))
+    cmap = plt.get_cmap(series_cmap(colour))
+    lo, hi = (float(x) for x in span)
     if int(n) <= 1:
-        return [tuple(hi)]
-    return [tuple(lo[k] + (hi[k] - lo[k]) * i / (int(n) - 1) for k in range(3))
-            for i in range(int(n))]
+        return [tuple(cmap(hi)[:3])]
+    return [tuple(cmap(lo + (hi - lo) * i / (int(n) - 1))[:3]) for i in range(int(n))]
 
 
 def set_label(tag: str) -> str:
@@ -202,8 +226,8 @@ def set_label(tag: str) -> str:
 
 
 def log_params() -> set:
-    import sherpa.utils as utils
-    return set(getattr(utils, "LOG_PARAMS", set()))
+    from sherpa.design import LOG_PARAMS
+    return set(LOG_PARAMS)
 
 
 def slug(text: str) -> str:

@@ -30,7 +30,7 @@ def make_yaml(ref_fa: str, template: str, loci_txt: str, out_yaml: str, n_cells:
         head = head.replace(anchor, anchor + f"    position_reference      : {reference}\n")
     if ratios:
         head = head.replace(anchor, anchor + "\n    donor_ratios:\n" + "".join(f"      - {r}\n" for r in ratios))
-    last_plot = "      - log10_hom_het_frac_bp\n"
+    last_plot = "      - log10_ontarget_offtarget_frac_bp\n"
     assert last_plot in head
     extra = ["position_contact", "position_windows", "position_measured"]
     if reference:
@@ -63,12 +63,12 @@ def make_yaml(ref_fa: str, template: str, loci_txt: str, out_yaml: str, n_cells:
 
 
 if __name__ == "__main__":
-    ref_fa = "resources/lee2016/genomes/S288c-Lys2.fa"
-    template = "yaml/Lys2_LY.yaml"
-    loci_txt = "resources/lee2016/loci.txt"
-    out_dir = "yaml/lee2016"
+    ref_fa = "resources/genomes/S288c-Lys2.fa"
+    template = "config/run/Lys2_LY.yaml"
+    loci_txt = "resources/genomes/lee2016/loci.txt"
+    out_dir = "config/run"
 
-    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Can1DSB_L2R_pool24.yaml", 20000,
+    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Leu2-pool24_L2R.yaml", 20000,
               ratios=["LEU2_1/LEU2_2", "LEU2_19/LEU2_2"], reference="LEU2_2")
-    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Can1DSB_L2R_L1.yaml", 10000, loci=["1"])
-    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Can1DSB_L2R_L19.yaml", 10000, loci=["19"])
+    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Leu2-L1_L2R.yaml", 10000, loci=["1"])
+    make_yaml(ref_fa, template, loci_txt, f"{out_dir}/Leu2-L19_L2R.yaml", 10000, loci=["19"])

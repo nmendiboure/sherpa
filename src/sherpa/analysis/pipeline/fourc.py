@@ -75,7 +75,7 @@ def build_grid(bins_names: Sequence[str], bin_size: int, dsb_bin_id: int,
 
 def _neutralise(profile: np.ndarray, grid: Grid4C, k: int = 3) -> np.ndarray:
     """Replace each donor bin by the mean of its k nearest neighbours ON THE SAME CHROMOSOME
-    (skipping other donor bins), so the ectopic donor peak (sim) and the masked-to-zero donor
+    (skipping other donor bins), so the target donor peak (sim) and the masked-to-zero donor
     region (experiment, 'noly') both become the local donorless baseline. Symmetric on both sides;
     the window shrinks at a chromosome edge."""
     if not grid.donor_idxs:

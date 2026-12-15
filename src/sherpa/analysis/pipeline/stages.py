@@ -8,14 +8,16 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 
-import sherpa.utils as utils
 import sherpa.analysis.io.loader as L
-from sherpa.analysis.io.mapreduce import stream_map_reduce
+import sherpa.design as dsg
 from sherpa.analysis import figures as FIG
 from sherpa.analysis.figures.behaviour import order_params, order_targets
 from sherpa.analysis.figures.style import set_label
-from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
-
+from sherpa.analysis.io.mapreduce import stream_map_reduce
+from sherpa.analysis.pipeline import fourc as FC
+from sherpa.analysis.pipeline import metrics as M
+from sherpa.analysis.pipeline import score as SC
+from sherpa.analysis.pipeline import sensitivity as S
 
 
 def pareto_mask_minimize(df, c1, c2):
@@ -73,7 +75,7 @@ def reduce_scores(sim, item, ctx):
                                      n_cells=ctx.get("n_cells", 0))
             row.update(d_dlc=float(d_dlc), crosslinker=int(xc))
         if exp_dle is not None:
-            dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+            dle = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
             if dle is None:
                 continue
             row["d_dle"] = float(SC.score_dle(dle, exp_dle, max_weight_ratio=ctx["max_weight_ratio"],
@@ -206,6 +208,10 @@ class ImportanceStage(Stage):
         if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
             S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
+        if it.empty:
+            print(f"[ANA] :: [WARN ] :: [importance] : no observable has {S.MIN_SIMS_IMPORTANCE} "
+                  f"simulations with a finite value ({len(df)} sims): nothing to rank, no figure.",
+                  flush=True)
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
 
@@ -244,6 +250,8 @@ class FitStage(Stage):
         metrics: Dict = {}
 
         if curves:
+            if "dlc" in curves:
+                self._check_crosslinkers(ctx, uids)
             self._write_weights(ctx, d)
             # load only what the curves given need: no ECDF without a DLE, no DLC without a DLC
             what = (["dlc"] if "dlc" in curves else []) + (["ecdf"] if "dle" in curves else [])
@@ -276,6 +284,26 @@ class FitStage(Stage):
             self._run_4c(ctx, d, uids, bits, metrics)
 
         return StageResult(f"{len(uids)} sims · " + " · ".join(bits), metrics)
+
+    @staticmethod
+    def _check_crosslinkers(ctx, uids) -> None:
+        """Refuse a run whose allowed_xc names a crosslinker density the batch never stored.
+        Checked on the first sim before streaming: in the stream a per-sim error only drops that
+        sim, and without this check every sim would score inf with crosslinker -1 -- no crash,
+        no accepted theta, and noisefloor re-rolling the raw-bp channel."""
+        allowed = ctx.cfg.allowed_xc
+        if allowed is None or not uids:
+            return
+        for donor in ctx.donors:
+            sim = _load(ctx, uids[0], ["dlc"], donor)
+            stored = sorted(int(x) for x in ((sim.dlc or {}).get(donor) or {}) if int(x) > 1)
+            missing = sorted({int(x) for x in allowed} - set(stored))
+            if missing:
+                raise ValueError(
+                    f"allowed_xc asks for crosslinker density {missing}, but the batch stored "
+                    f"only {stored} (checked on {uids[0]}, donor {donor}). Pick among those in "
+                    f"analysis/pipeline/config.py, or compute the missing ones from dlc_raw with "
+                    f"scratch/backfill_dlc_crosslinked.py (OVERWRITE = True).")
 
     def _write_weights(self, ctx, d):
         """What the curve chi^2 actually weight, before a single sim is read. Written every
@@ -318,7 +346,7 @@ class FitStage(Stage):
 
     def _fourc_fit_sensitivity(self, ctx, d, f4):
         """Which parameters move the 4C distance -- this is where the mobility knobs (tau_open,
-        r_jump1, r_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
+        k_jump1_max, k_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
         for the same reason the DLC/DLE fit sensitivity is."""
         if not ctx.changing:
             return
@@ -444,6 +472,8 @@ class NoiseFloorStage(Stage):
                                       int(zlib.crc32(f"{obj}:{uid}".encode()))])
 
     def _reroll_dlc(self, ctx, donor, uid, xc, n_boot, rng):
+        if xc <= 1:          # no scored density (crosslinker -1): nothing to re-roll
+            return None
         sim = _load(ctx, uid, ["dlc_raw"], donor)
         mat = (sim.dlc_raw or {}).get(donor)
         if mat is None or getattr(mat, "ndim", 0) != 2:
@@ -452,24 +482,29 @@ class NoiseFloorStage(Stage):
         if ctx.n_cells and n != int(ctx.n_cells):
             raise ValueError(f"{uid}: dlc_raw has {n} cells, batch declares n_cells={ctx.n_cells}; "
                              f"aggregate divides by n_cells, so the re-rolls would be off-scale")
+        # kn.crosslink_capture, in place in float32: 1 - exp(-bp/xc) per cell and timepoint.
+        # Dense on purpose: most cells hold a joint at SOME time, so restricting the product to
+        # those rows saves nothing and the fancy indexing costs more than it saves.
         P = mat.astype(np.float32)
         if xc > 1:
-            P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
+            P *= np.float32(-1.0 / xc)
+            np.expm1(P, out=P)
+            np.negative(P, out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
-        curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslink
+        curves = (W @ P) / np.float32(n)               # identical to kn.apply_crosslinks
         return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                        k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
 
     def _reroll_dle(self, ctx, donor, uid, n_boot, rng):
         sim = _load(ctx, uid, ["ecdf"], donor)
-        curve = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+        curve = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
         if curve is None:
             return None
         curve = np.asarray(curve, float)
         n = int(ctx.n_cells)
-        # per-cell recombination times from the ECDF's increments, padded with the cells that never
-        # recombine (plateau < 1), then resampled: that is a re-run of the same theta
+        # per-cell first-extension times from the ECDF's increments, padded with the cells that never
+        # extend (plateau < 1), then resampled: that is a re-run of the same theta
         rec_t = np.repeat(np.arange(curve.size),
                           np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None))
         if rec_t.size == 0:
@@ -651,12 +686,19 @@ class JointFitStage(Stage):
                 sub = t[np.logical_and.reduce([t[q].between(*cond[q]).to_numpy() for q in keys])] \
                     if keys else t
                 if sub.empty:
-                    # the kept levels of the other parameters never co-occur (a small design):
-                    # nothing to read in this pass, keep what the previous pass found for p
-                    if p in box:
-                        new_box[p] = box[p]
-                    if p in contrast_prev:
-                        new_contrast[p] = contrast_prev[p]
+                    # the boxes kept on the other parameters share no sim: a sparse acceptance
+                    # (a handful of accepted sims, each a different corner of a QMC design) gives
+                    # one narrow box per parameter and their conjunction is void. Nothing to
+                    # re-read, so the previous pass's box and verdict stand.
+                    new_box[p] = box[p]
+                    new_contrast[p] = contrast_prev.get(p, 0.0)
+                    screen_rows.append({
+                        "pass": tag, "param": p, "screen_on": screen_on,
+                        "cond_on": "+".join(keys), "n_levels": 0, "n_sims_min": 0,
+                        "level_best": np.nan, "frac_best": np.nan, "frac_worst": np.nan,
+                        "contrast": np.nan, "p_homogeneity": np.nan, "p_rank": np.nan,
+                        "keep_lo": box[p][0], "keep_hi": box[p][1], "n_keep": 0,
+                        "flag": "empty_cond"})
                     continue
                 g = sub.groupby(p)
                 n = g.size()
@@ -830,7 +872,7 @@ class PosteriorStage(Stage):
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
         thr = {**{t: SC.accept(e, quantile=q) for t, e in ctx.curves.items()},
                **{ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in ctx.fourc_channels}}
-        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        logp = set(dsg.LOG_PARAMS)
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
         seed = ctx.cfg.stage_seed(self.name)
@@ -863,7 +905,7 @@ class PosteriorStage(Stage):
         """Do the two curve experiments, fitted SEPARATELY, prefer the same theta? Read this next
         to fit/fit_sensitivity, which asks the same of every sim rather than of the accepted
         ones: a posterior median over a small accepted set is fragile (on X1's 26 DLE-accepted sims
-        the marginal median of r_dext was 0.5 while the best fit sat at 0.09), so where the two
+        the marginal median of k_dext was 0.5 while the best fit sat at 0.09), so where the two
         disagree, trust the one built on the whole design."""
         md = ents["dlc"].set_index("param")["post_median"]
         me = ents["dle"].set_index("param")["post_median"]
@@ -919,8 +961,11 @@ class ImportanceFiguresStage(_FiguresStage):
     def _bundle(self, ctx) -> Dict:
         D: Dict = {"dt_min": self._dt_min(ctx)}
         imp_p = ctx.out / "importance_table.tsv"
-        if imp_p.exists():
+        try:
             imp = pd.read_csv(imp_p, sep="\t")
+        except (FileNotFoundError, pd.errors.EmptyDataError):   # no stage output, or an old header-less one
+            imp = None
+        if imp is not None and not imp.empty:                    # too few sims: nothing to draw
             D["imp"] = imp
             D["params"] = order_params(imp)
             D["targets"] = order_targets(imp)
@@ -961,7 +1006,7 @@ class CalibrationFiguresStage(_FiguresStage):
         pipeline still produces every panel it legitimately can."""
         donor = ctx.donors[0]
         cal = ctx.out / "fit"
-        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        logp = set(dsg.LOG_PARAMS)
         D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
                    "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
                    "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing}}
@@ -1042,7 +1087,7 @@ class CalibrationFiguresStage(_FiguresStage):
                 raw = np.asarray(m[xc], float)
                 f.update(xc=xc, curve=SC._smooth(raw, k), raw=raw if k > 0 else None)
             elif tag == "dle":
-                c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+                c = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
                 if c is None:
                     return None
                 f.update(curve=np.asarray(c, float), raw=None)

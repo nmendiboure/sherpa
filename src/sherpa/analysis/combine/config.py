@@ -23,6 +23,7 @@ class CombineConfig:
     #   grids or fixed values): the fix is to run them from one `parameters` block, not to lower this.
 
     top_n: int = 10       # per construct, its best theta drawn on every construct (top_by_construct/)
+    same_y: bool = False  # top_by_construct/: one y scale per observable across constructs
     seed: int = 42        # entropy nulls; reproducible
 
     def output(self) -> Path:
