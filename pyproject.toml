@@ -4,18 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sherpa"
-version = "1.0.1"
+version = "1.2.0"
 description = "Stochastic Homology Exploration and Recognition Pathway Analysis"
 dynamic = ["dependencies"]
 readme = "README.md"
-license = {text = "AGPL-3.0-only"}
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 authors = [
     {name = "Nicolas Mendiboure", email = "nicolas.mendiboure@ens-lyon.fr"}
 ]
 classifiers = [
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
@@ -32,7 +32,16 @@ Homepage = "https://github.com/nmendiboure/sherpa"
 where = ["src"]
 
 [project.scripts]
-sherpa = "sherpa.main:main"
+sherpa = "sherpa.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+profile = ["snakeviz==2.2.2", "tuna==0.5.15"]   # viewers for the output of sherpa profile
+hic = ["hicstuff==4.2.0"]                        # bash/hicstuff_rebin_sparse only
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = "requirements.txt"}

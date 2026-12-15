@@ -1,0 +1,26 @@
+{
+  "records": {
+    "records/aggregated/TINY_4c_profiles_aggr.npz": "c10655376ec56bbd",
+    "records/aggregated/TINY_DONOR_dlc_crosslinked_aggr.npz": "b5875821cef6d7ab",
+    "records/aggregated/TINY_DONOR_dlc_raw.npz": "21f7dba05e65f718",
+    "records/aggregated/TINY_bins_aggr.npz": "76653a848f516ef8",
+    "records/aggregated/TINY_dloops.tsv.gz": "05a4eb154d5fbefc",
+    "records/aggregated/TINY_ecdf_aggr.npz": "7f5fc50f3cbdd25f",
+    "records/aggregated/TINY_frac_bp_aggr.npz": "4fbd852cedf96570",
+    "records/aggregated/TINY_mi_aggr.npz": "3de5a1506b6fc82b",
+    "records/aggregated/TINY_summary_stats.tsv.gz": "9d8edade25143bfe",
+    "records/statistics/TINY_dloops_cell_0.npz": "54224a8b3ac2d8b1",
+    "records/statistics/TINY_dloops_cell_1.npz": "29b2a202e87e0e3e",
+    "records/statistics/TINY_dloops_cell_2.npz": "029f60b9dfa9c741",
+    "records/statistics/TINY_dloops_cell_3.npz": "801d79bcaa12d6bd",
+    "records/statistics/TINY_stats_cell_0.json": "2b1386a4ba3d8261",
+    "records/statistics/TINY_stats_cell_1.json": "85ec60ee353c2831",
+    "records/statistics/TINY_stats_cell_2.json": "71ae327e507da653",
+    "records/statistics/TINY_stats_cell_3.json": "27894b0306d972ad",
+    "records/trajectories/TINY_track_traj_cell_0.npz": "babcd5fa19e270b9",
+    "records/trajectories/TINY_track_traj_cell_1.npz": "83495f1c5f97810f",
+    "records/trajectories/TINY_track_traj_cell_2.npz": "d49e67a6f2b6856e",
+    "records/trajectories/TINY_track_traj_cell_3.npz": "572f2f414c3ae774"
+  },
+  "uid": "2238a5b29e517895"
+}

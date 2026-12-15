@@ -1,0 +1,433 @@
+"""End to end on the tiny genome: `sherpa run`, then aggregate, compress, extract, merge.
+
+test_run_matches_golden compares every record of a seeded run with a fingerprint kept
+in tests/golden/tiny_run.json. It fails on ANY change of the simulated numbers: the
+point when refactoring or upgrading numpy/scipy/pandas, where nothing should move.
+After a deliberate change of the model, regenerate it and commit the new file:
+
+    SHERPA_UPDATE_GOLDEN=1 pytest tests/test_run.py
+"""
+
+import glob
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from os.path import basename, exists, isdir, join
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import sherpa.cli as main
+
+GOLDEN = join(os.path.dirname(__file__), "golden", "tiny_run.json")
+
+AGGR_PLOTS = {
+    "crosslinkers": [250, 500, 1000, 2000],
+    "dlc_smoothing": 1,
+    "step_4c_hour": [1, 2],
+    "step_4c_smoothing": 4,
+    "convolution_4c": 4,
+    "bin_size_4c": 1_000,
+    "list": ["dlc_aggregated", "dloops_sizes_hist", "dloops_period_hist", "ecdf",
+             "fraction_bp_total", "bins_contacts_aggregated"],
+}
+
+
+def sherpa(monkeypatch, *argv):
+    monkeypatch.setattr(sys, "argv", ["sherpa", *map(str, argv)])
+    main.main()
+
+
+def run(monkeypatch, tiny_genome, config, outdir, *extra):
+    """`sherpa run`, or `sherpa grid` / `sherpa scan` when extra starts with that command."""
+    command = "run"
+    if extra and extra[0] in ("grid", "scan"):
+        command, extra = extra[0], extra[1:]
+    sherpa(monkeypatch, command, "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
+           "-o", outdir, "-y", config, "-N", "batch", *extra)
+    return join(outdir, "batch")
+
+
+def sim_dirs(batch):
+    return sorted(d for d in glob.glob(join(batch, "*")) if isdir(d))
+
+
+# --- fingerprint -----------------------------------------------------------------
+
+def _digest(obj: bytes) -> str:
+    return hashlib.sha256(obj).hexdigest()[:16]
+
+
+def _npz_digest(path):
+    h = hashlib.sha256()
+    with np.load(path, allow_pickle=False) as z:
+        for key in sorted(z.files):
+            a = z[key]
+            if a.dtype.kind == "f":
+                a = np.round(a.astype(np.float64), 9)
+            h.update(f"{key}|{a.dtype.str}|{a.shape}|".encode())
+            h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()[:16]
+
+
+def fingerprint(sim_dir) -> dict:
+    """{record path: digest of its content} for every record of one simulation."""
+    out = {}
+    for path in sorted(glob.glob(join(sim_dir, "records", "**", "*"), recursive=True)):
+        rel = os.path.relpath(path, sim_dir)
+        if path.endswith(".npz"):
+            out[rel] = _npz_digest(path)
+        elif path.endswith(".json"):
+            with open(path, encoding="utf-8") as fh:
+                out[rel] = _digest(json.dumps(json.load(fh), sort_keys=True).encode())
+        elif path.endswith(".tsv.gz"):
+            out[rel] = _digest(pd.read_csv(path, sep="\t").to_csv(float_format="%.9g").encode())
+    return out
+
+
+# --- tests -----------------------------------------------------------------------
+
+def test_run_writes_a_batch(monkeypatch, tiny_genome, make_config, tmp_path):
+    batch = run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "--keep-traj")
+    (sim,) = sim_dirs(batch)
+    uid = basename(sim)
+
+    space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
+    done = pd.read_csv(join(batch, "completed_datasets.tsv"), sep="\t", dtype={"uid": str})
+    assert space["uid"].tolist() == [uid]
+    assert done["uid"].tolist() == [uid]
+    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 4
+    assert len(glob.glob(join(sim, "records", "statistics", "*_stats_cell_*.json"))) == 4
+
+    with open(glob.glob(join(sim, "records", "statistics", "*_stats_cell_0.json"))[0]) as fh:
+        summary = json.load(fh)["summary"]
+    assert summary["n_kon"] > 0 and summary["n_dloops"] > 0   # the run did something
+
+
+def test_sequential_run_prunes_aggregated_records(monkeypatch, tiny_genome, make_config, tmp_path):
+    batch = run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "-A")
+    (sim,) = sim_dirs(batch)
+    assert not exists(join(sim, "records", "trajectories"))
+    assert glob.glob(join(sim, "records", "aggregated", "*_summary_stats.tsv.gz"))
+
+
+def test_records_are_kept_when_not_aggregated(monkeypatch, tiny_genome, make_config, tmp_path):
+    """Without -A nothing has pooled the cells yet: removing them would lose the run."""
+    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out")
+    (sim,) = sim_dirs(batch)
+    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 2
+
+
+def test_sequential_run_honours_compress(monkeypatch, tiny_genome, make_config, tmp_path):
+    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out", "-C", "-A")
+    assert len(glob.glob(join(batch, "*.tar"))) == 1 and not sim_dirs(batch)
+
+
+def test_tmpdir_writes_on_scratch(monkeypatch, tiny_genome, make_config, tmp_path):
+    """-T writes in the scratch directory, then archives into the batch."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out",
+                "-A", "-T", scratch)
+    assert len(glob.glob(join(batch, "*.tar"))) == 1
+    assert not os.listdir(scratch)
+
+
+def test_cells_overrides_the_yaml(monkeypatch, tiny_genome, make_config, tmp_path):
+    """-n 2 runs 2 cells of a 4-cell yaml, under the same uid; the batch's yaml copy says 2."""
+    config = make_config()
+    full = run(monkeypatch, tiny_genome, config, tmp_path / "full", "-K")
+    short = run(monkeypatch, tiny_genome, config, tmp_path / "short", "-K", "-n", "2")
+    (sim,) = sim_dirs(short)
+    assert [basename(d) for d in sim_dirs(full)] == [basename(sim)]
+    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 2
+    space = pd.read_csv(join(short, "parameters_space.tsv"), sep="\t")
+    assert space["n_cells"].tolist() == [2]
+    with open(join(short, basename(config))) as fh:
+        assert "n_cells: 2" in fh.read()
+
+
+def test_run_on_one_worker_runs_in_this_process(monkeypatch, tiny_genome, make_config, tmp_path):
+    """-w 1: no pool, every cell in the main process (what profile and a debugger need)."""
+    import sherpa.run.executor as ex
+    monkeypatch.setattr(ex, "make_pool", lambda *a, **k: pytest.fail("a pool was started"))
+    batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out", "-K", "-w", "1")
+    (sim,) = sim_dirs(batch)
+    assert len(glob.glob(join(sim, "records", "trajectories", "*.npz"))) == 2
+
+
+def test_records_do_not_depend_on_the_number_of_workers(monkeypatch, tiny_genome, make_config,
+                                                         tmp_path):
+    """A cell's seed depends on (seed_zero, uid, cell) only: one worker or three, cells taken
+    in any order, every record is the same."""
+    config = make_config(k_on=[0.6, 1.2], n_cells=5)
+    one = run(monkeypatch, tiny_genome, config, tmp_path / "one", "grid",
+              "-K", "-A", "-w", "1")
+    three = run(monkeypatch, tiny_genome, config, tmp_path / "three", "grid",
+                "-K", "-A", "-w", "3")
+    assert [basename(d) for d in sim_dirs(one)] == [basename(d) for d in sim_dirs(three)]
+    for a, b in zip(sim_dirs(one), sim_dirs(three)):
+        assert fingerprint(a) == fingerprint(b)
+    assert sorted(completed_uids(one)) == sorted(completed_uids(three)) == \
+        [basename(d) for d in sim_dirs(one)]
+
+
+def test_mpi_option_is_refused(monkeypatch, tiny_genome, make_config, tmp_path):
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "-P", "cells")
+    assert exit_.value.code == 2
+    assert not os.path.exists(tmp_path / "out")      # refused before anything is written
+
+
+def test_run_is_reproducible(monkeypatch, tiny_genome, make_config, tmp_path):
+    config = make_config()
+    a = run(monkeypatch, tiny_genome, config, tmp_path / "a", "--keep-traj", "-A")
+    b = run(monkeypatch, tiny_genome, config, tmp_path / "b", "--keep-traj", "-A")
+    (sim_a,), (sim_b,) = sim_dirs(a), sim_dirs(b)
+    assert basename(sim_a) == basename(sim_b)
+    assert fingerprint(sim_a) == fingerprint(sim_b)
+
+
+def test_another_seed_gives_another_run(monkeypatch, tiny_genome, make_config, tmp_path):
+    a = run(monkeypatch, tiny_genome, make_config("a.yaml"), tmp_path / "a", "--keep-traj")
+    b = run(monkeypatch, tiny_genome, make_config("b.yaml", seed_zero=2000), tmp_path / "b",
+            "--keep-traj")
+    assert fingerprint(sim_dirs(a)[0]) != fingerprint(sim_dirs(b)[0])
+
+
+def test_run_matches_golden(monkeypatch, tiny_genome, make_config, tmp_path):
+    batch = run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "--keep-traj", "-A")
+    (sim,) = sim_dirs(batch)
+    got = {"uid": basename(sim), "records": fingerprint(sim)}
+
+    if os.environ.get("SHERPA_UPDATE_GOLDEN"):
+        os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
+        with open(GOLDEN, "w", encoding="utf-8") as fh:
+            json.dump(got, fh, indent=2, sort_keys=True)
+            fh.write("\n")
+        pytest.skip(f"golden rewritten: {GOLDEN}")
+
+    with open(GOLDEN, encoding="utf-8") as fh:
+        expected = json.load(fh)
+    assert got["uid"] == expected["uid"], "the UID of the reference run moved"
+    changed = sorted(k for k in expected["records"] | got["records"]
+                     if expected["records"].get(k) != got["records"].get(k))
+    assert not changed, f"records differ from the golden run: {changed}"
+
+
+def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config, tmp_path):
+    config = make_config(k_on=[0.6, 1.2], n_cells=2)
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid")
+    space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
+    assert sorted(space["k_on"]) == [0.6, 1.2]
+    assert sorted(basename(d) for d in sim_dirs(batch)) == sorted(space["uid"])
+
+
+def test_scan_shards_read_consecutive_sobol_blocks(monkeypatch, tiny_genome, make_config,
+                                                   tmp_path):
+    """A study of 8 points (`scan:` in the yaml) in two shards: blocks [0, 4) and [4, 8), no
+    parameter set in common, and sobol_design.json names the block that extends the study."""
+    fine = [round(0.5 + i / 100, 2) for i in range(100)]      # fine grid: no collision
+    config = make_config(k_on=fine, k_dloop=fine, n_cells=1)
+    with open(config, "a", encoding="utf-8") as fh:
+        fh.write("\nscan:\n  points: 8\n  block: 0\n")
+    uids, cursors = [], []
+    for k in (0, 1):
+        batch = run(monkeypatch, tiny_genome, config, tmp_path / f"shard_{k}", "scan",
+                    "--shard-id", k, "--n-shards", 2)
+        uids.append(set(pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t",
+                                    dtype={"uid": str})["uid"]))
+        with open(join(batch, "sobol_design.json")) as fh:
+            meta = json.load(fh)
+        cursors.append((meta["cursor_start"], meta["cursor_end"], meta["points"], meta["next_block"]))
+    assert len(uids[0]) == len(uids[1]) == 4 and not uids[0] & uids[1]
+    assert cursors == [(0, 4, 8, 1), (4, 8, 8, 1)]
+
+
+def test_the_same_command_resumes_its_batch(monkeypatch, tiny_genome, make_config, tmp_path,
+                                            capsys):
+    """Run again on the same batch: the completed sets are skipped; a set missing from
+    completed_datasets.tsv (a killed job) runs again, the others are kept."""
+    config = make_config(k_on=[0.6, 1.2], k_dloop=[0.2, 0.2], n_cells=1)
+    batch = run(monkeypatch, tiny_genome, config, tmp_path)
+    done = join(batch, "completed_datasets.tsv")
+    first = pd.read_csv(done, sep="\t", dtype={"uid": str})
+    assert len(first) == 2
+
+    run(monkeypatch, tiny_genome, config, tmp_path)
+    assert "nothing left to run" in capsys.readouterr().out
+
+    first.head(1).to_csv(done, sep="\t", index=False)          # one set lost
+    run(monkeypatch, tiny_genome, config, tmp_path)
+    assert "1 parameter sets already completed, 1 to run" in capsys.readouterr().out
+    again = pd.read_csv(done, sep="\t", dtype={"uid": str})
+    assert sorted(again["uid"]) == sorted(first["uid"])
+
+
+def test_importance_on_a_batch_too_small_to_rank(monkeypatch, tiny_genome, make_config, tmp_path):
+    """Two simulations, far below the forest's minimum: importance ends without error, writes
+    the table header, draws nothing. A header-less table left by an older run is skipped too."""
+    config = make_config(k_on=[0.6, 1.2], n_cells=2)
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid", "-A")
+    ana = tmp_path / "ana"
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")
+    table = ana / "importance" / "importance_table.tsv"
+    assert pd.read_csv(table, sep="\t").empty
+    assert list(pd.read_csv(table, sep="\t").columns)[:2] == ["target", "param"]
+    assert not glob.glob(str(ana / "importance" / "*.pdf"))
+
+    table.write_text("\n")                                 # what the old code wrote
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")   # cached table, figures only
+
+
+def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path):
+    import yaml
+    config = make_config()
+    with open(config) as fh:
+        conf = yaml.safe_load(fh)
+    conf["plots"]["aggr"] = AGGR_PLOTS
+    with open(config, "w") as fh:
+        yaml.safe_dump(conf, fh)
+
+    batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "--keep-traj")
+    (sim,) = sim_dirs(batch)
+    sherpa(monkeypatch, "aggregate", "-s", sim, "-f", "png", "-k", tiny_genome["kmerus"])
+    assert glob.glob(join(sim, "plots", "**", "*.png"), recursive=True)
+
+
+TESTS = os.path.dirname(__file__)
+
+
+def completed_uids(batch):
+    return pd.read_csv(join(batch, "completed_datasets.tsv"), sep="\t", dtype={"uid": str})["uid"].tolist()
+
+
+def crash(monkeypatch, when, how="raise"):
+    """Make the cells for which when(cell_id, parameters) holds fail: raise a KeyError (an
+    error of the cell), or kill their worker process (as the kernel does out of memory). The
+    pool forks after this, so its workers inherit it."""
+    import signal
+
+    import sherpa.model.simulation as sm
+    import sherpa.run.executor as ex
+    init = sm.Simu.__init__
+
+    def crashing_init(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        if when(kwargs["cell_id"], kwargs["dataset"]["parameters"]):
+            if how == "kill":
+                assert ex.worker_id() > 0, "would kill the test process"
+                os.kill(os.getpid(), signal.SIGKILL)
+            raise KeyError(f"test crash on cell {kwargs['cell_id']}")
+
+    monkeypatch.setattr(sm.Simu, "__init__", crashing_init)
+
+
+def test_compress_extract_merge_from_the_command_line(monkeypatch, tiny_genome, make_config,
+                                                      tmp_path):
+    """The cluster chain, through `python -m sherpa` as the bash/ scripts call it: run -w 2 -C
+    prunes the records and leaves <uid>.tar, extract restores <uid>/, merge writes the
+    manifest the analyses read."""
+    out = tmp_path / "out"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        [join(os.path.dirname(TESTS), "src"), os.environ.get("PYTHONPATH", "")])}
+    argv = ["run", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"], "-o", str(out),
+            "-y", make_config(n_cells=3), "-N", "batch", "-w", "2", "-C", "-A"]
+    proc = subprocess.run([sys.executable, "-W", "error::DeprecationWarning", "-m", "sherpa",
+                           *map(str, argv)], env=env, capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
+    batch = join(out, "batch")
+    archives = glob.glob(join(batch, "*.tar*"))
+    assert len(archives) == 1 and not sim_dirs(batch)
+    uid = basename(archives[0]).split(".")[0]
+
+    sherpa(monkeypatch, "extract", "-b", batch, "--workers", "1")
+    assert [basename(d) for d in sim_dirs(batch)] == [uid]
+    assert not glob.glob(join(batch, "*.tar*"))
+    sim = join(batch, uid)
+    assert not exists(join(sim, "records", "trajectories"))          # pruned, no --keep-traj
+    assert glob.glob(join(sim, "records", "aggregated", "*_summary_stats.tsv.gz"))
+
+    merged = tmp_path / "merged"
+    sherpa(monkeypatch, "merge", "-o", merged, "-b", batch)
+    manifest = pd.read_csv(join(merged, "manifest.tsv"), sep="\t", dtype={"uid": str})
+    assert manifest["uid"].tolist() == [uid]
+    assert os.path.samefile(manifest["sim_path"].iloc[0], join(batch, uid))
+
+
+@pytest.mark.parametrize("workers", ["1", "3"])
+def test_a_crashed_cell_fails_its_simulation_only(monkeypatch, capsys, tiny_genome, make_config,
+                                                  tmp_path, workers):
+    """One cell raises: the job ends (no hang) with status 1. Its simulation, short of a cell,
+    is neither aggregated nor marked completed, its other records are kept; the other
+    simulation is run, aggregated and marked completed."""
+    crash(monkeypatch, lambda cell, p: cell == 1 and float(p["k_on"]) == 0.6)
+    config = make_config(k_on=[0.6, 1.2], n_cells=4)
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid",
+            "-A", "-w", workers)
+    assert exit_.value.code == 1
+    batch = join(tmp_path / "out", "batch")
+    space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
+    ok_uid, = space.loc[space["k_on"] == 1.2, "uid"]
+    bad_uid, = space.loc[space["k_on"] == 0.6, "uid"]
+    assert completed_uids(batch) == [ok_uid]
+    assert glob.glob(join(batch, ok_uid, "records", "aggregated", "*_summary_stats.tsv.gz"))
+    assert not exists(join(batch, bad_uid, "records", "aggregated"))
+    assert len(glob.glob(join(batch, bad_uid, "records", "trajectories", "*.npz"))) == 3
+    out = capsys.readouterr().out
+    assert "KeyError: 'test crash on cell 1'" in out and "failed" in out and bad_uid in out
+
+
+def test_rerun_with_existing_redoes_only_the_failed(monkeypatch, tiny_genome, make_config,
+                                                    tmp_path):
+    """The recovery the failure message advises: -E completed_datasets.tsv skips what ended."""
+    config = make_config(k_on=[0.6, 1.2], n_cells=2)
+    with monkeypatch.context() as m:
+        crash(m, lambda cell, p: float(p["k_on"]) == 0.6)
+        with pytest.raises(SystemExit):
+            run(m, tiny_genome, config, tmp_path / "a", "grid", "-A",
+                "-w", "2")
+    done = join(tmp_path / "a", "batch", "completed_datasets.tsv")
+    run(monkeypatch, tiny_genome, config, tmp_path / "b", "grid", "-A",
+        "-w", "2", "-E", done)
+    space = pd.read_csv(join(tmp_path / "b", "batch", "parameters_space.tsv"), sep="\t")
+    assert space["k_on"].tolist() == [0.6]
+    assert len(completed_uids(join(tmp_path / "b", "batch"))) == 1
+
+
+def test_a_killed_worker_fails_its_simulations_and_the_run_goes_on(monkeypatch, capsys,
+                                                                   tiny_genome, make_config,
+                                                                   tmp_path):
+    """A worker killed (out of memory): the pool is restarted, the simulations it held fail,
+    the job ends with status 1 instead of hanging, and what was not running is still run."""
+    crash(monkeypatch, lambda cell, p: cell == 0 and float(p["k_on"]) == 0.6, how="kill")
+    config = make_config(k_on=[0.6, 0.8, 1.0, 1.2, 1.4, 1.6], n_cells=2)
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid",
+            "-A", "-w", "2")
+    assert exit_.value.code == 1
+    batch = join(tmp_path / "out", "batch")
+    space = pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t", dtype={"uid": str})
+    bad_uid, = space.loc[space["k_on"] == 0.6, "uid"]
+    done = completed_uids(batch)
+    assert bad_uid not in done
+    assert done, "the simulations queued after the break were not run"
+    for uid in done:
+        assert glob.glob(join(batch, uid, "records", "aggregated", "*_summary_stats.tsv.gz"))
+    assert "the worker pool broke (1/3)" in capsys.readouterr().out
+
+
+def test_a_pool_that_keeps_dying_stops_the_run(monkeypatch, capsys, tiny_genome, make_config,
+                                               tmp_path):
+    """Every cell kills its worker: after three broken pools the run stops, every simulation
+    failed, status 1."""
+    crash(monkeypatch, lambda cell, p: True, how="kill")
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, tiny_genome, make_config(n_cells=40), tmp_path / "out", "-A", "-w", "2")
+    assert exit_.value.code == 1
+    assert completed_uids(join(tmp_path / "out", "batch")) == []
+    assert "the worker pool broke 3 times: stopping" in capsys.readouterr().out

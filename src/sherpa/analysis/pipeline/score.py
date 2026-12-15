@@ -109,11 +109,18 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
               max_weight_ratio: float = 4.0, allowed_xc: Optional[Iterable[int]] = None,
               k_smoothing: int = 0, n_cells: int = 0) -> Tuple[float, int]:
     """Best-matching crosslinker per sim -> (chi^2, crosslinker). The argmin is data-driven and
-    reported, not a knob; allowed_xc can only subset what aggregation stored."""
+    reported, not a knob; allowed_xc can only subset what aggregation stored, and a density it
+    names that was not stored is an error, never a silent skip (FitStage checks it up front).
+    xc <= 1 is the raw-bp reference channel, not a capture probability: never scored."""
     allow = {int(x) for x in allowed_xc} if allowed_xc is not None else None
+    if allow is not None:
+        missing = allow - {int(x) for x in curves_by_xc}
+        if missing:
+            raise ValueError(f"crosslinker density {sorted(missing)} not stored for this sim "
+                             f"(stored: {sorted(int(x) for x in curves_by_xc if int(x) > 1)})")
     best: Tuple[float, int] | None = None
     for xc, curve in curves_by_xc.items():
-        if allow is not None and int(xc) not in allow:
+        if int(xc) <= 1 or (allow is not None and int(xc) not in allow):
             continue
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
@@ -127,7 +134,7 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
 
 def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame, *, max_weight_ratio: float = 4.0,
               n_cells: int = 0) -> float:
-    """chi^2 of the simulated recombination ECDF against the WT, at the measured timepoints only.
+    """chi^2 of the simulated D-loop extension ECDF against the WT, at the measured timepoints only.
 
     Not a whole-curve distance: the WT has four points and everything between them is
     interpolation, not data. Scoring the shape in between would penalise a sim for not being a

@@ -2,7 +2,7 @@
 
 - A panel title names the observable ("Encountering LYS2"), bold; no figure carries a slogan.
 - A parameter a panel holds fixed is written inside the panel (`stamp`), not in a suptitle.
-- Elapsed time is in hours, the allelic donor is LYS2, a rate keeps its YAML unit.
+- Elapsed time is in hours, the target donor is LYS2, a rate keeps its YAML unit.
 - A sweep's summary is summary_<factor>__<factor>.tsv, one row per number a figure or the text
   uses (`write_summary`).
 """
@@ -28,8 +28,8 @@ CMAP = "viridis"
 FS = dict(title=9, label=8, cbar=8, tick=7, text=7, legend=7)
 
 # the wording of the axes, said once, as the manuscript says it. The model's terminal event is
-# D-loop EXTENSION (the code keys still say "recombination"/"commit"); a pairing is a synaptic
-# complex, a D-loop is nascent until extended; LYS2 is the intended donor, anything else is
+# D-loop EXTENSION (code keys: t_1st_dext per cell, t_dext per D-loop); a pairing is a synaptic
+# complex, a D-loop is nascent until extended; LYS2 is the target donor, anything else is
 # off-target. No "yield": the share of cells extending a D-loop is the extension FRACTION, and a
 # time read among the cells that got there is a median time, not a t1/2.
 TIME = "time (h)"
@@ -43,15 +43,15 @@ REACH, DLOOP, EXTEND = "Encountering LYS2", "D-loop with LYS2", "D-loop extensio
 FIDELITY = "D-loop fidelity"
 CONV = "cells with a D-loop / cells reaching LYS2"
 CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
-HOM_FRAC = "Hom D-loops fraction"
+ONTARGET_FRAC = "On-target D-loop fraction"
 FID_LEG, DLOOP_LEG, EXT_LEG = "fidelity", "fraction on LYS2", "extension on LYS2"
 DLC_Y, DLE_Y = "Proportion of D-loop", "Extended D-loops"
 OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 
 # fidelity green, yield blue: the pair every dose-response draws
 C_FID, C_YLD = S.C["4c2h"], S.C["dlc"]
-# intended donor green, off-target sites crimson: the substrate colours of Fig. 6 and 7
-C_ALLELIC, C_ECTOPIC = "#1a7d3f", "#d81e5b"
+# target donor green, off-target sites crimson: the substrate colours of the paper figures
+C_ONTARGET, C_OFFTARGET = "#1a7d3f", "#d81e5b"
 
 _RC = {
     "axes.titlesize": FS["title"], "axes.titleweight": "bold", "axes.titlepad": 5.0,
@@ -79,7 +79,7 @@ def label(p):
 
 def value(p, v):
     u = S.PARAM_UNITS.get(p, "")
-    return f"{symbol(p)} = {float(v):g} {u}".rstrip()
+    return f"{symbol(p)} = {S.param_value(p, v)} {u}".rstrip()
 
 
 def held(fixed, order=None):
@@ -158,7 +158,7 @@ def suptitle(fig, text):
 
 
 def header(fig, axes, text):
-    """A ruled column header over a group of panels (the "tau_open = 180 min" of Fig. 3F)."""
+    """A ruled column header over a group of panels (e.g. "tau_open = 180 min")."""
     axes = list(np.atleast_1d(axes).ravel())
     fig.canvas.draw()
     inv = fig.transFigure.inverted()
@@ -332,21 +332,12 @@ def ratio(num, den):
 
 def positive(df, *cols):
     """Split off the rows a log axis cannot hold: returns (rows where every col > 0, the rest).
-    Everything here bins and plots in log space, so a 0 level (e.g. an r_off2 = 0 'no reversal'
-    baseline) belongs beside the maps, not on them."""
+    Everything here bins and plots in log space, so a 0 level (e.g. an k_stop = 0 'search never
+    stops' baseline) belongs beside the maps, not on them."""
     keep = np.ones(len(df), bool)
     for c in cols:
         keep &= pd.to_numeric(df[c], errors="coerce").to_numpy(float) > 0
     return df[keep], df[~keep]
-
-
-def crossing(x, y, thr):
-    """Smallest x at which y first reaches thr, interpolated; nan if it never does."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    for i in range(1, len(y)):
-        if y[i - 1] < thr <= y[i]:
-            return float(x[i - 1] + (x[i] - x[i - 1]) * (thr - y[i - 1]) / (y[i] - y[i - 1]))
-    return np.nan
 
 
 # ---------------------------------------------------------------------------------------

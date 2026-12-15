@@ -1,0 +1,274 @@
+parameters:
+  # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
+  # l_X length (nt); see docs/model.md, "Parameters".
+#  force_seed: 275016858
+
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
+  n_hours: 8
+  dt: 2
+  capture_every_min: 2
+
+  # --- Kinetic rates ----------------------------------------------------
+  k_on:      1.2
+  k_off1:    0.7
+  k_dloop:   0.2
+
+  k_dext:    0.2
+  k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
+  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= l_flap, Rad1-Rad10) before kdext; placeholder, not fitted
+  l_flap:    30      # shortest 3' tail (nt) that needs a clip; shorter ones Pol delta trims (Paques & Haber 1997); fixed
+
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7
+  mm_gap_rad51: 4
+  l_commit: 20      # koff1 plateau and min matched length to invade (Qi 2015: ~15 nt)
+
+  # koff2 = k_dext * 2**(-(L - l_mid) / l_half) * S**m, with L the matched
+  # length (nt) and m the mismatches: a clean joint of l_mid nt extends with
+  # probability 1/2, and koff2 halves every l_half nt around it.
+  l_mid: 93
+  l_half: 25
+  reject_stringency_S: 1.3
+
+  # --- Filament cis/trans telegraph -------------------------------------
+
+  k_jump1_max: 0.16
+  k_jump2:     0.05
+  tau_open:    180
+
+  # --- HO cut -> filament onset (min) -------------------------------------
+
+  tau_cut: 22
+  v_resec:   65
+
+  # --- Other -------------------------------------------------------------
+  hic_epsilon: 0.01
+  kmer_spacing: 1
+  rdh54_per_kb: 5
+  rdh54_blocks_elongation: true
+  n_cells: 30000
+  frags_on_move:  drop     # drop | keep: what a jump of the filament does to its fragments
+  dloops_on_move: anchor   # drop | keep | anchor: same for its D-loops (anchor = no jump while one exists)
+  seed_zero: 1999
+
+plots:
+  format: pdf
+  traj:
+    n: 5
+    list:
+#      - n_bp_offtarget
+#      - mobility
+#      - n_bp_total
+#      - n_bp_ontarget
+#      - occupancy_states_cell
+#      - bins_contacts_cell
+
+  aggr:
+    crosslinkers            : [250, 500, 1000, 2000]
+    dlc_smoothing           : 1
+    step_4c_hour            : [2, 4, 6, 8]
+    step_4c_smoothing       : 4
+    convolution_4c          : 4
+    bin_size_4c             : 1_000
+
+    donor_ratios:
+      - LEU2_1/LEU2_2
+      - LEU2_19/LEU2_2
+    position_reference      : LEU2_2
+
+    list:
+#      - 4c_profiles
+#      - bins_contacts_aggregated
+#      - bins_contacts_dloops_aggregated
+#      - dlc_aggregated
+#      - dloops_sizes_hist
+#      - dloops_period_hist
+#      - dloops_bins_hist
+#      - dloops_bins_grouped_hist
+#      - ecdf
+#      - fraction_bp_total
+#      - fraction_bp_offtarget
+#      - fraction_bp_donors
+#      - log10_ontarget_offtarget_frac_bp
+      - position_contact
+      - position_reference
+      - position_windows
+      - position_measured
+#      - inter_donors_dlc
+#      - inter_donors_dle
+
+
+filament:
+  name: L2R
+  sequence: GTCGACTACGTCGTTAAGGCCGTTTCTGACAGAGTAAAATTCTTGAGGGAACTTTCACCATTATGGGAAATGGTTCAAGAAGGTATTGACTTAAACTCCATCAAATGGTCAGGTCATTGAGTGTTTTTTATTTGTTGTATTTTTTTTTTTTTAGAGAAAATCCTCCAATATATAAATTAGGAATCATAGTTTCATGATTTTCTGTTACACCTAACTTTTTGTGTGGTGCCCTCCTCCTTGTCAATATTAATGTTAAAGTGCAATTCTTTTTCCTTATCACGTTGAGCCATTAGTATCAATTTGCTTACCTGTATTCCTTTACATCCTCCTTTTTCTCCTTCTTGATAAATGTATGTAGATTGCGTATATAGTTTCGTCTACCCTATGAACATATTCCATTTTGTAATTTCGTGTCGTTTCTATTATGAATTTCATTTATAAAGTTTATGTACAAATATCATAAAAAAAGAGAATCTTTTTAAGCAAGGATTTTCTTAACTTCTTCGGCGACAGCATCACCGACTTCGGTGGTACTGTTGGAACCACCTAAATCACCAGTTCTGATACCTGCATCCAAAACCTTTTTAACTGCATCTTCAATGGCCTTACCTTCTTCAGGCAAGTTCAATGACAATTTCAACATCATTGCAGCAGACAAGATAGTGGCGATAGGGTTGACCTTATTCTTTGGCAAATCTGGAGCAGAACCGTGGCATGGTTCGTACAAACCAAATGCGGTGTTCTTGTCTGGCAAAGAGGCCAAGGACGCAGATGGCAACAAACCCAAGGAACCTGGGATAACGGAGGCTTCATCGGAGATGATATCACCAAACATGTTGCTGGTGATTATAATACCATTTAGGTGGGTTGGGTTCTTAACTAGGATCATGGCGGCAGAATCAATCAATTGATGTTGAACCTTCAATGTAGGGAATTCGTTCTTGATGGTTTCCTCCACAGTTTTTCTCCATAATCTTGAAGAGGCCAAAACATTAGCTTTATCCAAGGACCAAATAGGCAATGGTGGCTCATGTTGTAGGGCCATGAAAGCGGCCATTCTTGTGATTCTTTGCACTTCTGGAACGGTGTATTGTTCACTATCCCAAGCGACACCATCACCATCGTCTTCCTTTCTCTTACCAAAGTAAATACCTCCCACTAATTCTCTGACAACAACGAAGTCAGTACCTTTAGCAAATTGTGGCTTGATTGGAGATAAGTCTAAAAGAGAGTCGGATGCAAAGTTACATGGTCTTAAGTTGGCGTACAATTGAAGTTCTTTACGGATTTTTAGTAAACCTTGTTCAGGTCTAACACTACC
+  dsb_pos: 5:32580
+
+donors:
+  - name  : LEU2_1
+    chr   : 1
+    strand: 1
+    start : 198996
+    end   : 200317
+    viability: 37
+
+  - name  : LEU2_2
+    chr   : 2
+    strand: 1
+    start : 185962
+    end   : 187283
+    viability: 13
+
+  - name  : LEU2_3
+    chr   : 3
+    strand: 1
+    start : 273398
+    end   : 274719
+    viability: 51
+
+  - name  : LEU2_4
+    chr   : 4
+    strand: 1
+    start : 1058711
+    end   : 1060032
+    viability: 22
+
+  - name  : LEU2_5
+    chr   : 4
+    strand: 1
+    start : 255711
+    end   : 257032
+    viability: 10
+
+  - name  : LEU2_6
+    chr   : 4
+    strand: 1
+    start : 122711
+    end   : 124032
+    viability: 12
+
+  - name  : LEU2_a
+    chr   : 5
+    strand: 1
+    start : 458652
+    end   : 459973
+    viability: 82
+
+  - name  : LEU2_b
+    chr   : 5
+    strand: 1
+    start : 305652
+    end   : 306973
+    viability: 36
+
+  - name  : LEU2_c
+    chr   : 5
+    strand: 1
+    start : 188652
+    end   : 189973
+    viability: 40
+
+  - name  : LEU2_d
+    chr   : 5
+    strand: 1
+    start : 69652
+    end   : 70973
+    viability: 57
+
+  - name  : LEU2_7
+    chr   : 6
+    strand: 1
+    start : 231939
+    end   : 233260
+    viability: 46
+
+  - name  : LEU2_8
+    chr   : 8
+    strand: 1
+    start : 525421
+    end   : 526742
+    viability: 33
+
+  - name  : LEU2_9
+    chr   : 9
+    strand: 1
+    start : 242666
+    end   : 243987
+    viability: 28
+
+  - name  : LEU2_10
+    chr   : 10
+    strand: 1
+    start : 623529
+    end   : 624850
+    viability: 5
+
+  - name  : LEU2_11
+    chr   : 10
+    strand: 1
+    start : 76529
+    end   : 77850
+    viability: 25
+
+  - name  : LEU2_12
+    chr   : 11
+    strand: 1
+    start : 221594
+    end   : 222915
+    viability: 9
+
+  - name  : LEU2_13
+    chr   : 11
+    strand: 1
+    start : 29594
+    end   : 30915
+    viability: 28
+
+  - name  : LEU2_14
+    chr   : 12
+    strand: 1
+    start : 1038955
+    end   : 1040276
+    viability: 34
+
+  - name  : LEU2_15
+    chr   : 12
+    strand: 1
+    start : 577955
+    end   : 579276
+    viability: 1
+
+  - name  : LEU2_16
+    chr   : 13
+    strand: 1
+    start : 713209
+    end   : 714530
+    viability: 26
+
+  - name  : LEU2_17
+    chr   : 14
+    strand: 1
+    start : 741111
+    end   : 742432
+    viability: 28
+
+  - name  : LEU2_18
+    chr   : 14
+    strand: 1
+    start : 717111
+    end   : 718432
+    viability: 28
+
+  - name  : LEU2_19
+    chr   : 15
+    strand: 1
+    start : 470069
+    end   : 471390
+    viability: 5
+
+  - name  : LEU2_20
+    chr   : 16
+    strand: 1
+    start : 823844
+    end   : 825165
+    viability: 24

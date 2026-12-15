@@ -1,180 +1,67 @@
-# Parallel runs: MPI, workstation, CC-IN2P3
+# Parallel runs on one machine
 
-One cell takes about 0.4 s on one core, so a reference run (5000 cells) takes about half an hour
-on one core, and a calibration design (thousands of parameter sets) months. SHERPA spreads that work over
-many cores with MPI. This page explains how in four parts: the vocabulary, the two ways to split the
-work, a workstation run, and a cluster run on CC-IN2P3.
+One cell takes about 0.3 s on one core: the 6,000 cells of the reference run take half an hour on
+one core, 3 minutes on 14. `run`, `scan` and `grid` spread the cells over every core of one
+machine. A study too large for one machine is cut into jobs, one machine each: see
+[cluster.md](cluster.md).
 
-## 1. Cores, threads, processes
+## Cores and workers
 
 | Word | What it is |
 |---|---|
-| core | a physical computing unit of the CPU: it runs one program at full speed |
-| thread (hyper-thread) | a second "virtual" lane on the same core. Two threads share the same computing units, so they are not twice as fast |
-| process | a running program with its own memory. Under MPI each process is a *rank* (0, 1, 2…) |
-| node | one machine of a cluster: one or two CPUs, tens of cores, its own memory and local disk |
+| core | a physical computing unit of the CPU |
+| hyperthread | a second lane on the same core, sharing its computing units: not twice as fast |
+| worker | a process of the pool, one cell at a time |
+| node | one machine of a cluster |
 
-A SHERPA simulation spends its time computing, never waiting for a disk or a network. Two processes
-on the two threads of the same core share that core's computing units, so they run about as fast as one.
-Count **one process per physical core**, not per thread: `lscpu` shows `Core(s) per socket`
-and `Thread(s) per core`. This is also why the cluster scripts set `OMP_NUM_THREADS=1`: otherwise
-NumPy could start its own threads inside each process and the processes would fight over the cores.
+Two workers on the two hyperthreads of one core get in each other's way: on a 14-core laptop, 20
+workers ran 25 % slower than 14. So the default is **one worker per physical core** (`lscpu`:
+`Core(s) per socket`).
 
-### What MPI does in SHERPA
-
-`mpiexec -n N sherpa run …` starts N copies of the same program. They do not share memory:
-each loads the genome and the kmerus itself (about 0.5 GB per process measured on a workstation
-with the 5 kb kmerus; the CC-IN2P3 scripts reserve 2 to 3 GB per process).
-
-The ranks then play two roles:
-
-- **rank 0, the master**, keeps the list of tasks and hands them out. It simulates nothing.
-- **ranks 1 to N−1, the workers**, ask for a task, run it, then ask for the next one.
-
-A worker that finishes early just takes another task. This keeps every worker busy even when some
-tasks are much longer than others: a parameter set with a high `r_on` costs far more than one with a
-low `r_on`. Note that `-n 4` gives 3 workers.
-
-## 2. Two ways to split the work: `-P cells` or `-P datasets`
-
-Under `mpiexec`, `-P` is required and decides what a *task* is.
-
-| | `-P cells` | `-P datasets` |
-|---|---|---|
-| one task is | one cell | one parameter set, all its cells |
-| use it for | one or a few parameter sets with many cells (reference runs, variants) | many parameter sets (factorial grids, qmc designs) |
-| typical place | workstation | cluster |
-| who writes the parameter set's folder and aggregates | rank 0, at the end | the worker that ran it, right away |
-| `-T` (node-local disk) | one node only | yes, on one or several nodes |
-
-Rule of thumb: with fewer parameter sets than workers, `datasets` leaves workers idle, so use `cells`.
-With many more sets than workers, `datasets` is better: each worker aggregates its own sets while the
-others keep simulating.
-
-## 3. On a workstation
-
-`bash/mpi_run.py` finds the `mpiexec` of the active environment and uses one process per physical
-core by default:
-
-```bash
-python bash/mpi_run.py run -f G.fa -k KMERUS.npz -y yaml/Lys2_LY.yaml -o OUT -N Lys2_LY -A -P cells
-```
-
-```bash
-python bash/mpi_run.py -n 8 run -f G.fa -k KMERUS.npz -y yaml/demo/X_Lys2_LY.yaml -o OUT -N X_LY -m qmc -B 12 -A -P datasets
-```
-
-The PyCharm and VS Code configurations "run reference (MPI)", "sweep (factorial)" and "design (QMC)" call
-it this way. On a 14-core workstation, the 5000 cells of `yaml/variants/Can1_LY.yaml` run in about
-40 s.
-
-## 4. On CC-IN2P3
-
-### HTC or HPC
-
-CC-IN2P3 offers two CPU platforms, each a Slurm partition. Facts from the
-[CC-IN2P3 documentation](https://doc.cc.in2p3.fr/) (Computing → Slurm), checked in December 2026:
-
-| | HTC (`--partition=htc`, the default) | HPC (`--partition=hpc`) |
-|---|---|---|
-| meant for | many independent jobs | one parallel job over several nodes (MPI over InfiniBand) |
-| size | most of the capacity (hundreds of nodes) | a reduced capacity (a few nodes) |
-| one job | **one node at most**: ~64 cores, at most 150 GB of memory | may span several nodes |
-| wall time | 7 days | 7 days |
-
-The documentation does not compare the two on CPU age or cost per hour. In practice, HPC has
-few nodes and many users want them, so a job may wait longer in the queue. HTC almost always
-has a free node.
-
-**Recommendation: HTC.** The only limit is one node per job. A study is a list of independent
-parameter sets, so you can cut it into independent jobs, one node each, and merge their outputs
-afterwards. Slurm runs all these jobs at once as a *job array* (`sbatch --array=0-7`), and each job
-reads its own index from `$SLURM_ARRAY_TASK_ID`.
-
-### Cutting a study into jobs
-
-The cut is made by `sherpa run`. Every job reads the same YAML and the same options, but runs a
-different part of the design, so the union of all jobs is exactly the full design.
-
-**Factorial grid: `--part-id P --n-parts M`.** The grid's parameter sets are numbered 0, 1, 2…
-Part P keeps sets P, P+M, P+2M… Interleaving gives every part a share of every region of the grid,
-cheap corners and costly corners alike. The parts never overlap, nothing is lost, and nothing has to
-be passed from one job to the next.
-
-```bash
-mpiexec -n 52 python3 main.py run -y yaml/F/Lys2_LY__r_on__r_off1.yaml -m factorial \
-        --part-id $SLURM_ARRAY_TASK_ID --n-parts 4 -N F_r_on__r_off1/part_$SLURM_ARRAY_TASK_ID \
-        -P datasets -A -C -T $TMPDIR  …
-```
-
-`-B` must be at least the size of the full grid (default 4000), not of one part.
-
-**qmc design: `--shard-id K --n-shards S`.** A qmc design draws its parameter sets from a Sobol
-sequence. This is a fixed, ordered list of points: point i is always the same for a given YAML
-(`seed_zero` and the parameter ranges), and any first block of points covers the parameter space
-evenly. Each drawn point is snapped onto the YAML's grids, and several points can land on the same
-grid point. A run therefore reads more points than it keeps.
-
-| Word | Meaning |
+| Option | Meaning |
 |---|---|
-| budget `-B` | parameter sets kept by **one** shard |
-| stride | Sobol points read by one shard: `next_pow2(3 × budget)` by default, a power of 2 because Sobol blocks are only balanced on powers of 2 |
-| shard K | reads points `[c + K × stride, c + (K+1) × stride)` and keeps the first `budget` distinct grid points |
-| study | S shards = the block `[c, c + S × stride)` of the sequence, `c` = `-c` (0 by default) |
+| `-w N` | N workers |
+| `--hyperthreads` | count the hyperthreads too |
+| `-w 1` | everything in the main process, in order: for a debugger and `sherpa profile` |
 
-All shards of a study must use the same YAML, budget and stride. Shards do not check each other
-for duplicates.
+## How the pool works
 
-To extend a finished study later, give the new study the next block: `-c` = the old study's
-`-c` + S × stride, with the same YAML and stride (`submit_lys2_htc_qmc_array.sh` prints this value).
-Shard K of the new study then starts at `c + K × stride`.
+One Python process reads the yaml, builds the parameter sets, the genome and the filament, then
+starts a pool of workers
+([`concurrent.futures.ProcessPoolExecutor`](https://docs.python.org/3/library/concurrent.futures.html)).
+No MPI.
+
+- **One queue.** Every cell of every parameter set is one task. A free worker takes the next one,
+  so one set of 10,000 cells and 4,000 sets of 300 keep the cores busy alike.
+- **In order, a few at a time.** The cells of set 0 go first, then set 1, with 4 tasks per worker
+  waiting at most. A scan of 16,384 sets never holds its 100 million tasks in memory, each set ends
+  as early as it can, and a killed job leaves its finished sets in `completed_datasets.tsv`.
+- **Pooling on the fly.** When the last cell of a set returns, its pooling (`-A`) and archiving
+  (`-C`) run on the pool as one more task, while the others keep simulating.
+- **Shared memory.** On Linux the workers are forked and share the genome and the kmerus: the main
+  process takes about 1 GB at 5 kb, each worker 0.1 to 0.4 GB more. On macOS each worker has a copy.
+- **One thread per worker**, so that NumPy threads do not fight over the cores.
+- **Same results.** A cell's seed depends on `seed_zero`, the uid and the cell number only: the
+  records are the same with 1 or 50 workers.
+- **Failures stay local.** A cell that raises fails its set only. A worker killed for lack of memory
+  fails the sets it held, the pool restarts, the rest goes on (three broken pools stop the run). The
+  run then ends with status 1 and names the failed uids; `-E <batch>/completed_datasets.tsv` reruns
+  them.
+
+**Why not MPI any more.** Version 1.0 used MPI, but its jobs only ever ran on one node. On the same
+inputs, with byte-identical records:
+
+| Case (S288c-Lys2, 5 kb) | MPI | Pool | Memory, MPI → pool |
+|---|---|---|---|
+| 9 parameter sets × 40 cells, 9 processes | 43.8 s | 29.5 s | 5.5 → 3.5 GB |
+| 1 parameter set × 280 cells, 14 processes | 24.3 s | 14.5 s | 4.9 → 1.5 GB |
+
+## On a workstation
 
 ```bash
-mpiexec -n 52 python3 main.py run -y yaml/X/Lys2_LY_X0100.yaml -m qmc -B 500 \
-        --shard-id $SLURM_ARRAY_TASK_ID --n-shards 8 -N X_LY/shard_$SLURM_ARRAY_TASK_ID \
-        -P datasets -A -C -T $TMPDIR  …
+bash bash/run_local.sh config/run/Can1_LY.yaml
 ```
 
-**After all jobs have finished**, gather the parts or shards into one batch, then analyse it:
-
-```bash
-sherpa extract -b OUT/X_LY
-```
-
-```bash
-sherpa merge -o OUT/X_LY_merged -b OUT/X_LY
-```
-
-```bash
-sherpa calibrate -b OUT/X_LY_merged -n DLC_JS --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_JS.tsv"
-```
-
-`merge` finds every `part_*/` or `shard_*/` folder under `-b`, whatever its depth.
-
-### Ready-made scripts
-
-`bash/in2p3/` has one submit script per kind of study. Each submit script computes the job array and
-calls the matching job script once per part or shard:
-
-| Script | Submits |
-|---|---|
-| `submit_lys2_htc_F_array.sh YAML STUDY [N_PARTS] [NTASKS] [MAX_CONCURRENT]` | a factorial grid in N_PARTS jobs |
-| `submit_lys2_htc_qmc_array.sh STUDY N_SHARDS BUDGET [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]` | a qmc study in N_SHARDS jobs; prints the `CURSOR_OFFSET` of the next study |
-| `run_lys2_htc.sh` | one YAML on one HTC node |
-| `run_lys2_hpc.sh` | one YAML over two HPC nodes |
-
-Before a first use, edit in the job scripts:
-
-- the paths under `/sps/…` and `/pbs/home/…`;
-- the conda environment;
-- `--ntasks`, `--mem` and `--time`.
-
-The job scripts already include what a CC-IN2P3 job needs:
-
-- `OMP_NUM_THREADS=1`;
-- outputs written first to the node's local disk (`-T $TMPDIR`, which is erased when the job ends);
-  each parameter set is archived as `<uid>.tar` and moved to `-o` on `/sps`;
-- `-P datasets -A -C`.
-
-Logs are written as `output_<job>_<index>.log` and `error_<job>_<index>.log` in the folder where
-`sbatch` was run.
+The folder of the yaml picks the command, its name the genome; the kmerus is built the first time.
+Outputs go to `outputs/<command>/<yaml name>/`. See [bash/README.md](../bash/README.md) for the
+options, and [usage.md](usage.md) for the `sherpa` commands themselves.

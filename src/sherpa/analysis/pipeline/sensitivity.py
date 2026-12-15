@@ -88,6 +88,12 @@ def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int,
     return imp / imp.sum() if imp.sum() > 0 else imp
 
 
+# A forest needs this many simulations with a finite value of an observable to rank the
+# parameters on it; below, the observable is left out of the importance table.
+MIN_SIMS_IMPORTANCE = 20
+IMPORTANCE_COLUMNS = ["target", "param", "spearman_rho", "rf_importance", "cv_r2", "trusted"]
+
+
 def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
                      *, seed: int = 42, n_repeats: int = 5) -> pd.DataFrame:
     """Per (param, metric): signed Spearman rho (direction only), RF permutation importance
@@ -102,7 +108,7 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
             continue
         y = df[tgt].to_numpy(dtype=float)
         ok = np.isfinite(y)
-        if ok.sum() < 20:
+        if ok.sum() < MIN_SIMS_IMPORTANCE:
             continue
         Xo, yo = X[ok], y[ok]
         r2 = cv_r2(Xo, yo, cfg, seed=seed)
@@ -112,7 +118,7 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
             rows.append({"target": tgt, "param": p, "spearman_rho": float(rho),
                          "rf_importance": float(imp[j]),
                          "cv_r2": float(r2), "trusted": bool(r2 >= cfg.trust_cv_r2)})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=IMPORTANCE_COLUMNS)   # header kept when no observable qualifies
 
 
 # --------------------------------------------------------------------------- #
