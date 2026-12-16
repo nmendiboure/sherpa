@@ -13,7 +13,7 @@ simulations*), grouped by the part of the model they support.
 
 ## Mismatches and divergence
 
-*`mm_gap_rad51`, `S`*
+*`mm_gap_rad51`, `s_mm`*
 
 - Anand et al. (2017). Rad51-mediated double-strand break repair and mismatch correction of divergent substrates. *Nature*.
 - Danilowicz et al. (2015). The poor homology stringency in the heteroduplex allows strand exchange to incorporate desirable mismatches without sacrificing recognition in vivo. *Nucleic Acids Res*.

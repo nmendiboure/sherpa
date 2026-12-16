@@ -1,0 +1,173 @@
+# Running simulations
+
+From the yaml to the results, on a laptop or on a cluster.
+
+## 1. Choose the command
+
+| I want to… | Command | Yaml folder |
+|---|---|---|
+| simulate one parameter set | `sherpa run` | `config/run/` |
+| test **every combination** of one or two parameters | `sherpa grid` | `config/grid/` |
+| explore **many parameters** at once | `sherpa scan` | `config/scan/` |
+
+In a grid or a scan, the parameters to vary are written as lists:
+
+```yaml
+k_on:   [0.6, 1.2, 2.4]
+k_off1: [0.35, 0.7, 1.4]
+```
+
+| Command | Parameter sets simulated with these two lists |
+|---|---|
+| `grid` | 9: all the combinations |
+| `scan` | `points` sets, spread evenly over the lists |
+
+A scan covers many parameters with a few thousand sets, where a grid would need billions.
+
+## 2. Run on your machine
+
+The simplest way. The script finds the command and the genome from the yaml:
+
+```bash
+bash bash/run_local.sh config/run/Lys2_LY.yaml
+```
+
+Try a scan quickly, with 16 sets of 50 cells:
+
+```bash
+NAME=quick POINTS=16 EXTRA="-n 50" bash bash/run_local.sh config/scan/Lys2_LY.yaml
+```
+
+Results go to `outputs/<command>/<yaml name>/`, or `outputs/<command>/<NAME>/`. Give a quick try its
+own `NAME`: otherwise the full run would find its sets already finished and skip them. If a run is interrupted, launch the same command
+again: it resumes.
+
+### The same with `sherpa`
+
+Index the genome, once per genome:
+
+```bash
+sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o resources/kmerus
+```
+
+Then simulate:
+
+```bash
+sherpa run -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y config/run/Lys2_LY.yaml -o outputs/run -N Lys2_LY -A
+```
+
+Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
+
+| Option | Role |
+|---|---|
+| `-N NAME` | name of the output folder |
+| `-A` | pool the cells and draw the figures |
+| `-n N` | N cells instead of `n_cells`, for a quick try |
+| `-w N` | N cores instead of all |
+| `-C` | archive each result as `.tar` |
+| `-K` | keep the files of each cell |
+| `-p N` | scan only: N points instead of `points` |
+
+`sherpa run -h` lists them all.
+
+### Cores
+
+Cells are independent, so they run in parallel: one cell per core. By default `sherpa` uses every
+physical core. The reference run (6,000 cells) takes about 3 min on 14 cores.
+
+## 3. Run on a cluster
+
+A large grid or scan is cut into **jobs**. Each job takes one node and uses all its cores.
+
+Install SHERPA on the cluster as on your machine ([README](../README.md)), and index the genome.
+Then write the paths of the cluster once:
+
+```bash
+cp bash/site.example.sh bash/site.sh
+```
+
+| Line of `bash/site.sh` | Role |
+|---|---|
+| `OUTDIR` | where the results go |
+| `CONDA_ROOT`, `CONDA_ENV` | conda and its environment |
+| `SBATCH_ACCOUNT` | Slurm account, if the cluster needs one |
+
+Submit:
+
+```bash
+bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8 4
+```
+
+| Argument | Here | Role |
+|---|---|---|
+| script | `in2p3/run_htc.sh` | the cluster |
+| yaml | `config/scan/Lys2_LY.yaml` | the study |
+| jobs | 8 | number of jobs; a power of 2 for a scan |
+| at once | 4 | jobs running at the same time |
+
+Here the 8,192 sets of the scan become 8 jobs of 1,024 sets. For a `config/run/` yaml, give no
+number: it is one job.
+
+| Cluster | Script |
+|---|---|
+| CC-IN2P3, one job per node (default choice) | `in2p3/run_htc.sh` |
+| CC-IN2P3, one job on N nodes | `in2p3/run_hpc.sh` |
+| IFB | `ifb/run.sh` |
+| PSMN | `psmn/run.sh` |
+
+**A job failed?** Submit only that one again, here job 3. Finished sets are skipped:
+
+```bash
+ONLY=3 bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8
+```
+
+**All jobs done?** Unpack, then merge them into one folder:
+
+```bash
+sherpa extract -b <OUTDIR>/scan/Lys2_LY
+```
+
+```bash
+sherpa merge -o <OUTDIR>/scan/Lys2_LY_merged -b <OUTDIR>/scan/Lys2_LY
+```
+
+The merged folder is ready for [analysis.md](analysis.md).
+
+## 4. Read the results
+
+```
+outputs/run/Lys2_LY/
+  parameters_space.tsv        the parameter sets
+  completed_datasets.tsv      those that are finished
+  <uid>/                      one folder per parameter set
+    plots/                    the figures
+    records/aggregated/       the numbers behind them
+```
+
+The `uid` is the identifier of a parameter set: same parameters, same uid.
+
+| File in `records/aggregated/` | Content |
+|---|---|
+| `*_dlc_crosslinked_aggr.npz` | DLC, one curve per crosslink distance |
+| `*_ecdf_aggr.npz` | times of first pairing, D-loop and extension; `LYS2_t_1st_dext` is the DLE |
+| `*_4c_profiles_aggr.npz` | 4C profiles |
+| `*_dloops.tsv.gz` | one row per D-loop: size, times, position |
+| `*_summary_stats.tsv.gz` | counts and first times, per cell |
+
+## 5. Write your own yaml
+
+Copy the closest file of `config/` and name it `<donors>_<filament>.yaml`. For a grid, add the
+varied parameters: `<donors>_<filament>__<parameter>.yaml`.
+
+The donors give the genome: `Lys2-Can1_LY.yaml` uses `S288c-Lys2-Can1.fa`.
+
+| Filament | Length | What it is |
+|---|---|---|
+| `LY` | 2,069 nt | reference, homologous to LYS2 |
+| `L`, `L500` | 1,045 and 500 nt | start of LY |
+| `Ty1LTR-LY` | 2,469 nt | LY with a Ty1 LTR on its 5′ side |
+| `LY<B>x<n>` | 2,105 to 3,305 nt | LY cut into n blocks of B nt |
+| `L2R` | 1,321 nt | LEU2 filament of Lee et al. 2016 |
+
+Their sequences are in [filaments-sequences.yaml](../resources/filaments-sequences.yaml). Every key
+of the yaml is explained in [parameters.md](parameters.md).

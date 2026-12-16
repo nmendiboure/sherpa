@@ -99,7 +99,7 @@ class Simu:
         #   koff1(n), koff2(L, m)  rates derived from them per fragment / D-loop
         #   p_X       per-step Bernoulli probability 1 - exp(-k dt), built in
         #             _build (here) or Rates.set_dloop_fates (p_off, p_any)
-        #   See docs/model.md, "Parameters".
+        #   See docs/parameters.md.
         #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
         #   after it forms, Filament.extend_to_walls)
         # ------------------------------------------------------------------
@@ -245,8 +245,8 @@ class Simu:
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.tau_cut: float         = float(params["tau_cut"])
-        # What a jump of the filament does to what it holds (docs/model.md, "Moves of
-        # the filament").
+        # What a jump of the filament does to what it holds (docs/parameters.md,
+        # "Mobility").
         self.frags_on_move: str     = _as_choice(params["frags_on_move"], "frags_on_move")
         self.dloops_on_move: str    = _as_choice(params["dloops_on_move"], "dloops_on_move")
         if self.dloops_on_move == "drop" and self.frags_on_move == "keep":

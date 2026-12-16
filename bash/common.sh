@@ -98,7 +98,7 @@ sherpa_conda() {
 sherpa_job() {
     set -euo pipefail
     sherpa_setup
-    [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once (docs/cluster.md)"
+    [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once (docs/simulate.md)"
 
     local nodes=${SLURM_JOB_NUM_NODES:-1} idx=0
     if [ "$nodes" -gt 1 ] && [ -z "${SHERPA_IN_SRUN:-}" ]; then

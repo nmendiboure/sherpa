@@ -97,3 +97,10 @@ def test_the_bash_scripts_read_the_same_scan_block(path):
                        f'echo "$(scan_value points) $(scan_value block)"'],
         capture_output=True, text=True, check=True).stdout.split()
     assert [int(v) for v in out] == [data["points"], data.get("block", 0)]
+
+
+def test_every_parameter_is_documented():
+    """docs/parameters.md is the only place that explains the yaml keys."""
+    doc = (ROOT / "docs" / "parameters.md").read_text(encoding="utf-8")
+    keys = {k for p in YAMLS for k in yaml.safe_load(p.read_text(encoding="utf-8"))["parameters"]}
+    assert not {k for k in keys if f"`{k}`" not in doc}

@@ -1,11 +1,25 @@
-# From 1.0 to 1.2.0
+# Changelog
+
+## Since 1.2.0
+
+`koff2` has its own rate, `k_off2`, and no longer depends on `k_dext`:
+`koff2 = k_off2 · 2^(−(L − l_ref)/l_half) · s_mm^m`. Sweeping `k_dext` now changes the probability
+of extension, not only its pace.
+
+- `k_off2` is new: 0.165 at 100 nt gives the same rates as before (`l_mid: 93`, `k_dext: 0.2`).
+- `l_mid` is renamed `l_ref`: it is only the length `k_off2` refers to, fixed at 100 nt.
+- `reject_stringency_S` is renamed `s_mm` (still S in the figures).
+
+A yaml without one of these three keys is refused.
+
+## From 1.0 to 1.2.0
 
 What changed between the model of the thesis chapter (tag `v1.0.0`, the B1–B4 calibration) and
 1.2.0. The `v1.1.0*` tags are an intermediate step; their names appear in the middle column.
 
 **Batches and kmerus from 1.0 or 1.1 are not read by 1.2.0: re-simulate them, rebuild the kmerus.**
 
-## Parameters
+### Parameters
 
 | 1.0 | 1.1 | 1.2.0 | Change |
 |---|---|---|---|
@@ -41,7 +55,7 @@ What a move of the filament does:
 1.1 could not keep the D-loops on a move. 1.2.0 refuses to drop the D-loops while keeping the
 fragments (`false`, `false` in 1.1).
 
-## Model
+### Model
 
 | 1.0 | 1.2.0 |
 |---|---|
@@ -54,7 +68,7 @@ fragments (`false`, `false` in 1.1).
 | the first extension ends the run | the search goes on, stopped after the first extension at `k_stop` |
 | DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)` for several crosslink spacings xc |
 
-## Outputs
+### Outputs
 
 | 1.0 | 1.2.0 |
 |---|---|
@@ -65,7 +79,7 @@ fragments (`false`, `false` in 1.1).
 | `<uid>.tar.gz` | `<uid>.tar` (`extract` still reads `.tar.gz`) |
 | kmerus: one `.npz` | kmerus: a folder of `.npy` read by memory map (since 1.1) |
 
-## Running
+### Running
 
 | 1.0 | 1.2.0 |
 |---|---|
@@ -77,11 +91,11 @@ fragments (`false`, `false` in 1.1).
 | Slurm: several tasks, possibly several nodes | Slurm: one `sherpa` per node, `--cpus-per-task=N`; more nodes = more shards or parts, as a job array or one job of N nodes (srun). A job of several nodes running one `sherpa` is refused |
 | a failed job: `-E completed_datasets.tsv` and a new name | the same command again resumes the batch: the sets of its `completed_datasets.tsv` are skipped |
 | docopt | argparse: same commands, `sherpa <command> -h` |
-| `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [architecture.md](architecture.md)) |
+| `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [development.md](docs/development.md)) |
 
 After updating, reinstall with `pip install -e .`: the entry point moved to `sherpa.cli:main`.
 
-## Repository
+### Repository
 
 `v1.0.1` (branch `main`) already has `resources/`, `docs/` and the IDE configurations;
 1.2.0 has the same layout, with its own scripts and configurations (no MPI).
@@ -92,19 +106,7 @@ After updating, reinstall with `pip install -e .`: the entry point moved to `she
 | one README holding everything | a short README, and `docs/`: model, usage, analysis, parallel, architecture |
 | – | `.run/` (PyCharm) and `.vscode/launch.json`: every command, ready to run, paths relative to the project |
 | `bash/MPI_RUN.sh`, `bash/*/run_lys2_*.sh`, `submit_lys2_htc_*_array.sh`, paths of one account in every script | `bash/run_local.sh` and `bash/submit.sh JOB YAML [N] [AT_ONCE]` for every cluster; `bash/<cluster>/run*.sh` hold only the Slurm resources; the paths of a machine in `bash/site.sh`, ignored by git |
-| `yaml/`: the reference, `variants/`, `F/`, `X/` (`*_X1000.yaml`), `lee2016/` (`Can1DSB_L2R_*`) | `config/run/`, `config/scan/`, `config/grid/`: the folder is the command; every name is `<donors>_<filament>[__<param>...].yaml` (see [usage.md](usage.md)) |
+| `yaml/`: the reference, `variants/`, `F/`, `X/` (`*_X1000.yaml`), `lee2016/` (`Can1DSB_L2R_*`) | `config/run/`, `config/scan/`, `config/grid/`: the folder is the command; every name is `<donors>_<filament>[__<param>...].yaml` (see [simulate.md](docs/simulate.md)) |
 | grids `…__k_jump1__…`, `__mm_gap__`, `__S__`, `__S_stringency` | the yaml keys: `__k_jump1_max__`, `__mm_gap_rad51__`, `__reject_stringency_S` |
 | filament `LY260X8` | `LY260x8` |
 | `analysis/sweep/Lys2-LY__k_on__k_off1`, `Lys2-LY__jump`, `Lys2-L500-L-LY` | `Lys2_LY__k_on__k_off1`, `Lys2_LY__k_jump1_max`, `Lys2_L-L500-LY` |
-
-## Since 1.2.0
-
-`koff2` has its own rate, `k_off2`, and no longer depends on `k_dext`:
-`koff2 = k_off2 · 2^(−(L − l_ref)/l_half) · s_mm^m`. Sweeping `k_dext` now changes the probability
-of extension, not only its pace.
-
-- `k_off2` is new: 0.2, the reference `k_dext`, gives the same rates as before.
-- `l_mid` is renamed `l_ref`: it is only the length `k_off2` refers to, fixed at 93 nt.
-- `reject_stringency_S` is renamed `s_mm` (still S in the figures).
-
-A yaml without one of these three keys is refused.
