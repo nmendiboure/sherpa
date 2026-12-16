@@ -1,6 +1,6 @@
 # Changelog
 
-## Since 1.2.0
+## 1.3.0
 
 `koff2` has its own rate, `k_off2`, and no longer depends on `k_dext`:
 `koff2 = k_off2 · 2^(−(L − l_ref)/l_half) · s_mm^m`. Sweeping `k_dext` now changes the probability
