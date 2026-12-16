@@ -175,13 +175,6 @@ def test_records_do_not_depend_on_the_number_of_workers(monkeypatch, tiny_genome
         [basename(d) for d in sim_dirs(one)]
 
 
-def test_mpi_option_is_refused(monkeypatch, tiny_genome, make_config, tmp_path):
-    with pytest.raises(SystemExit) as exit_:
-        run(monkeypatch, tiny_genome, make_config(), tmp_path / "out", "-P", "cells")
-    assert exit_.value.code == 2
-    assert not os.path.exists(tmp_path / "out")      # refused before anything is written
-
-
 @pytest.mark.parametrize("key", ["k_off2", "l_ref", "s_mm"])
 def test_a_yaml_before_k_off2_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, key):
     import yaml
@@ -239,25 +232,35 @@ def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config,
     assert sorted(basename(d) for d in sim_dirs(batch)) == sorted(space["uid"])
 
 
-def test_scan_shards_read_consecutive_sobol_blocks(monkeypatch, tiny_genome, make_config,
-                                                   tmp_path):
-    """A study of 8 points (`scan:` in the yaml) in two shards: blocks [0, 4) and [4, 8), no
-    parameter set in common, and sobol_design.json names the block that extends the study."""
+def test_scan_jobs_read_consecutive_sobol_blocks(monkeypatch, tiny_genome, make_config, tmp_path):
+    """A study of 8 points (`scan:` in the yaml) in two jobs, each in its folder: blocks [0, 4)
+    and [4, 8), no parameter set in common, and sobol_design.json names the next block."""
     fine = [round(0.5 + i / 100, 2) for i in range(100)]      # fine grid: no collision
     config = make_config(k_on=fine, k_dloop=fine, n_cells=1)
     with open(config, "a", encoding="utf-8") as fh:
         fh.write("\nscan:\n  points: 8\n  block: 0\n")
     uids, cursors = [], []
-    for k in (0, 1):
-        batch = run(monkeypatch, tiny_genome, config, tmp_path / f"shard_{k}", "scan",
-                    "--shard-id", k, "--n-shards", 2)
-        uids.append(set(pd.read_csv(join(batch, "parameters_space.tsv"), sep="\t",
+    for k in (1, 2):
+        batch = run(monkeypatch, tiny_genome, config, tmp_path, "scan", "--job", f"{k}/2")
+        job = join(batch, f"job_{k}")
+        uids.append(set(pd.read_csv(join(job, "parameters_space.tsv"), sep="\t",
                                     dtype={"uid": str})["uid"]))
-        with open(join(batch, "sobol_design.json")) as fh:
+        with open(join(job, "sobol_design.json")) as fh:
             meta = json.load(fh)
         cursors.append((meta["cursor_start"], meta["cursor_end"], meta["points"], meta["next_block"]))
     assert len(uids[0]) == len(uids[1]) == 4 and not uids[0] & uids[1]
     assert cursors == [(0, 4, 8, 1), (4, 8, 8, 1)]
+
+    sherpa(monkeypatch, "merge", "-o", tmp_path / "merged", "-b", batch)
+    manifest = pd.read_csv(tmp_path / "merged" / "manifest.tsv", sep="\t", dtype={"uid": str})
+    assert set(manifest["uid"]) == uids[0] | uids[1] and set(manifest["job"]) == {"job_1", "job_2"}
+
+
+def test_a_job_needs_the_name_of_its_study(monkeypatch, tiny_genome, make_config, tmp_path):
+    with pytest.raises(ValueError, match="needs -N"):
+        sherpa(monkeypatch, "grid", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
+               "-o", tmp_path / "out", "-y", make_config(k_on=[0.6, 1.2]), "--job", "1/2")
+    assert not exists(tmp_path / "out")
 
 
 def test_the_same_command_resumes_its_batch(monkeypatch, tiny_genome, make_config, tmp_path,
@@ -395,21 +398,18 @@ def test_a_crashed_cell_fails_its_simulation_only(monkeypatch, capsys, tiny_geno
     assert "KeyError: 'test crash on cell 1'" in out and "failed" in out and bad_uid in out
 
 
-def test_rerun_with_existing_redoes_only_the_failed(monkeypatch, tiny_genome, make_config,
-                                                    tmp_path):
-    """The recovery the failure message advises: -E completed_datasets.tsv skips what ended."""
+def test_the_same_command_redoes_only_the_failed(monkeypatch, tiny_genome, make_config, tmp_path):
+    """The recovery the failure message advises."""
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
+    argv = (tiny_genome, config, tmp_path, "grid", "-A", "-w", "2")
     with monkeypatch.context() as m:
         crash(m, lambda cell, p: float(p["k_on"]) == 0.6)
         with pytest.raises(SystemExit):
-            run(m, tiny_genome, config, tmp_path / "a", "grid", "-A",
-                "-w", "2")
-    done = join(tmp_path / "a", "batch", "completed_datasets.tsv")
-    run(monkeypatch, tiny_genome, config, tmp_path / "b", "grid", "-A",
-        "-w", "2", "-E", done)
-    space = pd.read_csv(join(tmp_path / "b", "batch", "parameters_space.tsv"), sep="\t")
-    assert space["k_on"].tolist() == [0.6]
-    assert len(completed_uids(join(tmp_path / "b", "batch"))) == 1
+            run(m, *argv)
+    assert len(completed_uids(tmp_path / "batch")) == 1
+    crash(monkeypatch, lambda cell, p: float(p["k_on"]) == 1.2)     # done: must not run again
+    run(monkeypatch, *argv)
+    assert len(completed_uids(tmp_path / "batch")) == 2
 
 
 def test_a_killed_worker_fails_its_simulations_and_the_run_goes_on(monkeypatch, capsys,

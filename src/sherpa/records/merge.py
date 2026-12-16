@@ -1,4 +1,4 @@
-"""Gather the simulations of several batches (shards, parts, reruns) into one merged view.
+"""Gather the simulations of several batches (jobs, reruns) into one merged view.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ import yaml
 
 from sherpa.records.layout import discover_sim_leaves, is_uid_dir, scan_leaf_sims
 
-_SHARD_RE = re.compile(r'^(?:shard|part)[_-]?\d+$', re.IGNORECASE)
-
-
+# shard_K and part_K: the names of job_K in older batches
+_JOB_RE = re.compile(r'^(?:job|shard|part)[_-]?\d+$', re.IGNORECASE)
 
 
 def _classify_provenance(root: str, rel: str) -> Dict[str, Any]:
@@ -23,19 +22,19 @@ def _classify_provenance(root: str, rel: str) -> Dict[str, Any]:
     Derive provenance for a leaf located at ``rel`` under ``root``.
 
     layout:
-      - "hpc"    : the provided batch dir *is* the leaf (flat, no sub-nesting)
-      - "shard"  : the leaf sits under a ``shard_*`` directory (sliding-cursor QMC)
+      - "flat"   : the provided batch dir *is* the leaf (no sub-nesting)
+      - "job"    : the leaf is one job of a grid or a scan (``job_*``)
       - "nested" : any other intermediate nesting (still fully recorded via src_rel)
     """
     chunk = os.path.basename(os.path.normpath(root))
     if rel in (".", ""):
-        return {"layout": "hpc", "src_root": chunk, "src_rel": ".",
-                "chunk": chunk, "shard": ""}
+        return {"layout": "flat", "src_root": chunk, "src_rel": ".",
+                "chunk": chunk, "job": ""}
 
     parts = rel.split(os.sep)
-    shard = next((p for p in parts if _SHARD_RE.match(p)), "")
-    return {"layout": "shard" if shard else "nested", "src_root": chunk,
-            "src_rel": rel, "chunk": chunk, "shard": shard}
+    job = next((p for p in parts if _JOB_RE.match(p)), "")
+    return {"layout": "job" if job else "nested", "src_root": chunk,
+            "src_rel": rel, "chunk": chunk, "job": job}
 
 
 def _find_one_yaml(leaf_dir: str) -> Optional[str]:
@@ -94,7 +93,7 @@ def merge_simulations(
 
     The simulations stay where they are; a ``manifest.tsv`` records, per uid, the
     absolute ``sim_path`` of its extracted ``<uid>/`` directory (``<leaf>/<uid>``),
-    plus ``in_completed`` and the provenance (layout shard/hpc, chunk, shard, source
+    plus ``in_completed`` and the provenance (layout, chunk, job, source
     rel-path). Leaf batches are auto-detected under each root whatever the nesting
     depth. Run ``sherpa extract`` first -- the loader reads each sim from its dir.
 

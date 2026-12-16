@@ -165,7 +165,7 @@ def ecdf_rows(dfp, uid2tar, fil, donor, ref, n=8):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="kon/koff1 sweep figures (microhomology sampling)")
-    ap.add_argument("-b", "--batch", required=True, help="batch dir (parts are merged)")
+    ap.add_argument("-b", "--batch", required=True, help="batch dir (jobs are merged)")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
     ap.add_argument("--fmt", default="pdf", help="figure format")
     ap.add_argument("-t", "--threads", type=int, default=8)

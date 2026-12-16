@@ -42,7 +42,7 @@ def _read_members(tar_path, suffixes):
     return out
 
 
-_PART_RE = re.compile(r"^(?:shard|part)[_-]?\d+$", re.IGNORECASE)
+_PART_RE = re.compile(r"^(?:job|shard|part)[_-]?\d+$", re.IGNORECASE)
 
 
 def _param_leaves(root):
@@ -55,11 +55,11 @@ def discover_grids(root):
 
     A study groups several grids that belong to one figure set:
 
-        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__tau_open/part_{0,1}/
-        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__k_jump2/part_{0,1}/
+        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__tau_open/job_{1,2}/
+        Lys2_LY__k_jump1_max/Lys2_LY__k_jump1_max__k_jump2/job_{1,2}/
 
-    A grid is the first path component under `root` that is not a part_*/shard_* dir;
-    when the leaves sit directly under `root` (a plain single batch, parts or not),
+    A grid is the first path component under `root` that is not a job_* dir;
+    when the leaves sit directly under `root` (a plain single batch, jobs or not),
     the root itself is the one grid. So the same call handles a study and a batch.
     """
     root = Path(root).expanduser().resolve()
@@ -75,7 +75,7 @@ def discover_grids(root):
 
 
 def resolve_batch(batch_dir):
-    """Merge the part_*/ leaves of ONE archived grid.
+    """Merge the job_*/ leaves of ONE archived grid.
 
     Returns (df_params, {uid: tar_path}, filament, donor, n_cells, dt_seconds).
     """

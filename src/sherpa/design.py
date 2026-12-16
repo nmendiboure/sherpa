@@ -240,35 +240,33 @@ def _pow2_choice(n: int) -> str:
     return f"{high // 2} or {high}" if high > 1 else "1, 2, 4..."
 
 
-def sobol_shard(points: int, block: int = 0, shard_id: int = 0, n_shards: int = 1
-                ) -> tuple[int, int]:
-    """(first Sobol point, number of points) that shard K of S reads in a scan.
+def sobol_job(points: int, block: int = 0, job: int = 1, n_jobs: int = 1) -> tuple[int, int]:
+    """(first Sobol point, number of points) that job K of N reads in a scan, K from 1.
 
     A study holds `points` Sobol points, the block [block x points, (block + 1) x points):
-    block 0 is the first study, block 1 extends it. Its S shards cut it into S equal blocks of
-    points / S points. `points` and S are powers of 2, so every shard reads a balanced block of
-    2^m points that starts on a multiple of 2^m, and so does the whole study.
+    block 0 is the first study, block 1 extends it. Its N jobs cut it into N equal blocks.
+    `points` and N are powers of 2, so every job reads a balanced block of 2^m points that
+    starts on a multiple of 2^m, and so does the whole study.
     """
     if not _is_pow2(points):
         raise ValueError(f"scan points must be a power of 2 (got {points}): Sobol points are "
                          f"balanced only in blocks of 2^m. Choose {_pow2_choice(points)}.")
     if block < 0:
         raise ValueError(f"scan block must be >= 0 (got {block})")
-    if not _is_pow2(n_shards):
-        raise ValueError(f"the number of shards must be a power of 2 (got {n_shards}): each "
-                         f"shard reads points/shards Sobol points, a balanced block only for a "
-                         f"power of 2. Choose {_pow2_choice(n_shards)} shards.")
-    if n_shards > points:
-        raise ValueError(f"{n_shards} shards for {points} points: at most {points} shards")
-    if not 0 <= shard_id < n_shards:
-        raise ValueError(f"shard {shard_id} does not exist: shards are 0 to {n_shards - 1}")
-    per_shard = points // n_shards
-    return block * points + shard_id * per_shard, per_shard
+    if not _is_pow2(n_jobs):
+        raise ValueError(f"the number of jobs of a scan must be a power of 2 (got {n_jobs}): "
+                         f"choose {_pow2_choice(n_jobs)} jobs")
+    if n_jobs > points:
+        raise ValueError(f"{n_jobs} jobs for {points} points: at most {points} jobs")
+    if not 1 <= job <= n_jobs:
+        raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
+    per_job = points // n_jobs
+    return block * points + (job - 1) * per_job, per_job
 
 
 def check_sobol_block(n_points: int, cursor_start: int = 0) -> None:
     """A Sobol block is balanced when it holds 2^m points and starts at a multiple of 2^m:
-    refuse anything else, naming the powers of 2 around a wrong n_points. sobol_shard gives
+    refuse anything else, naming the powers of 2 around a wrong n_points. sobol_job gives
     such blocks; this guards create_dataset when it is called directly."""
     if not _is_pow2(n_points):
         raise ValueError(f"a Sobol block must hold a power of 2 of points (got {n_points}): "
@@ -285,7 +283,6 @@ def _qmc_grid_sampling(
     fixed_params,
     param_keys,
     ignore_keys,
-    set_of_uid,
     list_datasets,
     n_points: int,
     cursor_start: int = 0,
@@ -295,9 +292,8 @@ def _qmc_grid_sampling(
     #
     # Reads exactly the block [cursor_start, cursor_start + n_points) of the Sobol stream,
     # n_points a power of 2 and cursor_start a multiple of it: such a block is balanced on its
-    # own, so shard K of a study reads block K. Each point is snapped onto the grids of the yaml;
-    # a parameter set is kept once (grid collisions), unless incoherent or already run
-    # (set_of_uid, pre-populated from --existing). On the config/scan/ grids collisions are nil, so
+    # own, so job K of a study reads block K. Each point is snapped onto the grids of the yaml;
+    # a parameter set is kept once (grid collisions), unless incoherent. On the config/scan/ grids collisions are nil, so
     # n_points points give n_points parameter sets.
     check_sobol_block(n_points, cursor_start)
 
@@ -321,7 +317,6 @@ def _qmc_grid_sampling(
     seen_in_draw: set = set()
     n_added = 0
     n_collisions = 0
-    n_excluded = 0
     n_incoherent = 0
 
     for row in sample:
@@ -341,20 +336,15 @@ def _qmc_grid_sampling(
         if uid in seen_in_draw:
             n_collisions += 1
             continue
-        if uid in set_of_uid:
-            n_excluded += 1
-            continue
 
         seen_in_draw.add(uid)
-        set_of_uid.add(uid)
         new_data = data.copy()
         new_data["parameters"] = full_params
         list_datasets.append(new_data)
         n_added += 1
 
     print(f"[CMD] :: [INFO ] : {n_added} parameter sets from {n_points} points  "
-          f"(grid collisions {n_collisions}, incoherent {n_incoherent}, "
-          f"already run {n_excluded})  next block at {cursor_end}")
+          f"(grid collisions {n_collisions}, incoherent {n_incoherent})  next block at {cursor_end}")
 
     try:
         from collections import Counter
@@ -377,7 +367,6 @@ def _qmc_grid_sampling(
         "n_sets"       : n_added,
         "n_collisions" : n_collisions,
         "n_incoherent" : n_incoherent,
-        "n_excluded"   : n_excluded,
     }
     return list_datasets, meta
 
@@ -386,10 +375,9 @@ def create_dataset(
         data: dict,
         mode: str = "sequential",
         n_points: Optional[int] = None,
-        df_existing_params: Optional[pd.DataFrame] = None,
         cursor_start: int = 0,
-        part_id: int = 0,
-        n_parts: int = 1,
+        job: int = 1,
+        n_jobs: int = 1,
 ) -> tuple[list[dict], Optional[dict]]:
     """
     Create a list of datasets (simulation parameter sets) using one of three modes.
@@ -406,21 +394,12 @@ def create_dataset(
     The Sobol stream is fully determined by (d, seed_zero, scramble=True). A draw reads the
     block [cursor_start, cursor_start + n_points), n_points a power of 2 and cursor_start a
     multiple of it, and keeps the distinct grid points of the block. Such blocks are balanced
-    on their own: shard K reads block K, and a later study goes on at the next free block.
+    on their own: each job reads one (sobol_job), and a later study goes on at the next one.
 
-    `df_existing_params` excludes UIDs from *any* origin (different yaml, other
-    runs, manual grid). It is orthogonal to cursor_start.
-
-    Factorial partitioning
-    ----------------------
-    A full factorial grid is a fixed, finite list -- there is nothing to draw and
-    no stream to advance. To spread it over several nodes it is enough to cut it
-    into `n_parts` interleaved slices: part p keeps the retained points of rank
-    p, p + n_parts, p + 2*n_parts, ... Each part enumerates the same grid in the
-    same order, so the union of the parts is exactly the full design, with no
-    overlap and no coordination between jobs. This is the factorial counterpart
-    of QMC sharding, minus the cursor bookkeeping. The grid has no cap: its size is printed
-    first, and the user decides.
+    Factorial jobs
+    --------------
+    Job K of n_jobs keeps the combinations of rank K-1, K-1 + n_jobs, K-1 + 2*n_jobs, ... The
+    jobs cover the grid without overlap. The grid has no cap: its size is printed first.
 
     Returns
     -------
@@ -439,10 +418,10 @@ def create_dataset(
             raise ValueError("Mode 'qmc' requires n_points.")
         check_sobol_block(n_points, cursor_start)
 
-    if n_parts < 1 or part_id < 0 or part_id >= n_parts:
-        raise ValueError(f"Invalid part config: part_id={part_id}, n_parts={n_parts}")
-    if n_parts > 1 and mode != "factorial":
-        raise ValueError(f"Partitioning (n_parts > 1) is only supported in factorial mode (got '{mode}').")
+    if not 1 <= job <= n_jobs:
+        raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
+    if n_jobs > 1 and mode != "factorial":
+        raise ValueError(f"n_jobs > 1 is only for the factorial mode (got '{mode}')")
 
     list_datasets: list[dict] = []
     params = data["parameters"]
@@ -463,39 +442,7 @@ def create_dataset(
     print(f"[CMD] :: [INFO ] : Found {len(param_keys)} variable parameters")
     print(f"[CMD] :: [INFO ] : Full factorial size would be: {n_full}")
 
-    # ----------------------------------
-    # Exclusion: hash existing parameter sets (without ignore_keys)
-    # ----------------------------------
-    set_of_uid: set[str] = set()
-    margin_points = 0
-    if df_existing_params is not None and not df_existing_params.empty:
-        margin_points = len(df_existing_params)
-
-        # seed_zero consistency (for QMC additivity)
-        existing_seed_zero = set(df_existing_params["seed_zero"].unique())
-        if len(existing_seed_zero) != 1:
-            raise ValueError("Existing parameters dataframe must have a single unique seed_zero value.")
-
-        if existing_seed_zero.pop() != fixed_params.get("seed_zero"):
-            raise ValueError(
-                "Existing parameters seed_zero does not match current fixed seed_zero. "
-                "Cannot ensure proper exclusion of existing parameter sets and additive datasets."
-            )
-
-        print("[CMD] :: [INFO ] : Excluding already-run parameter sets")
-
-        if "uid" in df_existing_params.columns:
-            set_of_uid = set(df_existing_params["uid"].tolist())
-        else:
-            for _, row in df_existing_params.iterrows():
-                uid_dict = {
-                    k: _sanitize_param(k, row[k])
-                    for k in row.index if k not in ignore_keys and k != "uid"
-                }
-                uid = get_unique_hashuid(uid_dict)
-                set_of_uid.add(uid)
-
-        print(f"[CMD] :: [INFO ] : Exclusion set built with {len(set_of_uid)} entries")
+    set_of_uid: set[str] = set()       # uids already in the design
 
     # Precompute grids for combinatorial modes
     grids = {k: np.asarray(variable_params[k]) for k in param_keys}
@@ -530,7 +477,7 @@ def create_dataset(
             list_datasets.append(new_data)
             n_added += 1
 
-        print(f"[CMD] :: [INFO ] : {n_added} sequential datasets retained (after exclusion)")
+        print(f"[CMD] :: [INFO ] : {n_added} sequential datasets retained")
         return list_datasets, None
 
     # ------------------------------------------------------------------
@@ -538,12 +485,8 @@ def create_dataset(
     # ------------------------------------------------------------------
     if mode == "factorial":
         print("[CMD] :: [INFO ] : Using full factorial grid (no space reduction)")
-        if n_parts > 1:
-            print(f"[CMD] :: [INFO ] : Part {part_id}/{n_parts - 1} "
-                  f"(round-robin slice of the retained grid)")
-
-        n_retained = 0   # index in the full retained grid (identical in every part)
-        n_added    = 0   # kept by THIS part
+        n_retained = 0   # index in the full grid (identical in every job)
+        n_added    = 0   # kept by this job
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
@@ -559,14 +502,10 @@ def create_dataset(
 
             set_of_uid.add(uid)
 
-            # Round-robin partition: part p keeps the retained points whose rank
-            # is congruent to p mod n_parts. Every part enumerates the same grid
-            # in the same order with the same exclusion set, so the parts are a
-            # disjoint cover of the retained grid -- no overlap, nothing lost.
-            # Interleaving (rather than contiguous blocks) keeps the parts
-            # balanced in wall-time when the cost depends on a parameter that
-            # varies slowly along the itertools.product order.
-            keep = (n_retained % n_parts) == part_id
+            # Job K keeps one combination out of n_jobs. Every job enumerates the same grid in
+            # the same order, so the jobs are a disjoint cover of it. Interleaving keeps them
+            # balanced in time when the cost follows a parameter that varies slowly.
+            keep = n_retained % n_jobs == job - 1
             n_retained += 1
             if not keep:
                 continue
@@ -576,11 +515,7 @@ def create_dataset(
             list_datasets.append(new_data)
             n_added += 1
 
-        if n_parts > 1:
-            print(f"[CMD] :: [INFO ] : {n_added}/{n_retained} factorial datasets "
-                  f"retained for part {part_id} (after exclusion)")
-        else:
-            print(f"[CMD] :: [INFO ] : {n_added} factorial datasets retained (after exclusion)")
+        print(f"[CMD] :: [INFO ] : job {job}/{n_jobs}: {n_added} of the {n_retained} combinations")
         return list_datasets, None
 
     # ------------------------------------------------------------------
@@ -593,7 +528,6 @@ def create_dataset(
         fixed_params=fixed_params,
         param_keys=param_keys,
         ignore_keys=ignore_keys,
-        set_of_uid=set_of_uid,
         list_datasets=list_datasets,
         n_points=n_points,
         cursor_start=cursor_start,

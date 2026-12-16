@@ -24,9 +24,6 @@ class Aggregate(AbstractCommand):
         p.add_argument("-f", "--format", default="pdf", help="format of the plots")
         p.add_argument("-k", "--kmerus", metavar="KMERUS",
                        help="kmerus the simulation ran on, read for its Hi-C by the 'position' plot only")
-        p.add_argument("--savez", action="store_true",
-                       help="no effect, kept so older command lines still parse: "
-                            "the aggregated .npz files are always written")
 
     def execute(self):
         if not exists(self.args.simu):
@@ -69,17 +66,15 @@ class Merge(AbstractCommand):
     Merge multiple batches of simulations into a single analysis-ready directory.
 
     Simulations are NOT relocated. A manifest.tsv records, per uid, the absolute
-    sim_path of its extracted <uid>/ directory plus provenance (shard / hpc layout,
-    chunk, shard). The final completed_datasets.tsv is the concatenation of every
+    sim_path of its extracted <uid>/ directory plus provenance (batch, job). The final completed_datasets.tsv is the concatenation of every
     leaf's completed_datasets.tsv.
 
     Run `sherpa extract` first: the loader reads each sim from its <uid>/ directory.
     Leaf batches are auto-detected under each -b directory whatever the nesting depth
-    (flat HPC run, or shard_*/ sub-directories of a sliding-cursor QMC study), so the
-    same command works for both layouts.
+    (one run, or the job_*/ folders of a grid or a scan).
     """
 
-    summary = "merge batches or shards into one analysis-ready directory (manifest.tsv)"
+    summary = "merge batches or jobs into one analysis-ready directory (manifest.tsv)"
 
     @staticmethod
     def add_arguments(p):
@@ -113,7 +108,7 @@ class Extract(AbstractCommand):
     disk without going through the archive.
 
     Leaf batches are auto-detected under each -b directory whatever the nesting depth
-    (flat HPC run, or shard_*/ sub-directories), exactly like `merge`. Extraction is
+    (one run, or the job_*/ folders of a grid or a scan), exactly like `merge`. Extraction is
     idempotent (already-extracted sims are skipped) and parallel.
 
     WARNING: by default each archive is REMOVED once it has extracted successfully

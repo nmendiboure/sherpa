@@ -8,9 +8,8 @@
 #   bash bash/run_local.sh config/run/Lys2_LY65x32.yaml 10kb
 #   POINTS=16 EXTRA="-n 50" bash bash/run_local.sh config/scan/Lys2_LY.yaml   a quick scan
 #
-# Arguments: YAML [BIN]. Variables: WORKERS (-w), NAME (-N), POINTS (Sobol points of a scan
-# instead of the yaml's), EXTRA (more options: "-n 100" for 100 cells, "-K" to keep the per-cell
-# files). Run bash/unpack_resources.sh once before.
+# Arguments: YAML [BIN]. Variables: NAME (-N), POINTS (sets of a scan instead of the
+# yaml's), EXTRA (more options: "-n 100" for 100 cells, "-w 4" for 4 cores). Run bash/unpack_resources.sh once before.
 
 set -euo pipefail
 
@@ -32,6 +31,6 @@ ARGS=()
 if [ "$COMMAND" = scan ] && [ -n "${POINTS:-}" ]; then ARGS=(-p "$POINTS"); fi
 
 echo "sherpa $COMMAND on $GENOME, $BIN: $YAML"
-# shellcheck disable=SC2086  # WORKERS and EXTRA are lists of options
+# shellcheck disable=SC2086  # EXTRA is a list of options
 sherpa "$COMMAND" -f "$FASTA" -k "$KMERUS" -y "$YAML" -o "$OUTDIR/$COMMAND" -N "${NAME:-$STEM}" -A \
-    "${ARGS[@]}" ${WORKERS:+-w $WORKERS} ${EXTRA:-}
+    "${ARGS[@]}" ${EXTRA:-}

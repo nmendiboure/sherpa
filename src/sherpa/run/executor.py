@@ -40,10 +40,9 @@ def physical_cores(cpus: list[int]) -> int:
     return len(cores)
 
 
-def default_workers(hyperthreads: bool = False) -> int:
-    """One worker per physical core this process may use; per logical CPU with hyperthreads."""
-    cpus = usable_cpus()
-    return len(cpus) if hyperthreads else physical_cores(cpus)
+def default_workers() -> int:
+    """One worker per physical core this process may use."""
+    return physical_cores(usable_cpus())
 
 
 def make_pool(n_workers: int, initializer: Callable, initargs: tuple) -> ProcessPoolExecutor:

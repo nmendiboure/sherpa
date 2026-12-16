@@ -1,5 +1,5 @@
 """How a batch lies on disk: one <uid>/ folder or one <uid>.tar archive per simulation, possibly
-under shard or part folders. Read by archive.py (extract) and merge.py (merge)."""
+under job_K folders. Read by archive.py (extract) and merge.py (merge)."""
 
 import os
 import re
@@ -28,8 +28,8 @@ def discover_sim_leaves(root: str) -> List[Tuple[str, str]]:
     Walk ``root`` and return every *leaf batch* it contains, i.e. every directory
     holding a ``parameters_space.tsv`` (next to which the ``<uid>.tar`` archives
     live). Layout-agnostic: it finds the leaves whatever the nesting depth, so it
-    transparently handles a flat HPC run (leaf == root) and a sharded QMC study
-    (``root/shard_k`` leaves), or any deeper nesting, with no special-casing.
+    transparently handles a single batch (leaf == root) and a study cut in jobs
+    (``root/job_K`` leaves), or any deeper nesting, with no special-casing.
 
     A leaf's subtree is pruned once found, so extracted ``<uid>/`` simulation
     directories are never mistaken for leaves.
