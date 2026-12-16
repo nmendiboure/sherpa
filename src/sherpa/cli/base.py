@@ -8,12 +8,22 @@ import os
 import textwrap
 
 
-def _exit_if_failed(failed_uids: list[str]) -> None:
-    """End with status 1 if a simulation failed, so that Slurm and the `if [ $? -ne 0 ]` of
-    the bash/ scripts see the job as failed. The orchestrator has already
-    finished everything else and logged the failed uids."""
-    if failed_uids:
-        raise SystemExit(1)
+
+class AbstractCommand:
+    """One subcommand: `add_arguments` declares its command line, `execute` runs it on the
+    parsed namespace. The class docstring is the description `sherpa <command> -h` prints."""
+
+    summary = ""   # one line in `sherpa -h`
+
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+
+    @staticmethod
+    def add_arguments(parser: argparse.ArgumentParser) -> None:
+        raise NotImplementedError
+
+    def execute(self):
+        raise NotImplementedError
 
 
 class HelpFormatter(argparse.RawDescriptionHelpFormatter):
@@ -37,24 +47,15 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
         return text
 
 
-class AbstractCommand:
-    """One subcommand: `add_arguments` declares its command line, `execute` runs it on the
-    parsed namespace. The class docstring is the description `sherpa <command> -h` prints."""
-
-    summary = ""   # one line in `sherpa -h`
-
-    def __init__(self, args: argparse.Namespace):
-        self.args = args
-
-    @staticmethod
-    def add_arguments(parser: argparse.ArgumentParser) -> None:
-        raise NotImplementedError
-
-    def execute(self):
-        raise NotImplementedError
-
-
 def check_if_exists(path: str) -> None:
     """Check if the file exists"""
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
+
+
+def _exit_if_failed(failed_uids: list[str]) -> None:
+    """End with status 1 if a simulation failed, so that Slurm and the `if [ $? -ne 0 ]` of
+    the bash/ scripts see the job as failed. The orchestrator has already
+    finished everything else and logged the failed uids."""
+    if failed_uids:
+        raise SystemExit(1)

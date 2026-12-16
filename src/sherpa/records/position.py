@@ -66,6 +66,7 @@ EXTENSION = "D-loop extension (%)"
 REL_EXTENSION = "relative D-loop extension (%)"
 
 
+
 def _parse_bin(name: str) -> tuple[int, int]:
     c, _, s = name.partition(":")
     return int(c), int(s)
@@ -113,15 +114,6 @@ def _pearson(x, y) -> tuple[float, float]:
     return float(r), float(p)
 
 
-def _fmt_p(p: float) -> str:
-    if not np.isfinite(p):
-        return "n/a"
-    if p >= 1e-3:
-        return f"{p:.3f}"
-    m, e = f"{p:.1e}".split("e")
-    return rf"{m}$\times10^{{{int(e)}}}$"
-
-
 def build_table(meta: dict, ecdf_dict: dict, contacts: Contacts,
                 measured: dict[str, float], reference: str | None) -> pd.DataFrame:
     n_cells = meta["n_cells"]
@@ -156,6 +148,35 @@ def build_table(meta: dict, ecdf_dict: dict, contacts: Contacts,
         df["rel_dle_pct"] = np.where(tot > 0, 100 * df["dle_pct"] / tot, np.nan)
         df["rel_contact"] = df["contact_sum"] / (df["contact_sum"] + ref["contact_sum"])
     return df
+
+
+def windows_table(df: pd.DataFrame, meta: dict, contacts: Contacts) -> pd.DataFrame:
+    """Pearson r of contact vs D-loop extension, and vs measured viability when the
+    donors carry one, for every DSB window x donor window pair. Only the contact
+    changes from one pair to the next: each donor's yield or viability is fixed."""
+    inter = df[~df["intra"]]
+    targets = {"dle": inter["dle_pct"]}
+    if np.isfinite(inter["measured"]).sum() >= 3:
+        targets["measured"] = inter["measured"]
+    out = []
+    for how in ("sum", "max"):
+        for dw in WINDOWS:
+            for ow in WINDOWS:
+                x = [contacts(meta["donors_bins"][d], dw, ow, how) for d in inter["donor"]]
+                for target, y in targets.items():
+                    r, p = _pearson(x, y)
+                    out.append({"target": target, "how": how, "dsb_window_kb": dw // 1000,
+                                "donor_window_kb": ow // 1000, "r": r, "p": p})
+    return pd.DataFrame(out)
+
+
+def _fmt_p(p: float) -> str:
+    if not np.isfinite(p):
+        return "n/a"
+    if p >= 1e-3:
+        return f"{p:.3f}"
+    m, e = f"{p:.1e}".split("e")
+    return rf"{m}$\times10^{{{int(e)}}}$"
 
 
 def _scatter(ax, df: pd.DataFrame, xcol: str, ycol: str, yerr: str | None = None) -> None:
@@ -203,26 +224,6 @@ def plot_reference(df, reference, fil, plots_dir, plot_format) -> None:
     axes[1].set(xlabel="relative total contact frequency", ylabel=REL_EXTENSION,
                 title=f"Relative D-loop extension vs {reference}")
     _save(fig, plots_dir, f"{fil}_position_reference", plot_format)
-
-
-def windows_table(df: pd.DataFrame, meta: dict, contacts: Contacts) -> pd.DataFrame:
-    """Pearson r of contact vs D-loop extension, and vs measured viability when the
-    donors carry one, for every DSB window x donor window pair. Only the contact
-    changes from one pair to the next: each donor's yield or viability is fixed."""
-    inter = df[~df["intra"]]
-    targets = {"dle": inter["dle_pct"]}
-    if np.isfinite(inter["measured"]).sum() >= 3:
-        targets["measured"] = inter["measured"]
-    out = []
-    for how in ("sum", "max"):
-        for dw in WINDOWS:
-            for ow in WINDOWS:
-                x = [contacts(meta["donors_bins"][d], dw, ow, how) for d in inter["donor"]]
-                for target, y in targets.items():
-                    r, p = _pearson(x, y)
-                    out.append({"target": target, "how": how, "dsb_window_kb": dw // 1000,
-                                "donor_window_kb": ow // 1000, "r": r, "p": p})
-    return pd.DataFrame(out)
 
 
 def plot_windows(win: pd.DataFrame, fil, plots_dir, plot_format) -> None:

@@ -8,6 +8,154 @@ import sherpa.cli.base as base_mod
 from sherpa.cli.base import AbstractCommand
 
 
+
+def _run_analysis(cfg, registry, sel, recompute):
+    """Pick the stages named in -s (or all of them, in order) and run them on one analysis."""
+    from sherpa.analysis.pipeline.orchestrator import AnalysisOrchestrator
+
+    classes = {c.name: c for c in registry}
+    sel = (sel or "all").strip().lower()
+    if sel in ("all", ""):
+        chosen = list(registry)
+    else:
+        names = [x.strip() for x in sel.split(",") if x.strip()]
+        unknown = [n for n in names if n not in classes]
+        if unknown:
+            raise ValueError(f"Unknown stage(s) {unknown}. Choose from {list(classes)} or 'all'.")
+        chosen = [classes[n] for n in names]
+    AnalysisOrchestrator(cfg, [c() for c in chosen], recompute=recompute).run()
+
+
+class Importance(AbstractCommand):
+    """
+    What the parameters do to the MODEL: per-parameter sensitivity of the simulated observables
+    (validation: trivial sanity + interactions). Uses no experimental data, so a batch has ONE
+    importance analysis, whatever it is calibrated on, written to <batch>/importance/.
+
+      importance   streams every sim once into metrics_table.tsv (cached; --recompute re-streams),
+                   then fits one random forest per observable -> importance_table.tsv. --explain
+                   adds SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)
+      figures      every importance figure, next to the tables
+
+    Both stages always run, in that order; a stage whose outputs already exist is skipped
+    unless --recompute.
+
+    A sequential orchestrator drives the stages (no MPI); the only parallelism is the per-sim
+    process pool inside the streaming stage, so `-t 1` gives a fully in-process,
+    PyCharm/pydev-debuggable run. Every knob lives in analysis/pipeline/config.py.
+    """
+
+    summary = "what the parameters do to the model: per-parameter sensitivity, no experiment"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--batch", required=True,
+                       help="merged dir (manifest.tsv) or an extracted batch dir")
+        p.add_argument("-o", "--output",
+                       help="root holding the analyses; writes OUTPUT/importance/ "
+                            "(default: the batch dir)")
+        p.add_argument("-t", "--threads", type=int, default=8,
+                       help="worker processes; 1 = serial and debuggable")
+        p.add_argument("--explain", action="store_true",
+                       help="also write SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)")
+        p.add_argument("--recompute", action="store_true",
+                       help="re-run stages even if their outputs already exist")
+
+    def execute(self):
+        from sherpa.analysis.pipeline import stages as st
+        from sherpa.analysis.pipeline.config import AnalysisConfig
+
+        batch = self.args.batch
+        base_mod.check_if_exists(batch)
+        cfg = AnalysisConfig(batch_dir=batch, output_root=self.args.output,
+                             n_threads=self.args.threads,
+                             explain=self.args.explain)
+        _run_analysis(cfg, st.IMPORTANCE_STAGES, "all", self.args.recompute)
+
+
+class Calibrate(AbstractCommand):
+    """
+    Calibrate a batch against ONE set of experiments, into its own folder <batch>/calib-<NAME>/.
+    A batch can carry as many calibrations as there are data sets to fit (calib-DLC_JS,
+    calib-DLC_DLE_AP-4C_AD404, ...); each is independent of the others and of importance/.
+
+      fit          distance of each sim to every experiment given (DLC, DLE, 4C-2h, 4C-4h), each
+                   scored SEPARATELY; DLC alone or DLE alone is a complete calibration
+      noisefloor   how finely the best fits can be ranked (diagnostic: gates nothing)
+      jointfit     which theta are acceptable, per observable and per combination
+      posterior    ABC posteriors over the design parameters, one per acceptance set: per
+                   parameter the most-likely value + spread + how constrained the data leaves it,
+                   with its covariance PCA (sloppy spectrum)
+      figures      every calibration figure, each into its stage's folder. Presentation only, so
+                   `-s figures --recompute` redraws them from the cached tables in seconds
+
+    The folder records what it was calibrated on (calibration.yaml: each experiment's path and
+    sha256, and the scoring settings). Running the same NAME on other files or settings is
+    refused -- pick another NAME, or pass --recompute to overwrite it. Leaving every experiment
+    (and --dlc-smoothing-k) out reuses the recorded ones, so `calibrate -b B -n NAME -s figures`
+    redraws a calibration without retyping its files.
+    """
+
+    summary = "calibrate a batch against one set of experiments, into <batch>/calib-NAME/"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-b", "--batch", required=True,
+                       help="merged dir (manifest.tsv) or an extracted batch dir")
+        p.add_argument("-n", "--name", required=True,
+                       help="name of this calibration -> folder calib-NAME (e.g. DLC_JS)")
+        p.add_argument("-s", "--stages", default="all",
+                       help="'all', or a comma list of {fit,noisefloor,jointfit,posterior,figures}")
+        exp = p.add_argument_group("experiments (each scored on its own)")
+        exp.add_argument("--dlc", metavar="TSV", help="experimental WT DLC")
+        exp.add_argument("--dle", metavar="TSV", help="experimental WT DLE")
+        exp.add_argument("--4c2h", dest="exp_4c_2h", metavar="TSV",
+                         help="donorless 4C profile at 2 h")
+        exp.add_argument("--4c4h", dest="exp_4c_4h", metavar="TSV",
+                         help="donorless 4C profile at 4 h")
+        exp.add_argument("--sem", action="store_true",
+                         help="score the WT curves with sd/sqrt(n) where n > 1, instead of the sd")
+        exp.add_argument("--dlc-smoothing-k", type=int, metavar="K",
+                         help="half-width of the moving average applied to each SIMULATED DLC "
+                              "curve; 0 = raw (default: the value calib-NAME recorded, else 20)")
+        p.add_argument("-o", "--output",
+                       help="root holding the analyses; writes OUTPUT/calib-NAME/ "
+                            "(default: the batch dir)")
+        p.add_argument("-t", "--threads", type=int, default=8,
+                       help="worker processes; 1 = serial and debuggable")
+        p.add_argument("--recompute", action="store_true",
+                       help="re-run stages even if their outputs already exist; if the "
+                            "experiments or settings differ from calib-NAME's record, the "
+                            "folder is wiped and redone from fit")
+
+    def execute(self):
+        from sherpa.analysis.pipeline import stages as st
+        from sherpa.analysis.pipeline.config import CALIB_PREFIX, AnalysisConfig
+
+        batch = self.args.batch
+        base_mod.check_if_exists(batch)
+        name = self.args.name.strip()
+        if name.startswith(CALIB_PREFIX):          # -n calib-DLC_JS and -n DLC_JS are the same
+            name = name[len(CALIB_PREFIX):]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name):
+            raise ValueError(f"-n '{name}': use letters, digits and _ . + - only "
+                             f"(it becomes the folder name {CALIB_PREFIX}{name})")
+        exps = {"--dlc": self.args.dlc, "--dle": self.args.dle,
+                "--4c2h": self.args.exp_4c_2h, "--4c4h": self.args.exp_4c_4h}
+        for f in exps.values():
+            if f:
+                base_mod.check_if_exists(f)
+        k = self.args.dlc_smoothing_k
+        cfg = AnalysisConfig(batch_dir=batch, calib_name=name,
+                             exp_dlc=exps["--dlc"], exp_dle=exps["--dle"],
+                             exp_4c_2h=exps["--4c2h"], exp_4c_4h=exps["--4c4h"],
+                             use_sem=self.args.sem, k_smoothing=k,
+                             output_root=self.args.output,
+                             n_threads=self.args.threads)
+        _run_analysis(cfg, st.CALIBRATION_STAGES, self.args.stages,
+                      self.args.recompute)
+
+
 class Compare(AbstractCommand):
     """
     Compare N ALREADY-CALIBRATED batches as a calibration chain.
@@ -190,150 +338,3 @@ class Combine(AbstractCommand):
                           output_root=os.path.abspath(self.args.output), labels=labels,
                           min_common=min_common, top_n=top,
                           same_y=self.args.same_y))
-
-
-def _run_analysis(cfg, registry, sel, recompute):
-    """Pick the stages named in -s (or all of them, in order) and run them on one analysis."""
-    from sherpa.analysis.pipeline.orchestrator import AnalysisOrchestrator
-
-    classes = {c.name: c for c in registry}
-    sel = (sel or "all").strip().lower()
-    if sel in ("all", ""):
-        chosen = list(registry)
-    else:
-        names = [x.strip() for x in sel.split(",") if x.strip()]
-        unknown = [n for n in names if n not in classes]
-        if unknown:
-            raise ValueError(f"Unknown stage(s) {unknown}. Choose from {list(classes)} or 'all'.")
-        chosen = [classes[n] for n in names]
-    AnalysisOrchestrator(cfg, [c() for c in chosen], recompute=recompute).run()
-
-
-class Importance(AbstractCommand):
-    """
-    What the parameters do to the MODEL: per-parameter sensitivity of the simulated observables
-    (validation: trivial sanity + interactions). Uses no experimental data, so a batch has ONE
-    importance analysis, whatever it is calibrated on, written to <batch>/importance/.
-
-      importance   streams every sim once into metrics_table.tsv (cached; --recompute re-streams),
-                   then fits one random forest per observable -> importance_table.tsv. --explain
-                   adds SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)
-      figures      every importance figure, next to the tables
-
-    Both stages always run, in that order; a stage whose outputs already exist is skipped
-    unless --recompute.
-
-    A sequential orchestrator drives the stages (no MPI); the only parallelism is the per-sim
-    process pool inside the streaming stage, so `-t 1` gives a fully in-process,
-    PyCharm/pydev-debuggable run. Every knob lives in analysis/pipeline/config.py.
-    """
-
-    summary = "what the parameters do to the model: per-parameter sensitivity, no experiment"
-
-    @staticmethod
-    def add_arguments(p):
-        p.add_argument("-b", "--batch", required=True,
-                       help="merged dir (manifest.tsv) or an extracted batch dir")
-        p.add_argument("-o", "--output",
-                       help="root holding the analyses; writes OUTPUT/importance/ "
-                            "(default: the batch dir)")
-        p.add_argument("-t", "--threads", type=int, default=8,
-                       help="worker processes; 1 = serial and debuggable")
-        p.add_argument("--explain", action="store_true",
-                       help="also write SHAP beeswarm + 2-way PDP deep-dives (explain.pdf)")
-        p.add_argument("--recompute", action="store_true",
-                       help="re-run stages even if their outputs already exist")
-
-    def execute(self):
-        from sherpa.analysis.pipeline import stages as st
-        from sherpa.analysis.pipeline.config import AnalysisConfig
-
-        batch = self.args.batch
-        base_mod.check_if_exists(batch)
-        cfg = AnalysisConfig(batch_dir=batch, output_root=self.args.output,
-                             n_threads=self.args.threads,
-                             explain=self.args.explain)
-        _run_analysis(cfg, st.IMPORTANCE_STAGES, "all", self.args.recompute)
-
-
-class Calibrate(AbstractCommand):
-    """
-    Calibrate a batch against ONE set of experiments, into its own folder <batch>/calib-<NAME>/.
-    A batch can carry as many calibrations as there are data sets to fit (calib-DLC_JS,
-    calib-DLC_DLE_AP-4C_AD404, ...); each is independent of the others and of importance/.
-
-      fit          distance of each sim to every experiment given (DLC, DLE, 4C-2h, 4C-4h), each
-                   scored SEPARATELY; DLC alone or DLE alone is a complete calibration
-      noisefloor   how finely the best fits can be ranked (diagnostic: gates nothing)
-      jointfit     which theta are acceptable, per observable and per combination
-      posterior    ABC posteriors over the design parameters, one per acceptance set: per
-                   parameter the most-likely value + spread + how constrained the data leaves it,
-                   with its covariance PCA (sloppy spectrum)
-      figures      every calibration figure, each into its stage's folder. Presentation only, so
-                   `-s figures --recompute` redraws them from the cached tables in seconds
-
-    The folder records what it was calibrated on (calibration.yaml: each experiment's path and
-    sha256, and the scoring settings). Running the same NAME on other files or settings is
-    refused -- pick another NAME, or pass --recompute to overwrite it. Leaving every experiment
-    (and --dlc-smoothing-k) out reuses the recorded ones, so `calibrate -b B -n NAME -s figures`
-    redraws a calibration without retyping its files.
-    """
-
-    summary = "calibrate a batch against one set of experiments, into <batch>/calib-NAME/"
-
-    @staticmethod
-    def add_arguments(p):
-        p.add_argument("-b", "--batch", required=True,
-                       help="merged dir (manifest.tsv) or an extracted batch dir")
-        p.add_argument("-n", "--name", required=True,
-                       help="name of this calibration -> folder calib-NAME (e.g. DLC_JS)")
-        p.add_argument("-s", "--stages", default="all",
-                       help="'all', or a comma list of {fit,noisefloor,jointfit,posterior,figures}")
-        exp = p.add_argument_group("experiments (each scored on its own)")
-        exp.add_argument("--dlc", metavar="TSV", help="experimental WT DLC")
-        exp.add_argument("--dle", metavar="TSV", help="experimental WT DLE")
-        exp.add_argument("--4c2h", dest="exp_4c_2h", metavar="TSV",
-                         help="donorless 4C profile at 2 h")
-        exp.add_argument("--4c4h", dest="exp_4c_4h", metavar="TSV",
-                         help="donorless 4C profile at 4 h")
-        exp.add_argument("--sem", action="store_true",
-                         help="score the WT curves with sd/sqrt(n) where n > 1, instead of the sd")
-        exp.add_argument("--dlc-smoothing-k", type=int, metavar="K",
-                         help="half-width of the moving average applied to each SIMULATED DLC "
-                              "curve; 0 = raw (default: the value calib-NAME recorded, else 20)")
-        p.add_argument("-o", "--output",
-                       help="root holding the analyses; writes OUTPUT/calib-NAME/ "
-                            "(default: the batch dir)")
-        p.add_argument("-t", "--threads", type=int, default=8,
-                       help="worker processes; 1 = serial and debuggable")
-        p.add_argument("--recompute", action="store_true",
-                       help="re-run stages even if their outputs already exist; if the "
-                            "experiments or settings differ from calib-NAME's record, the "
-                            "folder is wiped and redone from fit")
-
-    def execute(self):
-        from sherpa.analysis.pipeline import stages as st
-        from sherpa.analysis.pipeline.config import CALIB_PREFIX, AnalysisConfig
-
-        batch = self.args.batch
-        base_mod.check_if_exists(batch)
-        name = self.args.name.strip()
-        if name.startswith(CALIB_PREFIX):          # -n calib-DLC_JS and -n DLC_JS are the same
-            name = name[len(CALIB_PREFIX):]
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", name):
-            raise ValueError(f"-n '{name}': use letters, digits and _ . + - only "
-                             f"(it becomes the folder name {CALIB_PREFIX}{name})")
-        exps = {"--dlc": self.args.dlc, "--dle": self.args.dle,
-                "--4c2h": self.args.exp_4c_2h, "--4c4h": self.args.exp_4c_4h}
-        for f in exps.values():
-            if f:
-                base_mod.check_if_exists(f)
-        k = self.args.dlc_smoothing_k
-        cfg = AnalysisConfig(batch_dir=batch, calib_name=name,
-                             exp_dlc=exps["--dlc"], exp_dle=exps["--dle"],
-                             exp_4c_2h=exps["--4c2h"], exp_4c_4h=exps["--4c4h"],
-                             use_sem=self.args.sem, k_smoothing=k,
-                             output_root=self.args.output,
-                             n_threads=self.args.threads)
-        _run_analysis(cfg, st.CALIBRATION_STAGES, self.args.stages,
-                      self.args.recompute)

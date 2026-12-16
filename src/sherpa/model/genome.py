@@ -92,6 +92,42 @@ class Genome:
 
         print(f"[GNM] :: [DONE ] : Successful creation of {self._name} genome", flush=True)
 
+
+    def set_bins_from_list(self, chr_bins: list[str]):
+        """Populate bin mappings directly from an external ordered list (e.g. cooler bins)."""
+        self.bins_names = []
+        self.idx_to_bins = {}
+        self.bins_to_idx = {}
+        for idx, bin_name in enumerate(chr_bins):
+            self.bins_names.append(bin_name)
+            self.idx_to_bins[idx] = bin_name
+            self.bins_to_idx[bin_name] = idx
+
+    def split_chr_in_bins(self):
+        """
+        Splits each chromosome into bins based on the specified bin size and updates the bin mappings.
+
+        This method divides each chromosome into bins of a specified size (_binsize) and generates
+        unique bin names for each bin. It then updates the following attributes:
+        - bins_names: A list of bin names.
+        - idx_to_bins: A dictionary mapping bin indices to bin names.
+        - bins_to_idx: A dictionary mapping bin names to bin indices.
+
+        Raises:
+            ValueError: If _binsize is not set before calling this method.
+        """
+        if self.binsize is None:
+            raise ValueError("Binsize must be set before splitting the genome in bins.")
+        bin_counter: int = 0
+        for chr_id, size in self.chr_sizes.items():
+            nb_bins = size // self.binsize + 1
+            for bin_ in range(nb_bins):
+                bin_name = f"{chr_id}:{bin_*self.binsize}"
+                self.bins_names.append(bin_name)
+                self.idx_to_bins[bin_counter] = bin_name
+                self.bins_to_idx[bin_name] = bin_counter
+                bin_counter += 1
+
     def set_intra_inter_bins(self, dsb_bin_idx: int):
         """
         Splits the genome into intra- and inter-chromosomal bins relative to a DSB bin.
@@ -129,7 +165,6 @@ class Genome:
         self.inter_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.inter_bins]
         self._intra_dsb_bin_idx = dsb_bin_idx
 
-
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
         """
@@ -154,41 +189,6 @@ class Genome:
 
         else:
             raise TypeError("Input must be a string or a Biopython Seq object.")
-
-    def set_bins_from_list(self, chr_bins: list[str]):
-        """Populate bin mappings directly from an external ordered list (e.g. cooler bins)."""
-        self.bins_names = []
-        self.idx_to_bins = {}
-        self.bins_to_idx = {}
-        for idx, bin_name in enumerate(chr_bins):
-            self.bins_names.append(bin_name)
-            self.idx_to_bins[idx] = bin_name
-            self.bins_to_idx[bin_name] = idx
-
-    def split_chr_in_bins(self):
-        """
-        Splits each chromosome into bins based on the specified bin size and updates the bin mappings.
-
-        This method divides each chromosome into bins of a specified size (_binsize) and generates
-        unique bin names for each bin. It then updates the following attributes:
-        - bins_names: A list of bin names.
-        - idx_to_bins: A dictionary mapping bin indices to bin names.
-        - bins_to_idx: A dictionary mapping bin names to bin indices.
-
-        Raises:
-            ValueError: If _binsize is not set before calling this method.
-        """
-        if self.binsize is None:
-            raise ValueError("Binsize must be set before splitting the genome in bins.")
-        bin_counter: int = 0
-        for chr_id, size in self.chr_sizes.items():
-            nb_bins = size // self.binsize + 1
-            for bin_ in range(nb_bins):
-                bin_name = f"{chr_id}:{bin_*self.binsize}"
-                self.bins_names.append(bin_name)
-                self.idx_to_bins[bin_counter] = bin_name
-                self.bins_to_idx[bin_name] = bin_counter
-                bin_counter += 1
 
     @property
     def name(self) -> str:
@@ -225,16 +225,6 @@ class Donor:
         self.bins: list[int]        = []
         self.bins_str: list[str]    = []
 
-    # ------------------------------------------------------------------
-    # Computed position view — O(1), zero memory
-    # ------------------------------------------------------------------
-
-    @property
-    def positions(self) -> range:
-        """Contiguous genomic positions covered by this donor."""
-        return range(self.start, self.end + 1)
-
-    # ------------------------------------------------------------------
 
     @classmethod
     def default(cls) -> 'Donor':
@@ -274,6 +264,11 @@ class Donor:
             reversed_start = chr_size - self.start - k_size
             reversed_end   = chr_size - self.end   - k_size
             self._set_bins(reversed_start, reversed_end, bin_size)
+
+    @property
+    def positions(self) -> range:
+        """Contiguous genomic positions covered by this donor."""
+        return range(self.start, self.end + 1)
 
     def is_matched(self, candidate: jt.Fragment | jt.Dloop) -> bool:
         """

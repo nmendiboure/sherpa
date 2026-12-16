@@ -1,4 +1,4 @@
-"""Commands that build inputs and run simulations: kmerize, run, scan, grid, profile.
+"""Commands that build inputs and run simulations: kmerize, run, grid, scan, profile.
 """
 
 import argparse
@@ -61,6 +61,48 @@ def _check_one_node(command: str, n_jobs: int) -> None:
                      f"(bash/submit.sh does it), or ask for --nodes=1")
 
 
+def _add_inputs(p) -> None:
+    """Inputs shared by run, grid, scan and profile, and --cells."""
+    p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
+    p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
+    p.add_argument("-o", "--outdir", required=True, help="output directory")
+    p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
+    p.add_argument("-n", "--cells", type=int, metavar="N",
+                   help="N cells per simulation instead of the yaml's n_cells: a quick try, "
+                        "or one cell in a debugger (-n 1 -w 1). Same uid as the full run")
+    p.add_argument("-A", "--aggregate", action="store_true",
+                   help="aggregate the cells of each simulation once they are done")
+
+
+def _add_job(p) -> None:
+    """--job, shared by grid and scan."""
+    p.add_argument("-j", "--job", type=_job, metavar="K/N",
+                   help="cut the study into N jobs and run only the K-th, e.g. 3/8, one cluster "
+                        "job each. Written in OUTDIR/NAME/job_K (needs -N); join the jobs with "
+                        "`sherpa merge`")
+
+
+def _add_execution(p) -> None:
+    """Workers and outputs, shared by run, grid and scan."""
+    out = p.add_argument_group("execution and outputs")
+    out.add_argument("-N", "--name",
+                     help="name of the batch folder in OUTDIR (default: a timestamp)")
+    out.add_argument("-w", "--workers", type=int, metavar="N",
+                     help="number of worker processes (default: one per physical core "
+                          "this process may use; 1 runs everything in this process, "
+                          "in order: breakpoints work)")
+    out.add_argument("-C", "--compress", action="store_true",
+                     help="archive each simulation folder into <uid>.tar "
+                          "(unpack with `sherpa extract`)")
+    out.add_argument("-K", "--keep-traj", action="store_true",
+                     help="keep the records of each cell (trajectories, statistics, "
+                          "occupancy). Without -K they are removed once aggregated (-A); "
+                          "without -A they are kept")
+    out.add_argument("-T", "--tmpdir",
+                     help="scratch directory (a node's local SSD) where each simulation is "
+                          "written, then archived (implies -C) and moved to OUTDIR")
+
+
 class Kmerize(AbstractCommand):
     """
     Create an index for each possible k-mer from a genome and a multi-resolution
@@ -103,137 +145,6 @@ class Kmerize(AbstractCommand):
             output_dir=self.args.output,
             use_balanced=self.args.balanced,
         )
-
-
-class Profile(AbstractCommand):
-    """
-    Profile one simulation.
-    """
-
-    summary = "profile one simulation (cProfile, for snakeviz or tuna)"
-
-    @staticmethod
-    def add_arguments(p):
-        _add_inputs(p)
-
-    def execute(self):
-        (yaml_data,
-         genome,
-         filament,
-         donors,
-         ksize,
-         binning,
-         path_to_batch,
-         path_to_tmp) = prepare_simulation_data(self.args)
-
-        list_datasets, _ = create_dataset(data=yaml_data, mode="sequential")
-        n_cells = yaml_data["parameters"]["n_cells"]
-
-        np.random.seed(42)
-        cells_to_plots = np.array([])
-
-        params = list_datasets[0]["parameters"]
-        sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
-        list_hash = [dsg.get_unique_hashuid(data=sub_params)]
-        rows = [{"uid": list_hash[0], **params}]
-
-        df_datasets: pd.DataFrame = pd.DataFrame(rows)
-        df_datasets["ksize"] = ksize
-        df_datasets["binning"] = binning
-
-        df_datasets = df_datasets.sort_values(
-            by="uid", ascending=True
-        ).reset_index(drop=True)
-
-        ## Save the full parameter space
-        df_space_path = join(path_to_batch, "parameters_space.tsv")
-        df_datasets.to_csv(
-            df_space_path,
-            sep="\t",
-            index=False,
-        )
-        print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
-
-        ## Save the completed parameter space (empty at this point)
-        df_complete_path = join(path_to_batch, "completed_datasets.tsv")
-        df_datasets.head(0).to_csv(
-            df_complete_path,
-            sep="\t",
-            index=False
-        )
-
-        print("#############################")
-        print("#####  START PROFILING ######")
-        print("#############################")
-        profiler = cProfile.Profile()
-        profiler.enable()
-
-        orchestrator = orc.SimulationsOrchestrator(
-            args=self.args,
-            list_datasets=list_datasets,
-            list_hash=list_hash,
-            n_cells=n_cells,
-            cells_to_plots=cells_to_plots,
-            genome=genome,
-            filament=filament,
-            donors=donors,
-            path_to_batch=path_to_batch,
-            path_to_tmp=path_to_tmp,
-            df_datasets=df_datasets,
-            df_complete_path=df_complete_path,
-        )
-
-        failed = orchestrator.run()
-        profiler.disable()
-        profiler.dump_stats(join(path_to_batch, "profiler.stats"))
-        print("#############################")
-        print("######  END PROFILING ######")
-        print("#############################")
-        print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
-        print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
-        _exit_if_failed(failed)
-
-
-def _add_inputs(p) -> None:
-    """Inputs shared by run, grid, scan and profile, and --cells."""
-    p.add_argument("-f", "--fasta", required=True, help="genome FASTA file")
-    p.add_argument("-k", "--kmerus", required=True, help="kmerus directory (`sherpa kmerize`)")
-    p.add_argument("-o", "--outdir", required=True, help="output directory")
-    p.add_argument("-y", "--yaml", required=True, help="YAML configuration")
-    p.add_argument("-n", "--cells", type=int, metavar="N",
-                   help="N cells per simulation instead of the yaml's n_cells: a quick try, "
-                        "or one cell in a debugger (-n 1 -w 1). Same uid as the full run")
-    p.add_argument("-A", "--aggregate", action="store_true",
-                   help="aggregate the cells of each simulation once they are done")
-
-
-def _add_execution(p) -> None:
-    """Workers and outputs, shared by run, grid and scan."""
-    out = p.add_argument_group("execution and outputs")
-    out.add_argument("-N", "--name",
-                     help="name of the batch folder in OUTDIR (default: a timestamp)")
-    out.add_argument("-w", "--workers", type=int, metavar="N",
-                     help="number of worker processes (default: one per physical core "
-                          "this process may use; 1 runs everything in this process, "
-                          "in order: breakpoints work)")
-    out.add_argument("-C", "--compress", action="store_true",
-                     help="archive each simulation folder into <uid>.tar "
-                          "(unpack with `sherpa extract`)")
-    out.add_argument("-K", "--keep-traj", action="store_true",
-                     help="keep the records of each cell (trajectories, statistics, "
-                          "occupancy). Without -K they are removed once aggregated (-A); "
-                          "without -A they are kept")
-    out.add_argument("-T", "--tmpdir",
-                     help="scratch directory (a node's local SSD) where each simulation is "
-                          "written, then archived (implies -C) and moved to OUTDIR")
-
-
-def _add_job(p) -> None:
-    """--job, shared by grid and scan."""
-    p.add_argument("-j", "--job", type=_job, metavar="K/N",
-                   help="cut the study into N jobs and run only the K-th, e.g. 3/8, one cluster "
-                        "job each. Written in OUTDIR/NAME/job_K (needs -N); join the jobs with "
-                        "`sherpa merge`")
 
 
 class Run(AbstractCommand):
@@ -397,6 +308,24 @@ class Run(AbstractCommand):
         _exit_if_failed(orchestrator.run())
 
 
+class Grid(Run):
+    """
+    Run every combination of the lists of one YAML, n_cells cells each. The number of
+    combinations is printed first; nothing caps it.
+    On a cluster, --job 3/8 runs the third of 8 jobs.
+    For many parameters at once: `sherpa scan`.
+    """
+
+    summary = "run every combination of the lists of one YAML"
+    mode = "factorial"
+
+    @staticmethod
+    def add_arguments(p):
+        _add_inputs(p)
+        _add_job(p)
+        _add_execution(p)
+
+
 class Scan(Run):
     """
     Explore many parameters at once: spread N parameter sets evenly over the lists of one YAML
@@ -419,19 +348,90 @@ class Scan(Run):
         _add_execution(p)
 
 
-class Grid(Run):
+class Profile(AbstractCommand):
     """
-    Run every combination of the lists of one YAML, n_cells cells each. The number of
-    combinations is printed first; nothing caps it.
-    On a cluster, --job 3/8 runs the third of 8 jobs.
-    For many parameters at once: `sherpa scan`.
+    Profile one simulation.
     """
 
-    summary = "run every combination of the lists of one YAML"
-    mode = "factorial"
+    summary = "profile one simulation (cProfile, for snakeviz or tuna)"
 
     @staticmethod
     def add_arguments(p):
         _add_inputs(p)
-        _add_job(p)
-        _add_execution(p)
+
+    def execute(self):
+        (yaml_data,
+         genome,
+         filament,
+         donors,
+         ksize,
+         binning,
+         path_to_batch,
+         path_to_tmp) = prepare_simulation_data(self.args)
+
+        list_datasets, _ = create_dataset(data=yaml_data, mode="sequential")
+        n_cells = yaml_data["parameters"]["n_cells"]
+
+        np.random.seed(42)
+        cells_to_plots = np.array([])
+
+        params = list_datasets[0]["parameters"]
+        sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
+        list_hash = [dsg.get_unique_hashuid(data=sub_params)]
+        rows = [{"uid": list_hash[0], **params}]
+
+        df_datasets: pd.DataFrame = pd.DataFrame(rows)
+        df_datasets["ksize"] = ksize
+        df_datasets["binning"] = binning
+
+        df_datasets = df_datasets.sort_values(
+            by="uid", ascending=True
+        ).reset_index(drop=True)
+
+        ## Save the full parameter space
+        df_space_path = join(path_to_batch, "parameters_space.tsv")
+        df_datasets.to_csv(
+            df_space_path,
+            sep="\t",
+            index=False,
+        )
+        print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
+
+        ## Save the completed parameter space (empty at this point)
+        df_complete_path = join(path_to_batch, "completed_datasets.tsv")
+        df_datasets.head(0).to_csv(
+            df_complete_path,
+            sep="\t",
+            index=False
+        )
+
+        print("#############################")
+        print("#####  START PROFILING ######")
+        print("#############################")
+        profiler = cProfile.Profile()
+        profiler.enable()
+
+        orchestrator = orc.SimulationsOrchestrator(
+            args=self.args,
+            list_datasets=list_datasets,
+            list_hash=list_hash,
+            n_cells=n_cells,
+            cells_to_plots=cells_to_plots,
+            genome=genome,
+            filament=filament,
+            donors=donors,
+            path_to_batch=path_to_batch,
+            path_to_tmp=path_to_tmp,
+            df_datasets=df_datasets,
+            df_complete_path=df_complete_path,
+        )
+
+        failed = orchestrator.run()
+        profiler.disable()
+        profiler.dump_stats(join(path_to_batch, "profiler.stats"))
+        print("#############################")
+        print("######  END PROFILING ######")
+        print("#############################")
+        print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
+        print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
+        _exit_if_failed(failed)

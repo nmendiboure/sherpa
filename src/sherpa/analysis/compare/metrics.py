@@ -275,6 +275,7 @@ def order_params(chain: pd.DataFrame, views: Sequence[BatchView], *,
     return list(sub.sort_values("remaining", na_position="last")["param"])
 
 
+
 # --------------------------------------------------------------------------- #
 # constraint, read jointly: the PCA of each link against the reference design
 # --------------------------------------------------------------------------- #
@@ -391,6 +392,35 @@ def _vector_stability(Z: np.ndarray, V: np.ndarray, n_boot: int, rng) -> Tuple[n
         _, Vb = _ordered_eigh(Z[rng.integers(0, n, size=n)])
         cos[k] = np.abs(np.sum(V * Vb, axis=0))
     return np.percentile(cos, 5, axis=0), float(np.sqrt(2.0 / (np.pi * d)))
+
+
+def _spectrum_shape(w: np.ndarray) -> Tuple[float, float]:
+    """(effective rank, log10 condition number) of one eigenspectrum -- the two descriptors of its
+    SHAPE, both free of how many directions it has.
+
+    Everything else the spectrum table carries is a sum over directions and therefore grows with
+    d: `d_free` runs to 8 in an eight-parameter chain and to 9 in a nine-parameter one, so the two
+    cannot share an axis. These can. Effective rank is exp of the spectral entropy: d for a
+    perfectly round cloud, 1 for a line, no threshold anywhere; divided by d it is the fraction of
+    its own directions the cloud actually occupies.
+
+    The condition number is the classical sloppiness measure, and by itself it is NOT free of d: a
+    sloppy spectrum falls roughly geometrically, log10(lambda_k) ~ log10(lambda_1) - c*k, so the
+    total range c*(d-1) grows with the number of directions on its own. What is intensive is c
+    itself -- `sloppy_slope` = log10(condition) / (d-1), decades of decay per DIRECTION, the
+    spacing sloppy-model spectra have always been compared on. On the normalised rank axis the
+    same fall spans 0 to 1 whatever d, so the slope read off that axis is the total range again
+    and grows with d; the axis is for laying spectra side by side, the slope for quoting them.
+    """
+    w = np.asarray(w, float)
+    w = w[np.isfinite(w)]
+    tot = float(w.sum())
+    if w.size == 0 or tot <= 0:
+        return float("nan"), float("nan")
+    p = np.clip(w / tot, 1e-300, None)
+    eff = float(np.exp(-(p * np.log(p)).sum()))
+    lo = max(float(w.min()), tot * 1e-12)
+    return eff, float(np.log10(float(w.max()) / lo))
 
 
 def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None,
@@ -597,26 +627,6 @@ def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
 
 
 # --------------------------------------------------------------------------- #
-# provenance
-# --------------------------------------------------------------------------- #
-
-def batches_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.DataFrame:
-    """What was compared, so a figure a year old can be traced back to the directories it came
-    from -- including the two things that differ between batches and could bite: n_cells (a
-    second-order term in sigma) and the number of varying parameters."""
-    rows = []
-    for i, v in enumerate(views):
-        rows.append({"order": i, "batch": v.label, "path": str(v.path),
-                     "calibration": v.calib_name, "calib_path": str(v.calib), "donor": v.donor,
-                     "n_sims": v.n_sims, "n_cells": v.n_cells, "seed_zero": v.seed_zero,
-                     "n_varying_params": len(v.changing),
-                     "varying_params": ",".join(v.changing),
-                     "channels": ",".join(v.channels),
-                     **{f"threshold_{c}": v.thresholds.get(c, np.nan) for c in channels}})
-    return pd.DataFrame(rows)
-
-
-# --------------------------------------------------------------------------- #
 # the staircase itself: WHEN each parameter left the problem
 # --------------------------------------------------------------------------- #
 
@@ -641,35 +651,6 @@ def frozen_ladder(views: Sequence[BatchView]) -> Dict[str, Optional[str]]:
 # --------------------------------------------------------------------------- #
 # making two chains of different width comparable
 # --------------------------------------------------------------------------- #
-
-def _spectrum_shape(w: np.ndarray) -> Tuple[float, float]:
-    """(effective rank, log10 condition number) of one eigenspectrum -- the two descriptors of its
-    SHAPE, both free of how many directions it has.
-
-    Everything else the spectrum table carries is a sum over directions and therefore grows with
-    d: `d_free` runs to 8 in an eight-parameter chain and to 9 in a nine-parameter one, so the two
-    cannot share an axis. These can. Effective rank is exp of the spectral entropy: d for a
-    perfectly round cloud, 1 for a line, no threshold anywhere; divided by d it is the fraction of
-    its own directions the cloud actually occupies.
-
-    The condition number is the classical sloppiness measure, and by itself it is NOT free of d: a
-    sloppy spectrum falls roughly geometrically, log10(lambda_k) ~ log10(lambda_1) - c*k, so the
-    total range c*(d-1) grows with the number of directions on its own. What is intensive is c
-    itself -- `sloppy_slope` = log10(condition) / (d-1), decades of decay per DIRECTION, the
-    spacing sloppy-model spectra have always been compared on. On the normalised rank axis the
-    same fall spans 0 to 1 whatever d, so the slope read off that axis is the total range again
-    and grows with d; the axis is for laying spectra side by side, the slope for quoting them.
-    """
-    w = np.asarray(w, float)
-    w = w[np.isfinite(w)]
-    tot = float(w.sum())
-    if w.size == 0 or tot <= 0:
-        return float("nan"), float("nan")
-    p = np.clip(w / tot, 1e-300, None)
-    eff = float(np.exp(-(p * np.log(p)).sum()))
-    lo = max(float(w.min()), tot * 1e-12)
-    return eff, float(np.log10(float(w.max()) / lo))
-
 
 def frozen_floor(views: Sequence[BatchView], *, params: Optional[Sequence[str]] = None
                  ) -> pd.DataFrame:
@@ -753,6 +734,26 @@ def _marginal_shrink(views: Sequence[BatchView], params: Sequence[str], cfg, *,
                 data_term += min(0.0, float(np.log10(max(sd_post, 1e-12) / sd_pri)))
         out[v.label] = (rng_term, data_term)
     return out
+
+
+def _block_residual(views: Sequence[BatchView], ref_params: Sequence[str],
+                    explored: Sequence[str]) -> float:
+    """log10 det of the reference covariance over `ref_params`, minus the same split into the
+    explored block and its complement. Zero when the reference design is a product design, which
+    is what lets `narrowing_budget` add its three terms; measured rather than assumed."""
+    frame = common_frame(views, ref_params)
+    cols = [p for p in ref_params if p in frame]
+    E = [p for p in explored if p in cols]
+    F = [p for p in cols if p not in set(E)]
+    if not E or not F:
+        return 0.0
+    Z = _matrix(views[0].design, cols, frame)
+    C = np.cov(Z, rowvar=False)
+    idx = {p: i for i, p in enumerate(cols)}
+    iE = [idx[p] for p in E]
+    iF = [idx[p] for p in F]
+    ld = lambda M: float(np.linalg.slogdet(M)[1] / np.log(10.0))
+    return ld(C) - (ld(C[np.ix_(iE, iE)]) + ld(C[np.ix_(iF, iF)]))
 
 
 def narrowing_budget(views: Sequence[BatchView], spec: pd.DataFrame, cfg, *,
@@ -868,21 +869,21 @@ def narrowing_budget(views: Sequence[BatchView], spec: pd.DataFrame, cfg, *,
     return pd.DataFrame(rows)
 
 
-def _block_residual(views: Sequence[BatchView], ref_params: Sequence[str],
-                    explored: Sequence[str]) -> float:
-    """log10 det of the reference covariance over `ref_params`, minus the same split into the
-    explored block and its complement. Zero when the reference design is a product design, which
-    is what lets `narrowing_budget` add its three terms; measured rather than assumed."""
-    frame = common_frame(views, ref_params)
-    cols = [p for p in ref_params if p in frame]
-    E = [p for p in explored if p in cols]
-    F = [p for p in cols if p not in set(E)]
-    if not E or not F:
-        return 0.0
-    Z = _matrix(views[0].design, cols, frame)
-    C = np.cov(Z, rowvar=False)
-    idx = {p: i for i, p in enumerate(cols)}
-    iE = [idx[p] for p in E]
-    iF = [idx[p] for p in F]
-    ld = lambda M: float(np.linalg.slogdet(M)[1] / np.log(10.0))
-    return ld(C) - (ld(C[np.ix_(iE, iE)]) + ld(C[np.ix_(iF, iF)]))
+# --------------------------------------------------------------------------- #
+# provenance
+# --------------------------------------------------------------------------- #
+
+def batches_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.DataFrame:
+    """What was compared, so a figure a year old can be traced back to the directories it came
+    from -- including the two things that differ between batches and could bite: n_cells (a
+    second-order term in sigma) and the number of varying parameters."""
+    rows = []
+    for i, v in enumerate(views):
+        rows.append({"order": i, "batch": v.label, "path": str(v.path),
+                     "calibration": v.calib_name, "calib_path": str(v.calib), "donor": v.donor,
+                     "n_sims": v.n_sims, "n_cells": v.n_cells, "seed_zero": v.seed_zero,
+                     "n_varying_params": len(v.changing),
+                     "varying_params": ",".join(v.changing),
+                     "channels": ",".join(v.channels),
+                     **{f"threshold_{c}": v.thresholds.get(c, np.nan) for c in channels}})
+    return pd.DataFrame(rows)

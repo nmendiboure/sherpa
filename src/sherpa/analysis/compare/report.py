@@ -12,10 +12,52 @@ from sherpa.analysis.compare import metrics as M
 from sherpa.analysis.compare.load import common_channels, load_all, log
 
 
+
 def _write(df: pd.DataFrame, path: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(path, sep="\t", index=False, float_format="%.6g")
     return path.name
+
+
+def _with_set(cfg, tag: str):
+    """A copy of the config pointed at another acceptance set (CompareConfig is frozen)."""
+    import dataclasses
+    return dataclasses.replace(cfg, posterior_set=tag)
+
+
+def _pca_headline(spec: pd.DataFrame, stage: str, params: List[str]) -> Dict:
+    """The two cross-batch PCA scalars per batch, quotable without re-reading a TSV: how many
+    directions' worth of the reference design's freedom each link still has, and how much of its
+    VOLUME. The second is the one that moves when a campaign halves many directions instead of
+    pinning a few, and the pair is what makes "the chain converged" a measured claim."""
+    sub = spec[spec["stage"] == stage].drop_duplicates("batch")
+    return {"at": f"{stage} of each design", "n_params": len(params), "params": list(params),
+            "free_directions": {str(r.batch): round(float(r.d_free), 3)
+                                for r in sub.itertuples(index=False)},
+            "log10_volume_ratio": {str(r.batch): round(float(r.log10_volume), 3)
+                                   for r in sub.itertuples(index=False)}}
+
+
+def _budget_headline(budget: pd.DataFrame) -> Dict:
+    """The narrowing budget as the three numbers worth quoting, per link.
+
+    `shrink_per_param` is the one to put in a sentence: the geometric-mean linear narrowing per
+    parameter of the reference design. It is intensive -- it does not grow with how many
+    parameters a chain kept -- so it is the only figure here that means the same thing in a
+    five-link chain of eight parameters and a three-link chain of nine. `decades_decided` and
+    `decades_measured` are its two halves, and the pair is the answer to "how much of this
+    convergence did you assume?"."""
+    return {"at": str(budget["stage"].iloc[0]), "d_ref": int(budget["d_ref"].iloc[0]),
+            "shrink_per_param": {str(r.batch): round(float(r.shrink_per_param), 3)
+                                 for r in budget.itertuples(index=False)},
+            "decades_decided": {str(r.batch): round(-float(r.log10_decree_frozen
+                                                          + r.log10_decree_range), 3)
+                                for r in budget.itertuples(index=False)},
+            "decades_measured": {str(r.batch): round(-float(r.log10_data), 3)
+                                 for r in budget.itertuples(index=False)},
+            "n_frozen": {str(r.batch): int(r.n_frozen) for r in budget.itertuples(index=False)},
+            "free_directions_of_d_ref": {str(r.batch): round(float(r.free_directions_total), 3)
+                                         for r in budget.itertuples(index=False)}}
 
 
 def run(cfg) -> Dict:
@@ -223,44 +265,3 @@ def run(cfg) -> Dict:
     log("DONE", "CMP", f"{len(written)} table(s) · {len(made)} figure(s) in "
                        f"{manifest['seconds']}s -> {out}")
     return manifest
-
-
-def _pca_headline(spec: pd.DataFrame, stage: str, params: List[str]) -> Dict:
-    """The two cross-batch PCA scalars per batch, quotable without re-reading a TSV: how many
-    directions' worth of the reference design's freedom each link still has, and how much of its
-    VOLUME. The second is the one that moves when a campaign halves many directions instead of
-    pinning a few, and the pair is what makes "the chain converged" a measured claim."""
-    sub = spec[spec["stage"] == stage].drop_duplicates("batch")
-    return {"at": f"{stage} of each design", "n_params": len(params), "params": list(params),
-            "free_directions": {str(r.batch): round(float(r.d_free), 3)
-                                for r in sub.itertuples(index=False)},
-            "log10_volume_ratio": {str(r.batch): round(float(r.log10_volume), 3)
-                                   for r in sub.itertuples(index=False)}}
-
-
-def _budget_headline(budget: pd.DataFrame) -> Dict:
-    """The narrowing budget as the three numbers worth quoting, per link.
-
-    `shrink_per_param` is the one to put in a sentence: the geometric-mean linear narrowing per
-    parameter of the reference design. It is intensive -- it does not grow with how many
-    parameters a chain kept -- so it is the only figure here that means the same thing in a
-    five-link chain of eight parameters and a three-link chain of nine. `decades_decided` and
-    `decades_measured` are its two halves, and the pair is the answer to "how much of this
-    convergence did you assume?"."""
-    return {"at": str(budget["stage"].iloc[0]), "d_ref": int(budget["d_ref"].iloc[0]),
-            "shrink_per_param": {str(r.batch): round(float(r.shrink_per_param), 3)
-                                 for r in budget.itertuples(index=False)},
-            "decades_decided": {str(r.batch): round(-float(r.log10_decree_frozen
-                                                          + r.log10_decree_range), 3)
-                                for r in budget.itertuples(index=False)},
-            "decades_measured": {str(r.batch): round(-float(r.log10_data), 3)
-                                 for r in budget.itertuples(index=False)},
-            "n_frozen": {str(r.batch): int(r.n_frozen) for r in budget.itertuples(index=False)},
-            "free_directions_of_d_ref": {str(r.batch): round(float(r.free_directions_total), 3)
-                                         for r in budget.itertuples(index=False)}}
-
-
-def _with_set(cfg, tag: str):
-    """A copy of the config pointed at another acceptance set (CompareConfig is frozen)."""
-    import dataclasses
-    return dataclasses.replace(cfg, posterior_set=tag)
