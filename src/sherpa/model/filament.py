@@ -87,16 +87,17 @@ class Filament:
     the stability of the paired tract. k_X are the YAML rates (1/min); koff1(n)
     and koff2(L, m) are derived from them per fragment and per D-loop (rates.py):
       koff1(n)    = k_off1 * koff1_adj**min(n, n(l_commit))       vs  k_dloop
-      koff2(L, m) = k_dext * 2**(-(L - l_mid) / l_half) * S**m    vs  k_dext
+      koff2(L, m) = k_off2 * 2**(-(L - l_ref) / l_half) * s_mm**m    vs  k_dext
                                                                   (or k_clip first)
     koff1 counts Rad51 triplets n (n_triplets). l_commit is the commitment
     length: past it the paired tract is stable (koff1 stops decreasing, Qi 2015:
     ~15 nt resist facilitated exchange) and it can become a D-loop. koff1 stays
-    on its plateau above l_commit: Srs2, Mph1 and the like still undo it. koff2 uses the matched length L in nt: since
-    P(extension) = k_dext / (k_dext + koff2), a clean joint of l_mid nt extends
-    with probability 1/2, and the odds of extension double every l_half nt (a
-    logistic in L). Each of the m tolerated mismatches multiplies koff2 by S,
-    i.e. costs l_half * log2(S) nt.
+    on its plateau above l_commit: Srs2, Mph1 and the like still undo it. koff2
+    uses the matched length L in nt: k_off2 is the rate of a clean joint of l_ref
+    nt. P(extension) = k_dext / (k_dext + koff2), so the odds of extension are
+    k_dext / k_off2 at l_ref and double every l_half nt (a logistic in L).
+    Each of the m tolerated mismatches multiplies koff2 by S, i.e. costs
+    l_half * log2(S) nt.
 
     D-loop extension is one exponential event at k_dext. The assembly before
     synthesis (Rad51 off the 3' end, RFC/PCNA, Pol delta) could be several
@@ -365,7 +366,7 @@ class Filament:
     def bind_dataset_params(self, **params) -> None:
         """Bind the rates of one parameter set: the keyword arguments of rates.Rates
         (k_off1, k_dloop, koff1_adj, l_commit, rdh54_per_kb, rdh54_blocks_elongation,
-        k_dext, k_clip, l_flap, l_mid, l_half, reject_stringency_S, time_grid).
+        k_off2, k_dext, k_clip, l_flap, l_ref, l_half, s_mm, time_grid).
 
         Call once per parameter set on the template, before its first
         `spawn_replicate`. Replicates share the resulting tables by reference.

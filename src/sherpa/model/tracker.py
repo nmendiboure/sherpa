@@ -123,7 +123,7 @@ class Tracker(object):
         #   n_kon    -- k-mer association            (k_on)
         #   n_koff1  -- fragment dissociation        (k_off1)
         #   n_kdloop -- nascent D-loop formation     (k_dloop)
-        #   n_koff2  -- nascent D-loop reversal      (l_mid, l_half)
+        #   n_koff2  -- nascent D-loop reversal      (k_off2, l_ref, l_half)
         #   n_kclip  -- 3' flap clipped on an internal D-loop (k_clip)
         #   n_kext   -- elongations (jumps to the wall) that added >= 1 nt
         #   n_kdext  -- D-loop extensions (kdext); several per cell until k_stop

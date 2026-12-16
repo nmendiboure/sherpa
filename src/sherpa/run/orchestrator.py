@@ -383,11 +383,12 @@ class SimulationsOrchestrator:
             rdh54_per_kb=dparams["rdh54_per_kb"],
             rdh54_blocks_elongation=sm._as_bool(
                 dparams.get("rdh54_blocks_elongation", True), "rdh54_blocks_elongation"),
+            k_off2=dparams["k_off2"],
             k_dext=dparams["k_dext"],
             k_clip=dparams["k_clip"],
             l_flap=dparams["l_flap"],
-            l_mid=dparams["l_mid"],
+            l_ref=dparams["l_ref"],
             l_half=dparams["l_half"],
-            reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
+            s_mm=dparams["s_mm"],
             time_grid=kn.build_time_grid(dparams),
         )

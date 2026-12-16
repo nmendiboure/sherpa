@@ -100,6 +100,17 @@ def prepare_simulation_data(args):
 
     params                  = yaml_data["parameters"]
 
+    # Yamls written up to 1.2.1 have no k_off2, and say l_mid for l_ref and reject_stringency_S
+    # for s_mm: refuse them here, not in every cell.
+    missing = [k for k in ("k_off2", "l_ref", "s_mm") if k not in params]
+    if missing:
+        raise ValueError(
+            f"{' and '.join(missing)} missing from the yaml: D-loop reversal has its own rate, "
+            "k_off2, at the matched length l_ref (formerly l_mid), and no longer follows k_dext; "
+            "s_mm (formerly reject_stringency_S) is its factor per mismatch. "
+            "k_off2 equal to k_dext gives the rates of 1.2.1."
+        )
+
     # ------------------------------------------------------------------
     # Time grid. build_time_grid resolves capture_every from either
     # capture_every_min (preferred) or capture_every (legacy steps),
@@ -158,12 +169,12 @@ def prepare_simulation_data(args):
         if k in params
     }
     # koff2 is fastest on the shortest clean joint (l_commit matched nt).
-    if all(k in params for k in ("k_dext", "l_commit", "l_mid", "l_half")):
+    if all(k in params for k in ("k_off2", "l_commit", "l_ref", "l_half")):
         def _lowest(v):
             return min(float(x) for x in v) if isinstance(v, list) else float(v)
         bernoulli_rates["koff2(l_commit)"] = (
-            _worst_case(params["k_dext"])
-            * 2.0 ** ((_worst_case(params["l_mid"]) - _lowest(params["l_commit"]))
+            _worst_case(params["k_off2"])
+            * 2.0 ** ((_worst_case(params["l_ref"]) - _lowest(params["l_commit"]))
                       / _lowest(params["l_half"]))
         )
     # strict_rates (YAML, default False): when True a "severe" tau-leaping

@@ -110,8 +110,8 @@ class Simu:
                        #         p_any by Filament.bind_dataset_params)
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-                       # koff2 has no rate of its own: it is set from k_dext,
-                       # l_mid and l_half per joint (Rates.set_dloop_fates)
+        "k_off2",      # 1/min   D-loop reversal at l_ref nt     -> koff2 per D-loop
+                       #         (Rates.set_dloop_fates)
         "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
                        #         (tail_3p >= l_flap; per D-loop, in Rates.set_dloop_fates)
@@ -227,6 +227,7 @@ class Simu:
         self.k_on: float            = float(params["k_on"])
         self.k_off1: float          = float(params["k_off1"])
         self.k_dloop: float         = float(params["k_dloop"])
+        self.k_off2: float          = float(params["k_off2"])
         self.k_dext: float          = float(params["k_dext"])
         self.k_clip: float          = float(params["k_clip"])
         self.k_stop: float          = float(params["k_stop"])

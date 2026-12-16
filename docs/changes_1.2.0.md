@@ -96,3 +96,15 @@ After updating, reinstall with `pip install -e .`: the entry point moved to `she
 | grids `…__k_jump1__…`, `__mm_gap__`, `__S__`, `__S_stringency` | the yaml keys: `__k_jump1_max__`, `__mm_gap_rad51__`, `__reject_stringency_S` |
 | filament `LY260X8` | `LY260x8` |
 | `analysis/sweep/Lys2-LY__k_on__k_off1`, `Lys2-LY__jump`, `Lys2-L500-L-LY` | `Lys2_LY__k_on__k_off1`, `Lys2_LY__k_jump1_max`, `Lys2_L-L500-LY` |
+
+## Since 1.2.0
+
+`koff2` has its own rate, `k_off2`, and no longer depends on `k_dext`:
+`koff2 = k_off2 · 2^(−(L − l_ref)/l_half) · s_mm^m`. Sweeping `k_dext` now changes the probability
+of extension, not only its pace.
+
+- `k_off2` is new: 0.2, the reference `k_dext`, gives the same rates as before.
+- `l_mid` is renamed `l_ref`: it is only the length `k_off2` refers to, fixed at 93 nt.
+- `reject_stringency_S` is renamed `s_mm` (still S in the figures).
+
+A yaml without one of these three keys is refused.
