@@ -18,9 +18,9 @@ def rates(**changes):
 
 def test_k_off2_is_the_rate_at_l_ref_and_halves_every_l_half():
     r = rates(k_off2=0.07)
-    assert r.koff2[93] == pytest.approx(0.07)
-    assert r.koff2[93 + 25] == pytest.approx(0.035)
-    assert r.koff2[93 - 25] == pytest.approx(0.14)
+    assert r.koff2[100] == pytest.approx(0.07)
+    assert r.koff2[100 + 25] == pytest.approx(0.035)
+    assert r.koff2[100 - 25] == pytest.approx(0.14)
 
 
 def test_k_dext_does_not_change_koff2():

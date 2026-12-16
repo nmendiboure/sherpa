@@ -1,94 +1,69 @@
+# Every key is explained in docs/parameters.md
+
 parameters:
-  # Names: k_X rate (1/min), v_X speed (nt/min), tau_X time constant (min),
-  # l_X length (nt); see docs/model.md, "Parameters".
-#  force_seed: 275016858
+  # Time
+  n_hours: 8   # h
+  dt: 2   # s
+  capture_every_min: 2   # min
 
-  # --- Time discretization ----------------------------------------------
-  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
-  n_hours: 8
-  dt: 2
-  capture_every_min: 2
+  # Onset
+  tau_cut: 22
+  v_resec: 65
 
-  # --- Kinetic rates ----------------------------------------------------
-  k_on:      1.2
-  k_off1:    0.7
-  k_dloop:   0.2
+  # Mobility
+  k_jump1_max: 0.16
+  tau_open: 180
+  k_jump2: 0.05
+  frags_on_move: drop
+  dloops_on_move: anchor
 
-  k_off2:    0.2     # D-loop reversal, at l_ref matched nt
-  k_dext:    0.2
-  k_stop:    0.01    # search stops after the first extension (Srs2 strips the filament); 0 = never
-  k_clip:    0.05    # 3' flap clipping of internal D-loops (tail >= l_flap, Rad1-Rad10) before kdext; placeholder, not fitted
-  l_flap:    30      # shortest 3' tail (nt) that needs a clip; shorter ones Pol delta trims (Paques & Haber 1997); fixed
-
-  # --- Size / mismatch stability factors --------------------------------
-  koff1_adj:  0.7
+  # Pairing
+  k_on: 1.2
+  hic_epsilon: 0.01
+  kmer_spacing: 1
   mm_gap_rad51: 4
+  k_off1: 0.7
+  koff1_adj: 0.7
   l_commit:
     [ 12, 14, 17, 20, 23, 28, 32, 38, 45, 53,
       63, 75, 88, 104, 123, 145, 171 ]
 
-  # koff2 = k_off2 * 2**(-(L - l_ref) / l_half) * s_mm**m, with L the matched
-  # length (nt) and m the mismatches: k_off2 is the rate of a clean joint of
-  # l_ref nt, and koff2 halves every l_half nt around it. k_dext plays no part.
-  l_ref: 93
+  # D-loop formation
+  k_dloop: 0.2
+  rdh54_per_kb: 5
+  rdh54_blocks_elongation: true
+
+  # D-loop reversal
+  k_off2: 0.165
+  l_ref: 100
   l_half: 25
   s_mm: 1.3
 
-  # --- Filament cis/trans telegraph -------------------------------------
+  # D-loop extension
+  k_dext: 0.2
+  k_clip: 0.05
+  l_flap: 30
+  k_stop: 0.01
 
-  k_jump1_max: 0.16
-  k_jump2:     0.05
-  tau_open:    180
-
-  # --- HO cut -> filament onset (min) -------------------------------------
-
-  tau_cut: 22
-  v_resec:   65
-
-  # --- Other -------------------------------------------------------------
-  hic_epsilon: 0.01
-  kmer_spacing: 1
-  rdh54_per_kb: 5
-  rdh54_blocks_elongation: true
+  # Run
   n_cells: 6000
-  frags_on_move:  drop     # drop | keep: what a jump of the filament does to its fragments
-  dloops_on_move: anchor   # drop | keep | anchor: same for its D-loops (anchor = no jump while one exists)
   seed_zero: 1999
 
 plots:
   format: pdf
   traj:
     n: 5
-    list:
-#      - n_bp_offtarget
-#      - mobility
-#      - n_bp_total
-#      - n_bp_ontarget
-#      - occupancy_states_cell
-#      - bins_contacts_cell
+    list: []
 
   aggr:
-    crosslinkers            : [250, 500, 1000, 2000]
-    dlc_smoothing           : 1
-    step_4c_hour            : [2, 4, 6, 8]
-    step_4c_smoothing       : 4
-    convolution_4c          : 4
-    bin_size_4c             : 1_000
+    crosslinkers: [250, 500, 1000, 2000]
+    dlc_smoothing: 1
+    step_4c_hour: [2, 4, 6, 8]
+    step_4c_smoothing: 4
+    convolution_4c: 4
+    bin_size_4c: 1_000
 
-    list:
-#      - 4c_profiles
-#      - bins_contacts_aggregated
-#      - bins_contacts_dloops_aggregated
-#      - dlc_aggregated
-#      - dloops_sizes_hist
-#      - dloops_period_hist
-#      - dloops_bins_hist
-#      - dloops_bins_grouped_hist
-#      - ecdf
-#      - fraction_bp_total
-#      - fraction_bp_offtarget
-#      - fraction_bp_donors
-#      - log10_ontarget_offtarget_frac_bp
+    list: []
 
 filament:
   name: Ty1LTR-LY

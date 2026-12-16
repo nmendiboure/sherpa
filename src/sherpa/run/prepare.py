@@ -108,7 +108,7 @@ def prepare_simulation_data(args):
             f"{' and '.join(missing)} missing from the yaml: D-loop reversal has its own rate, "
             "k_off2, at the matched length l_ref (formerly l_mid), and no longer follows k_dext; "
             "s_mm (formerly reject_stringency_S) is its factor per mismatch. "
-            "k_off2 equal to k_dext gives the rates of 1.2.1."
+            "k_off2 = k_dext with l_ref = the old l_mid gives the rates of 1.2.1."
         )
 
     # ------------------------------------------------------------------
