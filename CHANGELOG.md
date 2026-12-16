@@ -12,6 +12,16 @@ of extension, not only its pace.
 
 A yaml without one of these three keys is refused.
 
+`grid` and `scan` are cut the same way, `--job 3/8`, written in `<NAME>/job_3`:
+
+| Before | Now |
+|---|---|
+| `scan --shard-id 2 --n-shards 8`, `grid --part-id 2 --n-parts 8` | `--job 3/8`: jobs are counted from 1 |
+| folders `shard_2`, `part_2` | `job_3`, created by `sherpa` (`merge` still reads the old ones) |
+| `-E completed_datasets.tsv` | the same command again: it runs only what is missing |
+| `scan --block 1` | `scan: block: 1` in the yaml |
+| `--hyperthreads`, `aggregate --savez` | removed |
+
 ## From 1.0 to 1.2.0
 
 What changed between the model of the thesis chapter (tag `v1.0.0`, the B1–B4 calibration) and
@@ -84,11 +94,11 @@ fragments (`false`, `false` in 1.1).
 | 1.0 | 1.2.0 |
 |---|---|
 | `mpiexec -n N sherpa run … -P …` | `sherpa run … -w N` (a process pool on one node; default: one worker per physical core) |
-| `sherpa run -m qmc`, `-B` (sets kept), `--stride` | `sherpa scan`: the Sobol points of the yaml (`scan: points:`, a power of 2, and `block:` to extend a study); S shards, a power of 2, read points/S each |
+| `sherpa run -m qmc`, `-B` (sets kept), `--stride` | `sherpa scan`: the Sobol points of the yaml (`scan: points:`, a power of 2, and `block:` to extend a study); `--job K/N` cuts them, N a power of 2 |
 | `sherpa run -m factorial`, `-B` (cap on the grid) | `sherpa grid`: every combination, no cap |
 | `sherpa run -m sequential` | `sherpa run`: the sets written in the yaml |
 | – | `-n N` (`--cells`) on `run`, `scan`, `grid` and `profile`: N cells instead of the yaml's `n_cells`, same uid |
-| Slurm: several tasks, possibly several nodes | Slurm: one `sherpa` per node, `--cpus-per-task=N`; more nodes = more shards or parts, as a job array or one job of N nodes (srun). A job of several nodes running one `sherpa` is refused |
+| Slurm: several tasks, possibly several nodes | Slurm: one `sherpa` per node, `--cpus-per-task=N`; more nodes = more jobs, as a job array or one job of N nodes (srun). A job of several nodes running one `sherpa` is refused |
 | a failed job: `-E completed_datasets.tsv` and a new name | the same command again resumes the batch: the sets of its `completed_datasets.tsv` are skipped |
 | docopt | argparse: same commands, `sherpa <command> -h` |
 | `src/sherpa/classes/`, `main.py`, `commands.py`, `plot.py` | `cli/`, `model/`, `run/`, `records/`, `plots/` (see [development.md](docs/development.md)) |

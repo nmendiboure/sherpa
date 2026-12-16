@@ -14,8 +14,8 @@ a debugger and the tests need.
 
 A failure stays local: a cell that raises fails its simulation only (the other cells and
 simulations go on), a worker killed (out of memory) fails the simulations it was holding.
-A failed simulation is neither aggregated nor written to completed_datasets.tsv, and
-`run -E completed_datasets.tsv` runs it again.
+A failed simulation is neither aggregated nor written to completed_datasets.tsv: the
+same command again redoes it, and only it.
 """
 
 import fcntl
@@ -145,8 +145,8 @@ class SimulationsOrchestrator:
         if self._failed_uids:
             _log("ERROR", f"{len(self._failed_uids)}/{n_sims} simulation(s) failed (tracebacks "
                           f"above), neither aggregated nor written to completed_datasets.tsv: "
-                          f"{' '.join(self._failed_uids)}. Run again with "
-                          f"-E completed_datasets.tsv to redo only them.")
+                          f"{' '.join(self._failed_uids)}. Run the same "
+                          f"command again to redo only them.")
         _log("DONE", f"[{_now()}] All simulations completed in {time.time() - start:.2f} s")
         return self._failed_uids
 

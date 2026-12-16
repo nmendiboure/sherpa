@@ -18,8 +18,8 @@ budding yeast, one cell at a time, from the break to the extension of a D-loop. 
 of cells into D-loop capture (DLC), D-loop extension (DLE) and 4C-like profiles, and calibrates the
 model against the measured ones.
 
-Typical order: kmerize once; run one configuration, scan its lists with Sobol points or run
-their whole grid; then importance and calibrate on a scan.
+Typical order: kmerize once; run one configuration, grid every combination of its lists, or scan
+many of them at once; then importance and calibrate on a scan.
 `sherpa <command> -h` lists the options of one command. Documentation: README.md and docs/.
 """
 
@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(title="commands", dest="command", metavar="<command>", required=True)
     for name, command_class in COMMANDS.items():
         p = sub.add_parser(name, help=command_class.summary, description=command_class.__doc__,
-                           formatter_class=HelpFormatter, suggest_on_error=True)
+                           formatter_class=HelpFormatter, suggest_on_error=True, allow_abbrev=False)
         command_class.add_arguments(p)
         p.set_defaults(command_class=command_class)
     return parser

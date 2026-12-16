@@ -90,28 +90,13 @@ def test_factorial_has_no_cap():
     assert len(datasets) == 5000
 
 
-def test_factorial_parts_are_a_disjoint_cover():
+def test_factorial_jobs_are_a_disjoint_cover():
     data = _data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3, 0.4])
     full, _ = design.create_dataset(data, mode="factorial")
-    parts = [_uids(design.create_dataset(data, mode="factorial",
-                                      part_id=p, n_parts=3)[0]) for p in range(3)]
-    assert set.union(*parts) == _uids(full)
-    assert sum(len(p) for p in parts) == len(full)
-
-
-def test_existing_uids_are_excluded():
-    data = _data(k_on=[1.0, 2.0, 3.0])
-    full, _ = design.create_dataset(data, mode="factorial")
-    done = pd.DataFrame({"uid": sorted(_uids(full[:1])), "seed_zero": [1999]})
-    rest, _ = design.create_dataset(data, mode="factorial", df_existing_params=done)
-    assert _values(rest, "k_on") == [(2.0,), (3.0,)]
-
-
-def test_existing_with_another_seed_is_refused():
-    done = pd.DataFrame({"uid": ["0" * 16], "seed_zero": [1]})
-    with pytest.raises(ValueError, match="seed_zero"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="factorial",
-                           df_existing_params=done)
+    jobs = [_uids(design.create_dataset(data, mode="factorial",
+                                      job=k, n_jobs=3)[0]) for k in (1, 2, 3)]
+    assert set.union(*jobs) == _uids(full)
+    assert sum(len(p) for p in jobs) == len(full)
 
 
 # --- qmc -----------------------------------------------------------------------
@@ -121,14 +106,14 @@ QMC_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
 
 
 def test_qmc_is_pinned():
-    """The scrambled Sobol stream decides which points a batch holds, and later shards
+    """The scrambled Sobol stream decides which points a batch holds, and later jobs
     continue it block by block: a change of scipy that moves it breaks that continuity."""
     datasets, meta = design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8)
     assert _values(datasets, "k_on", "k_dloop", "tau_cut") == [
         (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0), (1.0, 0.1, 40.0),
         (1.0, 0.4, 30.0), (1.5, 0.1, 10.0), (2.0, 0.3, 40.0), (0.5, 0.2, 20.0)]
     assert meta == {"cursor_start": 0, "cursor_end": 8, "n_points": 8, "n_sets": 8,
-                    "n_collisions": 0, "n_incoherent": 0, "n_excluded": 0}
+                    "n_collisions": 0, "n_incoherent": 0}
 
 
 def test_qmc_block_is_balanced():
@@ -140,8 +125,8 @@ def test_qmc_block_is_balanced():
 
 
 def test_qmc_blocks_continue_the_stream():
-    """Block [8, 16) holds the points a draw of 16 meets at ranks 8..15: what --shard-id and
-    --cursor-start rely on to extend a study without redrawing it."""
+    """Block [8, 16) holds the points a draw of 16 meets at ranks 8..15: what --job and
+    `scan: block:` rely on to extend a study without redrawing it."""
     fine = [i / 1000 for i in range(1000)]          # fine grids: no snapping collision
     data = _data(k_on=fine, k_dloop=fine)
     whole, _ = design.create_dataset(data, mode="qmc", n_points=16)
@@ -169,29 +154,29 @@ def test_qmc_refuses_a_block_off_its_boundary():
 
 
 @pytest.mark.parametrize("points, block", [(8192, 0), (8192, 1), (16, 3)])
-@pytest.mark.parametrize("n_shards", [1, 2, 4, 8])
-def test_shards_cut_the_study_into_equal_balanced_blocks(points, block, n_shards):
-    """The shards of a study tile [block x points, (block+1) x points), each a block of
-    points/S points on its own boundary."""
-    blocks = [design.sobol_shard(points, block, k, n_shards) for k in range(n_shards)]
+@pytest.mark.parametrize("n_jobs", [1, 2, 4, 8])
+def test_jobs_cut_the_study_into_equal_balanced_blocks(points, block, n_jobs):
+    """The jobs of a study tile [block x points, (block+1) x points), each a block of
+    points/N points on its own boundary."""
+    blocks = [design.sobol_job(points, block, k, n_jobs) for k in range(1, n_jobs + 1)]
     assert blocks[0][0] == block * points
-    assert all(n == points // n_shards and first % n == 0 for first, n in blocks)
+    assert all(n == points // n_jobs and first % n == 0 for first, n in blocks)
     assert all(a[0] + a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
     assert blocks[-1][0] + blocks[-1][1] == (block + 1) * points
 
 
-@pytest.mark.parametrize("points, block, shard, n_shards, match", [
-    (12000, 0, 0, 8, "8192 or 16384"),
-    (8192, 0, 0, 6, "4 or 8 shards"),
-    (8, 0, 0, 16, "at most 8 shards"),
-    (8192, 0, 8, 8, "shards are 0 to 7"),
-    (8192, -1, 0, 1, "block must be >= 0"),
+@pytest.mark.parametrize("points, block, job, n_jobs, match", [
+    (12000, 0, 1, 8, "8192 or 16384"),
+    (8192, 0, 1, 6, "4 or 8 jobs"),
+    (8, 0, 1, 16, "at most 8 jobs"),
+    (8192, 0, 9, 8, "jobs are 1 to 8"),
+    (8192, -1, 1, 1, "block must be >= 0"),
 ])
-def test_sobol_shard_refuses_what_would_unbalance_the_study(points, block, shard, n_shards, match):
+def test_sobol_job_refuses_what_would_unbalance_the_study(points, block, job, n_jobs, match):
     with pytest.raises(ValueError, match=match):
-        design.sobol_shard(points, block, shard, n_shards)
+        design.sobol_job(points, block, job, n_jobs)
 
 
-def test_partition_outside_factorial_is_refused():
+def test_jobs_outside_factorial_is_refused():
     with pytest.raises(ValueError, match="factorial"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", n_points=2, n_parts=2)
+        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", n_points=2, n_jobs=2)

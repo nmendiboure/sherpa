@@ -1,5 +1,5 @@
 #!/bin/bash
-# CC-IN2P3, partition htc: one node per job, shards and parts as a job array.
+# CC-IN2P3, partition htc: one node per job, a grid or a scan as a job array.
 # Submit it with bash/submit.sh, which checks the yaml and the number of jobs first:
 #   bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8
 #SBATCH --job-name=sherpa

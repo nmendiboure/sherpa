@@ -36,10 +36,10 @@ def test_run_defaults():
     assert (a["fasta"], a["kmerus"], a["outdir"], a["yaml"]) == ("g.fa", "kmerus", "out", "conf.yaml")
     assert a["cells"] is None
     assert a["name"] is None and a["tmpdir"] is None
-    assert a["workers"] is None and a["hyperthreads"] is False
+    assert a["workers"] is None
     assert not a["aggregate"] and not a["compress"] and not a["keep_traj"]
     # the design options belong to `scan` and `grid`
-    assert not {"points", "existing", "block", "shard_id", "part_id"} & set(a)
+    assert not {"points", "job"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
@@ -48,7 +48,6 @@ def test_run_defaults():
     (["-N", "X0100"], "name", "X0100"),
     (["-w", "4"], "workers", 4),
     (["--workers", "4"], "workers", 4),
-    (["--hyperthreads"], "hyperthreads", True),
     (["-T", "/scratch"], "tmpdir", "/scratch"),
     (["-A"], "aggregate", True),
     (["-C"], "compress", True),
@@ -63,21 +62,16 @@ SCAN_REQUIRED = RUN_REQUIRED
 
 
 def test_scan_defaults():
-    """Points and block come from the yaml (`scan:`): the command line needs neither."""
+    """The points come from the yaml (`scan:`): the command line needs none."""
     a = parse("scan", SCAN_REQUIRED)
-    assert a["points"] is None and a["block"] is None and a["existing"] == []
-    assert (a["shard_id"], a["n_shards"]) == (0, 1)
+    assert a["points"] is None and a["job"] is None
     assert a["cells"] is None and a["workers"] is None
-    assert not {"part_id", "n_parts"} & set(a)
 
 
 @pytest.mark.parametrize("argv, key, value", [
     (["--points", "1024"], "points", 1024),
-    (["--block", "1"], "block", 1),
-    (["--shard-id", "2", "--n-shards", "4"], "shard_id", 2),
-    (["--shard-id", "2", "--n-shards", "4"], "n_shards", 4),
-    (["-E", "a.tsv", "-E", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
-    (["-E", "a.tsv", "b.tsv"], "existing", ["a.tsv", "b.tsv"]),
+    (["--job", "2/4"], "job", (2, 4)),
+    (["-j", "4/4"], "job", (4, 4)),
     (["-n", "10"], "cells", 10),
     (["-w", "4"], "workers", 4),
     (["-A"], "aggregate", True),
@@ -86,12 +80,11 @@ def test_scan_options(argv, key, value):
     assert parse("scan", SCAN_REQUIRED + argv)[key] == value
 
 
-def test_grid_defaults_and_parts():
+def test_grid_defaults_and_jobs():
     a = parse("grid", RUN_REQUIRED)
-    assert (a["part_id"], a["n_parts"], a["existing"]) == (0, 1, [])
-    assert not {"points", "block", "shard_id"} & set(a)
-    a = parse("grid", RUN_REQUIRED + ["--part-id", "1", "--n-parts", "3", "-n", "5"])
-    assert (a["part_id"], a["n_parts"], a["cells"]) == (1, 3, 5)
+    assert a["job"] is None and "points" not in a
+    a = parse("grid", RUN_REQUIRED + ["--job", "1/3", "-n", "5"])
+    assert (a["job"], a["cells"]) == ((1, 3), 5)
 
 
 @pytest.mark.parametrize("command", ["run", "scan", "grid"])
@@ -101,11 +94,10 @@ def test_simulations_require_their_inputs(command):
 
 
 @pytest.mark.parametrize("command, argv", [
-    ("run", ["--points", "8"]), ("run", ["--shard-id", "1"]), ("run", ["--part-id", "1"]),
-    ("run", ["-n", "ten"]), ("run", ["-w", "two"]), ("run", ["-w", "2", "--hyperthreads"]),
+    ("run", ["--points", "8"]),
+    ("run", ["-n", "ten"]), ("run", ["-w", "two"]),
     ("run", ["--no-such-option"]),
-    ("scan", ["--block", "one"]), ("scan", ["-p", "ten"]), ("scan", ["-p", "8", "--part-id", "1"]),
-    ("grid", ["-p", "8"]), ("grid", ["--shard-id", "1"]),
+    ("scan", ["-p", "ten"]), ("grid", ["-p", "8"]),
 ])
 def test_simulations_refuse_bad_values(command, argv, capsys):
     with pytest.raises(SystemExit) as exit_:
@@ -114,33 +106,20 @@ def test_simulations_refuse_bad_values(command, argv, capsys):
     assert "error" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command, argv, names", [
-    ("run", ["-m", "qmc"], ["sherpa scan", "sherpa grid"]),
-    ("scan", ["-p", "8", "-m", "qmc"], ["sherpa grid"]),
-    ("scan", ["-p", "8", "-B", "500"], ["--points"]),
-    ("scan", ["-p", "8", "--stride", "64"], ["block"]),
-    ("scan", ["-c", "8192"], ["scan: block"]),
-    ("grid", ["-m", "factorial"], ["sherpa scan"]),
-    ("grid", ["-B", "4000"], ["no cap"]),
+@pytest.mark.parametrize("command, argv", [
+    ("scan", ["--job", "0/8"]), ("scan", ["--job", "9/8"]), ("grid", ["--job", "3"]),
+    ("grid", ["--job", "a/b"]), ("grid", ["--job", "1/0"]), ("run", ["--job", "1/2"]),
 ])
-def test_old_options_name_what_replaces_them(command, argv, names, capsys):
-    """-m, -B, --stride and -c were the old way: they stop and name what to use instead."""
-    with pytest.raises(SystemExit) as exit_:
+def test_job_is_k_of_n(command, argv, capsys):
+    with pytest.raises(SystemExit):
         parse(command, RUN_REQUIRED + argv)
-    assert exit_.value.code == 2
-    err = capsys.readouterr().err
-    assert "is gone" in err and all(n in err for n in names)
+    assert "job" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command, mode", [("run", []), ("scan", ["-p", "8"]), ("grid", [])])
-@pytest.mark.parametrize("argv", [["-P", "cells"], ["-P", "datasets"], ["--parallelize-on", "cells"]])
-def test_run_refuses_the_mpi_option(command, mode, argv, capsys):
-    """-P is gone with MPI: an old command line stops with what to do instead."""
-    with pytest.raises(SystemExit) as exit_:
-        parse(command, RUN_REQUIRED + mode + argv)
-    assert exit_.value.code == 2
-    err = capsys.readouterr().err
-    assert "is gone" in err and "mpiexec" in err
+def test_options_are_not_abbreviated():
+    """--poin, --work...: one name per option."""
+    with pytest.raises(SystemExit):
+        parse("scan", SCAN_REQUIRED + ["--poin", "8"])
 
 
 def test_aggregate():
@@ -221,7 +200,7 @@ def test_unknown_command_fails(monkeypatch):
     assert exit_.value.code not in (None, 0)
 
 
-# --- scan: points from the yaml, shards, nodes --------------------------------------
+# --- scan: points from the yaml, jobs, nodes --------------------------------------
 
 def _scan_args(tmp_path, scan_block, argv=()):
     conf = tmp_path / "scan.yaml"
@@ -232,8 +211,8 @@ def _scan_args(tmp_path, scan_block, argv=()):
 @pytest.mark.parametrize("block, argv, expected", [
     ("scan: {points: 8192}\n", [], (8192, 0, 0)),
     ("scan: {points: 8192, block: 1}\n", [], (8192, 1, 8192)),
-    ("scan: {points: 8192}\n", ["--shard-id", "3", "--n-shards", "8"], (8192, 0, 3072)),
-    ("scan: {points: 8192}\n", ["-p", "16", "--block", "2"], (16, 2, 32)),
+    ("scan: {points: 8192}\n", ["--job", "4/8"], (8192, 0, 3072)),
+    ("scan: {points: 8192, block: 2}\n", ["-p", "16"], (16, 2, 32)),
 ])
 def test_scan_reads_points_and_block_in_the_yaml(tmp_path, block, argv, expected):
     from sherpa.cli.simulate import _scan_block
@@ -243,7 +222,7 @@ def test_scan_reads_points_and_block_in_the_yaml(tmp_path, block, argv, expected
 @pytest.mark.parametrize("block, argv, match", [
     ("", [], "no `scan: points:`"),
     ("scan: {points: 12000}\n", [], "8192 or 16384"),
-    ("scan: {points: 8192}\n", ["--n-shards", "6"], "4 or 8 shards"),
+    ("scan: {points: 8192}\n", ["--job", "1/6"], "4 or 8 jobs"),
 ])
 def test_scan_stops_before_writing_anything(tmp_path, block, argv, match):
     from sherpa.cli.simulate import _scan_block
@@ -251,22 +230,22 @@ def test_scan_stops_before_writing_anything(tmp_path, block, argv, match):
         _scan_block(_scan_args(tmp_path, block, argv))
 
 
-@pytest.mark.parametrize("nodes, n_splits, what, match", [
-    ("4", 1, "run", "--nodes=1"),
-    ("4", 1, "shard", "one shard per node"),
-    ("4", 8, "part", "one part per node"),
+@pytest.mark.parametrize("nodes, command, n_jobs, match", [
+    ("4", "run", 1, "--nodes=1"),
+    ("4", "scan", 1, "one per node"),
+    ("4", "grid", 8, "one per node"),
 ])
-def test_a_job_of_several_nodes_needs_one_shard_per_node(monkeypatch, nodes, n_splits, what, match):
+def test_several_nodes_need_one_job_per_node(monkeypatch, nodes, command, n_jobs, match):
     from sherpa.cli.simulate import _check_one_node
     monkeypatch.setenv("SLURM_JOB_NUM_NODES", nodes)
     with pytest.raises(ValueError, match=match):
-        _check_one_node(n_splits, what)
+        _check_one_node(command, n_jobs)
 
 
-def test_one_node_or_one_shard_per_node_passes(monkeypatch):
+def test_one_node_or_one_job_per_node_passes(monkeypatch):
     from sherpa.cli.simulate import _check_one_node
     monkeypatch.delenv("SLURM_JOB_NUM_NODES", raising=False)
     monkeypatch.delenv("SLURM_NNODES", raising=False)
-    _check_one_node(1, "run")
+    _check_one_node("run", 1)
     monkeypatch.setenv("SLURM_JOB_NUM_NODES", "4")
-    _check_one_node(4, "shard")
+    _check_one_node("scan", 4)

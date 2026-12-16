@@ -1,5 +1,5 @@
 #!/bin/bash
-# IFB core cluster: one node per job, shards and parts as a job array (300 CPUs per user).
+# IFB core cluster: one node per job, a grid or a scan as a job array (300 CPUs per user).
 # Submit it with bash/submit.sh, which checks the yaml and the number of jobs first:
 #   bash bash/submit.sh ifb/run.sh config/scan/Lys2_LY.yaml 8
 # The IFB account is read from SBATCH_ACCOUNT (bash/site.sh).

@@ -86,7 +86,7 @@ def extract_simulations(
     Extract every ``<uid>.tar`` (or legacy ``.tar.gz``) found under the given batch roots into a sibling
     ``<uid>/`` directory (in place), so the loader can read ``<uid>/records/...``
     straight from disk. Layout-agnostic: leaves are auto-detected at any nesting
-    depth (flat HPC or ``shard_*``), exactly like ``merge``.
+    depth (one batch or ``job_*``), exactly like ``merge``.
 
     By default the archive is REMOVED after a successful extraction (set
     ``keep_tar=True`` to keep it). Removal is per-archive and only happens when that

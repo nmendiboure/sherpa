@@ -24,7 +24,7 @@ _EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 # what a jointfit/pareto_<donor>.tsv can be ranked on, in the order the pipeline writes them
 OBSERVABLES = ("dlc", "dle", "4c2h", "4c4h")
 
-_PART_RE = re.compile(r"^(?:shard|part)[_-]?\d+$", re.IGNORECASE)
+_PART_RE = re.compile(r"^(?:job|shard|part)[_-]?\d+$", re.IGNORECASE)
 
 
 def _read_members(tar_path, suffixes):
@@ -48,7 +48,7 @@ def _param_leaves(root):
 
 
 def resolve_batch(batch_dir):
-    """Merge the part_*/ leaves of one archived batch -> (params, {uid: tar}, fil, donor, n_cells, dt)."""
+    """Merge the job_*/ leaves of one archived batch -> (params, {uid: tar}, fil, donor, n_cells, dt)."""
     root = Path(batch_dir).expanduser().resolve()
     leaves = _param_leaves(root)
     if not leaves:

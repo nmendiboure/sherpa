@@ -20,7 +20,7 @@ k_off1: [0.35, 0.7, 1.4]
 | Command | Parameter sets simulated with these two lists |
 |---|---|
 | `grid` | 9: all the combinations |
-| `scan` | `points` sets, spread evenly over the lists |
+| `scan` | `points` of the yaml, spread evenly over the lists |
 
 A scan covers many parameters with a few thousand sets, where a grid would need billions.
 
@@ -39,8 +39,9 @@ NAME=quick POINTS=16 EXTRA="-n 50" bash bash/run_local.sh config/scan/Lys2_LY.ya
 ```
 
 Results go to `outputs/<command>/<yaml name>/`, or `outputs/<command>/<NAME>/`. Give a quick try its
-own `NAME`: otherwise the full run would find its sets already finished and skip them. If a run is interrupted, launch the same command
-again: it resumes.
+own `NAME`: otherwise the full run would find its sets already finished and skip them.
+
+If a run is interrupted or a set fails, launch the same command again: it runs only what is missing.
 
 ### The same with `sherpa`
 
@@ -66,7 +67,8 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 | `-w N` | N cores instead of all |
 | `-C` | archive each result as `.tar` |
 | `-K` | keep the files of each cell |
-| `-p N` | scan only: N points instead of `points` |
+| `-p N` | scan only: N sets instead of the yaml's `points` |
+| `--job 3/8` | grid and scan: cut the study into 8 jobs, run the third |
 
 `sherpa run -h` lists them all.
 
@@ -105,7 +107,7 @@ bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8 4
 | jobs | 8 | number of jobs; a power of 2 for a scan |
 | at once | 4 | jobs running at the same time |
 
-Here the 8,192 sets of the scan become 8 jobs of 1,024 sets. For a `config/run/` yaml, give no
+Here the 8,192 sets of the scan become 8 jobs of 1,024 sets, in the folders `job_1` to `job_8`. For a `config/run/` yaml, give no
 number: it is one job.
 
 | Cluster | Script |
