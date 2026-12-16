@@ -19,6 +19,29 @@ SAMPLES_H = "8-mer contacted per hour"
 SAMPLES_CELL = "8-mer contacted per cell"
 
 
+def _log_axis(ax, label):
+    """A log y axis that reads within the decade. Labelled ticks as dense as the span allows
+    (1-2-3-4-5-6-8 within about a decade, 1-2-5 over two, decades only beyond), unlabelled minors
+    at every integer, and the common power of ten pulled into the axis label so the ticks are plain
+    numbers ("2", "0.5") instead of one 10^e per decade."""
+    tk = plt.matplotlib.ticker
+    lo, hi = ax.get_ylim()
+    span = np.log10(hi / lo)
+    ax.yaxis.set_minor_locator(tk.LogLocator(subs=np.arange(1.0, 10.0), numticks=40))
+    ax.yaxis.set_minor_formatter(tk.NullFormatter())
+    ax.grid(alpha=0.15, which="major", axis="y")
+    if span > 2.5:                                         # several decades: label the decades
+        ax.yaxis.set_major_locator(tk.LogLocator(numticks=40))
+        ax.yaxis.set_major_formatter(tk.LogFormatterSciNotation())
+        ax.set_ylabel(label)
+        return
+    subs = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0) if span <= 1.3 else (1.0, 2.0, 5.0)
+    e = int(np.floor(np.log10(np.sqrt(lo * hi))))         # the decade the data sits in
+    ax.yaxis.set_major_locator(tk.LogLocator(subs=subs, numticks=40))
+    ax.yaxis.set_major_formatter(tk.FuncFormatter(lambda v, _: f"{v / 10.0 ** e:.3g}"))
+    ax.set_ylabel(label if e == 0 else f"{label} ($\\times10^{{{e}}}$)")
+
+
 # =======================================================================================
 # sampling -- what the two rates deliver, and the ceiling koff1 puts on it
 # =======================================================================================
@@ -189,29 +212,6 @@ def fig_tradeoff(df, x, y, outdir, fmt):
 # =======================================================================================
 # turnover -- where a sample goes, and what koff1 buys
 # =======================================================================================
-def _log_axis(ax, label):
-    """A log y axis that reads within the decade. Labelled ticks as dense as the span allows
-    (1-2-3-4-5-6-8 within about a decade, 1-2-5 over two, decades only beyond), unlabelled minors
-    at every integer, and the common power of ten pulled into the axis label so the ticks are plain
-    numbers ("2", "0.5") instead of one 10^e per decade."""
-    tk = plt.matplotlib.ticker
-    lo, hi = ax.get_ylim()
-    span = np.log10(hi / lo)
-    ax.yaxis.set_minor_locator(tk.LogLocator(subs=np.arange(1.0, 10.0), numticks=40))
-    ax.yaxis.set_minor_formatter(tk.NullFormatter())
-    ax.grid(alpha=0.15, which="major", axis="y")
-    if span > 2.5:                                         # several decades: label the decades
-        ax.yaxis.set_major_locator(tk.LogLocator(numticks=40))
-        ax.yaxis.set_major_formatter(tk.LogFormatterSciNotation())
-        ax.set_ylabel(label)
-        return
-    subs = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0) if span <= 1.3 else (1.0, 2.0, 5.0)
-    e = int(np.floor(np.log10(np.sqrt(lo * hi))))         # the decade the data sits in
-    ax.yaxis.set_major_locator(tk.LogLocator(subs=subs, numticks=40))
-    ax.yaxis.set_major_formatter(tk.FuncFormatter(lambda v, _: f"{v / 10.0 ** e:.3g}"))
-    ax.set_ylabel(label if e == 0 else f"{label} ($\\times10^{{{e}}}$)")
-
-
 def _accepted_span(ax, best, y, label=None):
     # the koff1 interval spanned by the k best-fitting theta: a wash, and dashed edges that
     # still read on top of a filled panel

@@ -211,36 +211,6 @@ def best_fits_grids(D, out) -> list[Path]:
     return made
 
 
-def fourc_agreement(D, out) -> list[Path]:
-    """4C agreement, one point per chromosome, against the identity line -- both timepoints on one
-    axis so the 2 h and 4 h profiles are read together.
-
-    Both axes carry what the 4C chi^2 scores: the share of the break's contacts landing on each
-    chromosome, after the donor region is neutralised on both sides and the profile renormalised.
-    The 16 shares sum to one, so a point above the line is over-contacted AT THE EXPENSE OF the
-    others. The diamond is the DSB-carrying chromosome (the intra contacts), the dots are the 15
-    inter ones. That split is the mobility read-out: a filament that stays put keeps intra high, a
-    filament that explores spends it on the dots. Colour is the timepoint (green 2 h, pink 4 h),
-    shape is intra (diamond) versus inter (dot); the two timepoints share one identity line and one
-    pair of limits, so a shift with time shows up as a shift against the SAME reference.
-
-    Each timepoint shows its OWN best sim (uid and chi^2 named top left); fourc_agreement_joint
-    shows the one sim that fits both at once.
-    """
-    return _fourc_agreement(D.get("fourc") or [], out / "fourc_agreement.pdf",
-                            title="4C contact share", name_sims=True)
-
-
-def fourc_agreement_joint(D, out) -> list[Path]:
-    """fourc_agreement for ONE sim at every timepoint: the one minimising d_4c2h + d_4c4h. A
-    sim that fits 2 h only by missing 4 h (or the reverse) loses here to one that fits both."""
-    chans = D.get("fourc_joint") or []
-    if not chans:
-        return []
-    # the paper names the batch ("of B4"); the bundle only knows its directory, so that stays manual
-    return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
-                            title="4C contact share, joint best fit")
-
 
 def _fourc_agreement(chans, path: Path, *, title: str, name_sims: bool = False) -> list[Path]:
     if not chans:
@@ -289,6 +259,37 @@ def _fourc_agreement(chans, path: Path, *, title: str, name_sims: bool = False) 
     for s_ in ("top", "right"):
         ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
     return [save(fig, path)]
+
+
+def fourc_agreement(D, out) -> list[Path]:
+    """4C agreement, one point per chromosome, against the identity line -- both timepoints on one
+    axis so the 2 h and 4 h profiles are read together.
+
+    Both axes carry what the 4C chi^2 scores: the share of the break's contacts landing on each
+    chromosome, after the donor region is neutralised on both sides and the profile renormalised.
+    The 16 shares sum to one, so a point above the line is over-contacted AT THE EXPENSE OF the
+    others. The diamond is the DSB-carrying chromosome (the intra contacts), the dots are the 15
+    inter ones. That split is the mobility read-out: a filament that stays put keeps intra high, a
+    filament that explores spends it on the dots. Colour is the timepoint (green 2 h, pink 4 h),
+    shape is intra (diamond) versus inter (dot); the two timepoints share one identity line and one
+    pair of limits, so a shift with time shows up as a shift against the SAME reference.
+
+    Each timepoint shows its OWN best sim (uid and chi^2 named top left); fourc_agreement_joint
+    shows the one sim that fits both at once.
+    """
+    return _fourc_agreement(D.get("fourc") or [], out / "fourc_agreement.pdf",
+                            title="4C contact share", name_sims=True)
+
+
+def fourc_agreement_joint(D, out) -> list[Path]:
+    """fourc_agreement for ONE sim at every timepoint: the one minimising d_4c2h + d_4c4h. A
+    sim that fits 2 h only by missing 4 h (or the reverse) loses here to one that fits both."""
+    chans = D.get("fourc_joint") or []
+    if not chans:
+        return []
+    # the paper names the batch ("of B4"); the bundle only knows its directory, so that stays manual
+    return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
+                            title="4C contact share, joint best fit")
 
 
 def fourc_profile(D, out) -> list[Path]:

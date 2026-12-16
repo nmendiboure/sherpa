@@ -252,26 +252,6 @@ def _density_legend(views, rows, *, per_observable: bool) -> list:
     return h
 
 
-def accepted_density_by_construct(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
-    """One panel per parameter: where the accepted theta of each construct (its observables
-    jointly) and of all constructs together lie, as a density over the tested range, drawn over the
-    density of every tested theta (grey).
-
-    A ridge that follows the grey: that set leaves the parameter free. A ridge with a bump: the
-    data favour that region. `all` keeps only theta accepted by every observable, so its bump
-    sits where the constructs' ridges overlap -- including in their tails. Panels ordered as
-    constraint_map (z of `all`); a parameter name in black is pinned by `all`, in grey left free.
-    Marginals only: a pair constrained through its ratio can look free here (sloppy_spectrum)."""
-    return _density_sheet(views, D, out, per_observable=False,
-                          name="accepted_density_by_construct.pdf")
-
-
-def accepted_density_by_observable(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
-    """As accepted_density_by_construct, with every observable of every construct alone as an
-    outline (DLC solid, DLE dashed, in the construct's hue) above that construct's joint ridge."""
-    return _density_sheet(views, D, out, per_observable=True,
-                          name="accepted_density_by_observable.pdf")
-
 
 def _density_sheet(views, D, out, *, per_observable: bool, name: str) -> List[Path]:
     acc, ents = D.get("accepted_by_set") or {}, D.get("ents") or {}
@@ -324,3 +304,24 @@ def _density_sheet(views, D, out, *, per_observable: bool, name: str) -> List[Pa
                loc="outside upper center", ncol=6 if per_observable else 4, fontsize=8,
                frameon=False)
     return [save(fig, out / name)]
+
+
+def accepted_density_by_construct(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
+    """One panel per parameter: where the accepted theta of each construct (its observables
+    jointly) and of all constructs together lie, as a density over the tested range, drawn over the
+    density of every tested theta (grey).
+
+    A ridge that follows the grey: that set leaves the parameter free. A ridge with a bump: the
+    data favour that region. `all` keeps only theta accepted by every observable, so its bump
+    sits where the constructs' ridges overlap -- including in their tails. Panels ordered as
+    constraint_map (z of `all`); a parameter name in black is pinned by `all`, in grey left free.
+    Marginals only: a pair constrained through its ratio can look free here (sloppy_spectrum)."""
+    return _density_sheet(views, D, out, per_observable=False,
+                          name="accepted_density_by_construct.pdf")
+
+
+def accepted_density_by_observable(views: Sequence[CalibView], D: Dict, out: Path) -> List[Path]:
+    """As accepted_density_by_construct, with every observable of every construct alone as an
+    outline (DLC solid, DLE dashed, in the construct's hue) above that construct's joint ridge."""
+    return _density_sheet(views, D, out, per_observable=True,
+                          name="accepted_density_by_observable.pdf")

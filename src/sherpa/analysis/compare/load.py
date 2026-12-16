@@ -175,32 +175,6 @@ def load_batch(calib_dir, cfg) -> BatchView:
     )
 
 
-def load_all(cfg) -> List[BatchView]:
-    """Every batch, in the order given on the command line -- which IS the chain order (batch 1
-    then batch 2 then batch 3 ...), because every figure reads left to right as "what the previous
-    batch taught us".
-
-    Labelled B1, B2, ..., Bn by that same order unless --labels overrides it: a label guessed out
-    of the directory name works for as long as every directory happens to carry one and no two
-    collide, and silently stops working the day a batch does not fit the pattern -- B1..Bn always
-    works, for any number of batches, whatever they are called on disk."""
-    views = [load_batch(c, cfg) for c in cfg.calib_dirs]
-    if cfg.labels:
-        if len(cfg.labels) != len(views):
-            raise ValueError(f"--labels has {len(cfg.labels)} entries for {len(views)} batches")
-        for v, lab in zip(views, cfg.labels):
-            v.label = str(lab)
-    else:
-        for v, lab in zip(views, chain_labels(len(views))):
-            v.label = lab
-    if len({v.label for v in views}) != len(views):
-        raise ValueError(f"batch labels are not unique: {[v.label for v in views]}; pass --labels")
-    _check_comparable(views)
-    for v in views:
-        log("INFO", v.label, f"{v.n_sims} sims · donor={v.donor} · n_cells={v.n_cells} · "
-                             f"channels={list(v.channels)} · {len(v.changing)} varying parameters")
-    return views
-
 
 def _check_comparable(views: Sequence[BatchView]) -> None:
     """Refuse to draw two batches on one axis unless they were scored against the same
@@ -244,6 +218,33 @@ def _check_comparable(views: Sequence[BatchView]) -> None:
     if len(set(chans.values())) > 1:
         log("WARN", "CMP", f"not every batch scored the same observables {chans}: only the "
                            f"observables common to all are compared")
+
+
+def load_all(cfg) -> List[BatchView]:
+    """Every batch, in the order given on the command line -- which IS the chain order (batch 1
+    then batch 2 then batch 3 ...), because every figure reads left to right as "what the previous
+    batch taught us".
+
+    Labelled B1, B2, ..., Bn by that same order unless --labels overrides it: a label guessed out
+    of the directory name works for as long as every directory happens to carry one and no two
+    collide, and silently stops working the day a batch does not fit the pattern -- B1..Bn always
+    works, for any number of batches, whatever they are called on disk."""
+    views = [load_batch(c, cfg) for c in cfg.calib_dirs]
+    if cfg.labels:
+        if len(cfg.labels) != len(views):
+            raise ValueError(f"--labels has {len(cfg.labels)} entries for {len(views)} batches")
+        for v, lab in zip(views, cfg.labels):
+            v.label = str(lab)
+    else:
+        for v, lab in zip(views, chain_labels(len(views))):
+            v.label = lab
+    if len({v.label for v in views}) != len(views):
+        raise ValueError(f"batch labels are not unique: {[v.label for v in views]}; pass --labels")
+    _check_comparable(views)
+    for v in views:
+        log("INFO", v.label, f"{v.n_sims} sims · donor={v.donor} · n_cells={v.n_cells} · "
+                             f"channels={list(v.channels)} · {len(v.changing)} varying parameters")
+    return views
 
 
 def common_channels(views: Sequence[BatchView]) -> List[str]:

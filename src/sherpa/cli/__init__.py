@@ -1,6 +1,6 @@
 """The `sherpa` command line: one subcommand per class of COMMANDS.
 
-The commands live by theme: simulate.py (kmerize, run, scan, grid, profile), records.py (aggregate, compress,
+The commands live by theme: simulate.py (kmerize, run, grid, scan, profile), records.py (aggregate, compress,
 extract, merge), analyse.py (importance, calibrate, compare, combine); base.py holds what they share.
 """
 
@@ -27,8 +27,8 @@ many of them at once; then importance and calibrate on a scan.
 COMMANDS: dict[str, type[AbstractCommand]] = {
     "kmerize": Kmerize,
     "run": Run,
-    "scan": Scan,
     "grid": Grid,
+    "scan": Scan,
     "profile": Profile,
     "aggregate": Aggregate,
     "compress": Compress,

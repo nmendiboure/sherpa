@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sherpa.records.layout import discover_sim_leaves, scan_leaf_sims
 
 
+
 def compress(folder: str, rm: bool = False):
     """Bundle the outputs of the simulation into an uncompressed .tar archive.
 
@@ -33,8 +34,88 @@ def compress(folder: str, rm: bool = False):
           f"archived to {folder}.tar in {elapsed:.2f} s", flush=True)
 
 
+def rmtree(path: str):
+    # Check if the path exists to avoid unnecessary errors from 'rm'.
+    # os.path.lexists() is used to correctly handle broken symbolic links.
+    if not os.path.lexists(path):
+        print(f"[UTL] :: [INFO ] : Path does not exist, nothing to delete: {path}")
+        return
+
+    print(f"[UTL] :: [INFO ] : Deleting : {path}", flush=True)
+    start_time = time.time()
+
+    try:
+        # Build the command. Using a list avoids shell injection vulnerabilities.
+        command = ["rm", "-rf", path]
+
+        # Execute the command.
+        # check=True will raise a CalledProcessError if 'rm' returns a non-zero exit code.
+        # This provides basic error handling.
+        subprocess.run(command, check=True)
+
+        end_time = time.time()
+        duration_ms = (end_time - start_time) * 1000
+        print(f"[UTL] :: [INFO ] : Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
+
+    except subprocess.CalledProcessError as e:
+        print(f"[UTL] :: [ERROR] :  Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
+        print(f"[UTL] :: [ERROR] : Stderr: {e.stderr}", flush=True)
+    except FileNotFoundError:
+        # This can happen if the 'rm' command itself is not found in the system's PATH.
+        print(f"[UTL] :: [ERROR] : 'rm' command not found. This function requires a Unix-like environment.", flush=True)
+    except Exception as e:
+        # Catch any other unexpected errors.
+        print(f"[UTL] :: [ERROR] : An unexpected error occurred: {e}", flush=True)
 
 
+def write_extract_script(path: str) -> None:
+    """
+    Write a bash script to extract all .tar / .tar.gz archives in parallel, each into its own folder.
+    """
+    script = """
+
+#!/bin/bash
+
+# Extract all .tar / .tar.gz archives in parallel, each into its own folder (named after the archive)
+
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <directory_with_archives> <number_of_threads>"
+  exit 1
+fi
+
+SOURCE_DIR=$1
+THREADS=$2
+
+PARALLEL_BIN=$(which parallel)
+
+if [ -z "$PARALLEL_BIN" ]; then
+  echo "Error: GNU parallel is not installed or not in PATH."
+  exit 2
+fi
+
+if [ ! -d "$SOURCE_DIR" ]; then
+  echo "Error: Directory '$SOURCE_DIR' does not exist."
+  exit 3
+fi
+
+echo "Extracting archives from '$SOURCE_DIR' using $THREADS threads."
+
+cd "$SOURCE_DIR" || exit 4
+
+ls *.tar *.tar.gz 2> /dev/null | "$PARALLEL_BIN" -j "$THREADS" --eta '
+  folder=$(basename {})
+  folder=${folder%.tar.gz}
+  folder=${folder%.tar}
+  mkdir -p "$folder"
+  tar -xf {} -C "$folder"
+'
+
+echo "Extraction completed."
+
+"""
+
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(script)
 
 
 def _extract_archive(archive_path: str, dest_dir: str) -> None:
@@ -141,87 +222,3 @@ def extract_simulations(
     return {"n_tasks": len(tasks), "n_ok": n_ok, "n_failed": n_fail,
             "n_tar_removed": n_removed, "n_no_archive": n_no_archive,
             "keep_tar": bool(keep_tar)}
-
-
-def rmtree(path: str):
-    # Check if the path exists to avoid unnecessary errors from 'rm'.
-    # os.path.lexists() is used to correctly handle broken symbolic links.
-    if not os.path.lexists(path):
-        print(f"[UTL] :: [INFO ] : Path does not exist, nothing to delete: {path}")
-        return
-
-    print(f"[UTL] :: [INFO ] : Deleting : {path}", flush=True)
-    start_time = time.time()
-
-    try:
-        # Build the command. Using a list avoids shell injection vulnerabilities.
-        command = ["rm", "-rf", path]
-
-        # Execute the command.
-        # check=True will raise a CalledProcessError if 'rm' returns a non-zero exit code.
-        # This provides basic error handling.
-        subprocess.run(command, check=True)
-
-        end_time = time.time()
-        duration_ms = (end_time - start_time) * 1000
-        print(f"[UTL] :: [INFO ] : Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
-
-    except subprocess.CalledProcessError as e:
-        print(f"[UTL] :: [ERROR] :  Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
-        print(f"[UTL] :: [ERROR] : Stderr: {e.stderr}", flush=True)
-    except FileNotFoundError:
-        # This can happen if the 'rm' command itself is not found in the system's PATH.
-        print(f"[UTL] :: [ERROR] : 'rm' command not found. This function requires a Unix-like environment.", flush=True)
-    except Exception as e:
-        # Catch any other unexpected errors.
-        print(f"[UTL] :: [ERROR] : An unexpected error occurred: {e}", flush=True)
-
-
-def write_extract_script(path: str) -> None:
-    """
-    Write a bash script to extract all .tar / .tar.gz archives in parallel, each into its own folder.
-    """
-    script = """
-
-#!/bin/bash
-
-# Extract all .tar / .tar.gz archives in parallel, each into its own folder (named after the archive)
-
-if [ "$#" -ne 2 ]; then
-  echo "Usage: $0 <directory_with_archives> <number_of_threads>"
-  exit 1
-fi
-
-SOURCE_DIR=$1
-THREADS=$2
-
-PARALLEL_BIN=$(which parallel)
-
-if [ -z "$PARALLEL_BIN" ]; then
-  echo "Error: GNU parallel is not installed or not in PATH."
-  exit 2
-fi
-
-if [ ! -d "$SOURCE_DIR" ]; then
-  echo "Error: Directory '$SOURCE_DIR' does not exist."
-  exit 3
-fi
-
-echo "Extracting archives from '$SOURCE_DIR' using $THREADS threads."
-
-cd "$SOURCE_DIR" || exit 4
-
-ls *.tar *.tar.gz 2> /dev/null | "$PARALLEL_BIN" -j "$THREADS" --eta '
-  folder=$(basename {})
-  folder=${folder%.tar.gz}
-  folder=${folder%.tar}
-  mkdir -p "$folder"
-  tar -xf {} -C "$folder"
-'
-
-echo "Extraction completed."
-
-"""
-
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(script)

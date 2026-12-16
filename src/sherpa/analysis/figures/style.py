@@ -241,6 +241,15 @@ def slug(text: str) -> str:
     return out.strip("-")
 
 
+
+def colorbar(fig, mappable, ax, cax, label) -> None:
+    cb = fig.colorbar(mappable, cax=cax, ax=None if cax is not None else ax, fraction=0.024,
+                      pad=0.013)
+    cb.set_label(label, fontsize=8.5)
+    cb.ax.tick_params(labelsize=8)
+    cb.outline.set_visible(False)
+
+
 def new_figure(width: float, height: float, *, colorbar: bool = False):
     """One figure, one axes, at the size the caller asks for. Returns (fig, ax, cax); cax is None
     unless a colorbar was requested, in which case it is a narrow column INSIDE the grid so that
@@ -261,14 +270,6 @@ def new_sheet(ncols: int, nrows: int, *, panel: tuple[float, float] = (2.60, 2.0
     fig, axes = plt.subplots(nrows, ncols, figsize=(panel[0] * ncols, panel[1] * nrows),
                              squeeze=False, sharex=True, sharey=True, layout="constrained")
     return fig, [a for row in axes for a in row]
-
-
-def colorbar(fig, mappable, ax, cax, label) -> None:
-    cb = fig.colorbar(mappable, cax=cax, ax=None if cax is not None else ax, fraction=0.024,
-                      pad=0.013)
-    cb.set_label(label, fontsize=8.5)
-    cb.ax.tick_params(labelsize=8)
-    cb.outline.set_visible(False)
 
 
 def tidy(ax, *, grid_axis: str | None = None) -> None:

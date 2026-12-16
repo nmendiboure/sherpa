@@ -280,6 +280,23 @@ class Simu:
         self._seeding(params)
         self._build(dataset)
 
+
+    def _seeding(self, parameters: dict):
+        if "force_seed" in parameters:
+            self.seed = parameters["force_seed"]
+        else:
+            seed0 = int(parameters["seed_zero"])
+            uid_int = design.uid_to_seed_int(self.uid)
+            # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
+            # statistically independent streams even for adjacent (uid, cell_id).
+            # MT19937 backs np.random / random, so the scalar hot-path draws are
+            # unchanged.
+            ss = np.random.SeedSequence([seed0, uid_int, int(self.cell_id)])
+            self.seed = int(ss.generate_state(1, dtype=np.uint32)[0])
+
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
     def _build(self, dataset: dict) -> None:
         # ------------------------------------------------------------------
         # Basic validation / normalization
@@ -387,23 +404,6 @@ class Simu:
         same expression; this is the readable copy, used once at onset."""
         exposed = int(self.v_resec * self.time_grid.dt_minutes * steps_since_cut)
         return max(self.filament.size - exposed, 0)
-
-
-    def _seeding(self, parameters: dict):
-        if "force_seed" in parameters:
-            self.seed = parameters["force_seed"]
-        else:
-            seed0 = int(parameters["seed_zero"])
-            uid_int = design.uid_to_seed_int(self.uid)
-            # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
-            # statistically independent streams even for adjacent (uid, cell_id).
-            # MT19937 backs np.random / random, so the scalar hot-path draws are
-            # unchanged.
-            ss = np.random.SeedSequence([seed0, uid_int, int(self.cell_id)])
-            self.seed = int(ss.generate_state(1, dtype=np.uint32)[0])
-
-        np.random.seed(self.seed)
-        random.seed(self.seed)
 
     def run(self):
         """

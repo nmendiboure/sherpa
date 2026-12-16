@@ -10,6 +10,7 @@ import sherpa.records.merge as merging
 from sherpa.cli.base import AbstractCommand
 
 
+
 class Aggregate(AbstractCommand):
     """
     Pool the cells of one simulation into records/aggregated/ and draw its figures.
@@ -61,46 +62,6 @@ class Compress(AbstractCommand):
         print(f"[CMD] :: [DONE ] : Compression completed.")
 
 
-class Merge(AbstractCommand):
-    """
-    Merge multiple batches of simulations into a single analysis-ready directory.
-
-    Simulations are NOT relocated. A manifest.tsv records, per uid, the absolute
-    sim_path of its extracted <uid>/ directory plus provenance (batch, job). The final completed_datasets.tsv is the concatenation of every
-    leaf's completed_datasets.tsv.
-
-    Run `sherpa extract` first: the loader reads each sim from its <uid>/ directory.
-    Leaf batches are auto-detected under each -b directory whatever the nesting depth
-    (one run, or the job_*/ folders of a grid or a scan).
-    """
-
-    summary = "merge batches or jobs into one analysis-ready directory (manifest.tsv)"
-
-    @staticmethod
-    def add_arguments(p):
-        p.add_argument("-o", "--output", required=True,
-                       help="directory of the merged batch: completed_datasets.tsv, "
-                            "parameters_space.tsv, manifest.tsv, config.yaml")
-        p.add_argument("-b", "--batch", required=True, nargs="+", action="extend",
-                       metavar="BATCH_DIR",
-                       help="batch directories to merge (-b A B or -b A -b B), each scanned "
-                            "recursively for its leaf batches")
-
-    def execute(self):
-        outdir     = self.args.output
-        batch_dirs = self.args.batch
-
-        if not outdir:
-            raise ValueError("You must provide an output directory with -o / --output.")
-        if not batch_dirs:
-            raise ValueError("You must provide at least one batch directory with -b / --batch.")
-
-        merging.merge_simulations(
-            batch_roots=[os.path.abspath(b) for b in batch_dirs],
-            output_dir=outdir,
-        )
-
-
 class Extract(AbstractCommand):
     """
     Extract <uid>.tar simulation archives (or older <uid>.tar.gz) in place, each into a sibling <uid>/
@@ -140,4 +101,44 @@ class Extract(AbstractCommand):
             batch_roots=[os.path.abspath(b) for b in batch_dirs],
             keep_tar=keep_tar,
             workers=workers,
+        )
+
+
+class Merge(AbstractCommand):
+    """
+    Merge multiple batches of simulations into a single analysis-ready directory.
+
+    Simulations are NOT relocated. A manifest.tsv records, per uid, the absolute
+    sim_path of its extracted <uid>/ directory plus provenance (batch, job). The final completed_datasets.tsv is the concatenation of every
+    leaf's completed_datasets.tsv.
+
+    Run `sherpa extract` first: the loader reads each sim from its <uid>/ directory.
+    Leaf batches are auto-detected under each -b directory whatever the nesting depth
+    (one run, or the job_*/ folders of a grid or a scan).
+    """
+
+    summary = "merge batches or jobs into one analysis-ready directory (manifest.tsv)"
+
+    @staticmethod
+    def add_arguments(p):
+        p.add_argument("-o", "--output", required=True,
+                       help="directory of the merged batch: completed_datasets.tsv, "
+                            "parameters_space.tsv, manifest.tsv, config.yaml")
+        p.add_argument("-b", "--batch", required=True, nargs="+", action="extend",
+                       metavar="BATCH_DIR",
+                       help="batch directories to merge (-b A B or -b A -b B), each scanned "
+                            "recursively for its leaf batches")
+
+    def execute(self):
+        outdir     = self.args.output
+        batch_dirs = self.args.batch
+
+        if not outdir:
+            raise ValueError("You must provide an output directory with -o / --output.")
+        if not batch_dirs:
+            raise ValueError("You must provide at least one batch directory with -b / --batch.")
+
+        merging.merge_simulations(
+            batch_roots=[os.path.abspath(b) for b in batch_dirs],
+            output_dir=outdir,
         )

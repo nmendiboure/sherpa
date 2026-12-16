@@ -148,6 +148,24 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     return changing_params
 
 
+
+# Keys that must not feed the simulation UID hash.
+# - ``n_timepoints`` is now derived from (n_hours, dt) by TimeGrid; hashing
+#   it would double-count the time-discretization choice and conflict with
+#   the dataset-level merge logic. ``n_hours`` and ``dt`` remain hashed as
+#   primary inputs.
+_UID_IGNORE_KEYS = {
+    "n_cells",
+    "seed_zero",
+    "capture_every",
+    "capture_every_min",
+    "force_seed",
+    "ksize",
+    "binning",
+    "n_timepoints",
+}
+
+
 def get_unique_hashuid(data: dict, size: int = 16, used: set = None) -> str:
     """Return a hex string UID of `size` characters derived from `data`.
 
@@ -176,23 +194,6 @@ def uid_to_seed_int(uid: str) -> int:
     return int(uid[:8], 16)
 
 
-# Keys that must not feed the simulation UID hash.
-# - ``n_timepoints`` is now derived from (n_hours, dt) by TimeGrid; hashing
-#   it would double-count the time-discretization choice and conflict with
-#   the dataset-level merge logic. ``n_hours`` and ``dt`` remain hashed as
-#   primary inputs.
-_UID_IGNORE_KEYS = {
-    "n_cells",
-    "seed_zero",
-    "capture_every",
-    "capture_every_min",
-    "force_seed",
-    "ksize",
-    "binning",
-    "n_timepoints",
-}
-
-
 def _sanitize_param(k, v):
     if k in DF_PARAMS.index:
         if DF_PARAMS.loc[k, "type"] == "int":
@@ -213,16 +214,6 @@ def _coherent(params: dict) -> bool:
     frags_on_move and dloops_on_move."""
     return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")
 
-
-def _u_to_index(u: float, m: int) -> int:
-    """Map u in [0, 1) to an index in [0, m-1] without bias."""
-    # QMC sample is in [0,1), but be defensive
-    if u <= 0.0:
-        return 0
-    if u >= 1.0:
-        u = np.nextafter(1.0, 0.0)
-    idx = int(u * m)
-    return min(max(idx, 0), m - 1)
 
 
 def _next_pow2(n: int) -> int:
@@ -275,6 +266,17 @@ def check_sobol_block(n_points: int, cursor_start: int = 0) -> None:
     if cursor_start < 0 or cursor_start % n_points:
         raise ValueError(f"a Sobol block of {n_points} points must start at a multiple of "
                          f"{n_points} (got {cursor_start})")
+
+
+def _u_to_index(u: float, m: int) -> int:
+    """Map u in [0, 1) to an index in [0, m-1] without bias."""
+    # QMC sample is in [0,1), but be defensive
+    if u <= 0.0:
+        return 0
+    if u >= 1.0:
+        u = np.nextafter(1.0, 0.0)
+    idx = int(u * m)
+    return min(max(idx, 0), m - 1)
 
 
 def _qmc_grid_sampling(

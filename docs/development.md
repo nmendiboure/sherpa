@@ -25,6 +25,14 @@
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
 
+To understand the model, read in this order:
+
+1. [model.md](model.md): the steps of one cell;
+2. `_run` in `model/simulation.py`: the loop over time;
+3. `model/filament.py`: the events, in the order of the steps of model.md.
+
+In the other files, the small functions come first and the main one last.
+
 ## Adding a parameter
 
 1. Read it in the class that uses it.

@@ -1,7 +1,8 @@
 """The filament: the resected 3' ssDNA tail, Rad51-coated, searching the genome for homology.
 
 The class holds the state of one cell's filament and its events (kon, koff1, kdloop, koff2,
-kclip, kdext, elongation, moves). What it reads but does not own lives beside it:
+kclip, kdext, elongation, moves), in the order of the steps of docs/model.md. What it reads but
+does not own lives beside it:
 
     sites.py      which k-mer sites are free (SiteMap)
     pairs.py      the (site, genomic locus) association table kon draws from (PairTable)
@@ -295,24 +296,10 @@ class Filament:
             flt_name=self.name,
         )
 
-    # -------------------------------------------------------------------------
-    # Template finalization helpers
-    # -------------------------------------------------------------------------
 
-    def freeze_shared_arrays(self) -> None:
-        """
-        Mark the large shared arrays read-only once the template is built, so
-        that a replicate cannot mutate data every other replicate sees.
-
-        Defence in depth only: the read-only flag does not survive pickling, so a
-        worker that unpickles its copy (spawn, outside Linux) gets writable arrays.
-        """
-        for arr in (self.hicmap, self.pairs.bin_pairs):
-            if arr.size > 0:
-                arr.setflags(write=False)
-    # -------------------------------------------------------------------------
-    # Shared-data setters
-    # -------------------------------------------------------------------------
+    # ----------------------------------------------------------------------
+    # Shared template: built once, read by every cell
+    # ----------------------------------------------------------------------
     def setup_shared_data(
             self,
             *,
@@ -373,10 +360,21 @@ class Filament:
         """
         self.rates = rts.Rates(ksize=self.ksize, size=self.size, **params)
 
-    # -------------------------------------------------------------------------
-    # Replicate constructor
-    # -------------------------------------------------------------------------
+    def freeze_shared_arrays(self) -> None:
+        """
+        Mark the large shared arrays read-only once the template is built, so
+        that a replicate cannot mutate data every other replicate sees.
 
+        Defence in depth only: the read-only flag does not survive pickling, so a
+        worker that unpickles its copy (spawn, outside Linux) gets writable arrays.
+        """
+        for arr in (self.hicmap, self.pairs.bin_pairs):
+            if arr.size > 0:
+                arr.setflags(write=False)
+
+    # ----------------------------------------------------------------------
+    # One cell's copy
+    # ----------------------------------------------------------------------
     def spawn_replicate(self) -> "Filament":
         """
         Create a fresh per-simulation replicate.
@@ -410,36 +408,325 @@ class Filament:
         new._reset_runtime_state()
         return new
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-    def _add_dloop(self, dloop: jt.Dloop) -> None:
-        """Register a D-loop, keyed by its monotonic uid. Every live D-loop is
-        nascent (koff2 vs kdext) until it reverses or is extended (kdext)."""
-        self.dloops[dloop.uid] = dloop
-        self._dloop_nascent.add(dloop.uid)
+    # ----------------------------------------------------------------------
+    # 1. Onset: the Rdh54 map and the resection front
+    # ----------------------------------------------------------------------
+    def place_rdh54(self) -> None:
+        """Draw this cell's Rdh54 map, fixed for its whole life: a Poisson
+        process of rdh54_per_kb over the tail, so every D-loop of the cell sees
+        the same roadblocks. Call after seeding."""
+        n = np.random.poisson(self.size * self.rates.rdh54_per_kb / 1000.0)
+        self._rdh54 = np.sort(np.random.randint(0, self.size, n)).tolist()
 
-    def _next_dloop_uid(self) -> int:
-        """Hand out the next D-loop id: 0, 1, 2, ...
+    @property
+    def resection_front(self) -> int:
+        """The Exo1 resection front, held by the site map: nt [0, front) are still duplex."""
+        return self.sites.front
 
-        Deliberately NOT the start position, unlike fragments. The tracker keeps
-        one record per D-loop for the whole life of the cell, dead ones included
-        (they are what summarize() and the JSON export read), so an id has to
-        stay unique over TIME, not just among the D-loops currently alive. Start
-        positions do get reused: a joint reverses and another forms at the same
-        place later, which happens in essentially every cell. Keying on position
-        would silently overwrite the earlier record.
+    @resection_front.setter
+    def resection_front(self, front: int) -> None:
+        self.sites.front = front
+
+    def advance_resection(self, new_front: int) -> None:
+        """Move the resection front 5' to `new_front` (SiteMap.advance_resection)."""
+        self.sites.advance_resection(new_front)
+
+    # ----------------------------------------------------------------------
+    # 2. Mobility
+    # ----------------------------------------------------------------------
+    def move(self, new_bin_id: int, force: bool = False) -> None:
         """
-        uid = self._dloop_uid_counter
-        self._dloop_uid_counter += 1
-        return uid
+        Relocate the filament to a new Hi-C bin.
 
-    def _add_fragment(self, fragment: jt.Fragment) -> None:
-        """Register a new fragment. `_fragment_ids` mirrors the keys of
-        `fragments`, because _floyd_sample needs O(1) access BY INDEX and a
-        plain dict cannot do that."""
-        self.fragments[fragment.uid] = fragment
-        self._fragment_ids.add(fragment.uid)
+        The bin sets which contacts are likely, so moving means swapping the
+        viewpoint row and rebuilding the donor-bin sampling law. O(n_bins), and
+        independent of both filament length and genome-wide k-mer counts.
+        Nothing is cached per visited bin, so memory does not grow with the
+        number of relocations.
+        """
+
+        if new_bin_id == self.current_bin_id and not force:
+            return
+
+        self.current_bin_id = new_bin_id
+        self.viewpoint = self.hicmap[new_bin_id, :]
+        self._rebuild_bin_cdf()
+
+    def shed(
+            self,
+            t: int,
+            tracker: tr.Tracker,
+            *,
+            frags: bool,
+            dloops: bool,
+    ) -> None:
+
+        """Clear filament state on a relocation.
+
+        Models how much of the search is lost when the filament moves to a new
+        genomic neighbourhood:
+          frags  : the fragments (synaptic complexes) dissociate -- in effect a
+                   koff1 paid on every move (YAML frags_on_move: drop);
+          dloops : the D-loops dissociate too, booked as koff2 (YAML
+                   dloops_on_move: drop). With keep they stay on their donor and
+                   go on (koff2, kclip, kdext) while the filament searches
+                   elsewhere; with anchor the filament does not jump at all.
+
+        NOTE: this empties `fragments` / `dloops` wholesale rather than going
+        through _remove_fragment / _remove_dloop_by_uid, so every structure
+        mirroring them must be cleared by hand below. Add a new pool to the
+        class and you must clear it here too.
+        """
+        if not (frags or dloops):
+            return
+
+        if frags:
+            for frag in self.fragments.values():
+                tracker.remove_fragment(t, frag.donor_id, frag.size)
+            self.fragments = {}
+            self._fragment_ids.clear()
+            self._extending.clear()
+
+        # Each D-loop torn down here is booked as a koff2 reversal, so that the
+        # counter stays a count of reversals however they were caused.
+        if dloops:
+            for dlp in self.dloops.values():
+                tracker.counter["n_koff2"] += 1
+                tracker.remove_dloop(t, dlp.donor_id, dlp.size)
+                rec = tracker.dloops[dlp.uid]
+                rec["t_disruption"] = t
+                rec["period"] = t - rec["t_creation"] + 1
+            self.dloops = {}
+            self._dloop_nascent.clear()
+
+        self.update_open_sites_full()
+
+    def _rebuild_bin_cdf(self) -> None:
+        """Rebuild the donor-bin sampling law: cumsum(viewpoint * pairs-per-bin).
+
+        Do not convert the result to ndarray: kon searches it thousands of times
+        between two moves, and bisect_right on a list is several times faster
+        there than numpy's scalar searchsorted.
+        """
+        w = self._bin_w
+        np.multiply(self.viewpoint, self.pairs.bin_pairs, out=w)
+        np.cumsum(w, out=w)
+        self._bin_cdf = w.tolist()
+
+    # ----------------------------------------------------------------------
+    # 3. Pairing (kon)
+    # ----------------------------------------------------------------------
+    def n_kon_trials(self) -> int:
+        """kon trials this step: one per free k-mer slot (ksize + spacing)."""
+        return self.sites.n_free_slots()
+
+    def kmer_sampling(
+        self,
+        n_kon: int,
+        t: int,
+        bins_parsed: list[tuple[int, int]],
+        tracker: tr.Tracker
+    ) -> None:
+
+        """kon: nucleate `n_kon` microhomologies (fragments) on free k-mer sites,
+        one after the other (each sees the sites the previous ones took).
+
+        A "pair" here is one (filament site, genomic locus) combination whose
+        k-mer matches; the association table holds all of them. This method
+        draws exactly one such pair, with
+
+            P(site, locus)  proportional to  viewpoint[bin(locus)] * free(site)
+
+        That is the entire law: a pair's weight is the Hi-C contact of its bin,
+        and nothing else. It is worth saying why, because one might expect
+        abundant k-mers to be favoured. They are not, and the reason is that the
+        abundance cancels. A bin holding c copies of a k-mer gets c times the
+        weight, but then splits its pick c ways among them. Only contact
+        survives.
+
+        That cancellation is what allows the three cheap steps below instead of
+        a weighted draw over millions of pairs:
+
+          1. draw the BIN, with weight viewpoint[b] * (number of pairs in b).
+             Pair counts are static, so relocating the filament only recomputes
+             an n_bins CDF, never anything scaled by filament length or genome
+             size;
+          2. take a UNIFORM pair inside that bin. Exact, because pairs sharing a
+             bin share a weight, and the table stores them contiguously;
+          3. reject and retry if the drawn site is already covered. This is what
+             restricts the law to free sites without ever enumerating them.
+
+        The locus IS the pair, so nothing has to be looked up afterwards.
+        """
+        cdf = self._bin_cdf
+        total = cdf[-1]
+        if total <= 0.0 or n_kon <= 0:
+            return
+
+        # Everything below is read once for the n_kon draws: kon is the
+        # commonest event, and a call per fragment cost more than the draw.
+        blocked = self.sites.counts
+        fill = self.sites.fill
+        pairs = self.pairs
+        bin_ptr = pairs.bin_ptr
+        bin_n = pairs.bin_n
+        pair_site = pairs.site
+        pair_strand = pairs.strand
+        pair_pos = pairs.pos
+        pair_donor = pairs.donor
+        fragments = self.fragments
+        fragment_ids = self._fragment_ids
+        extending = self._extending
+        set_fates = self.rates.set_fragment_fates
+        add_fragment = tracker.add_fragment
+        counter = tracker.counter
+        ksize = self.ksize
+        rand = random.random
+        Fragment = jt.Fragment
+
+        for _ in range(n_kon):
+            # A bin with zero weight can never be returned: its CDF entry ties
+            # with its predecessor, and bisect_right skips over ties. So the
+            # pair slice below is never empty and `pair` is always valid.
+            for _ in range(_KON_MAX_TRIES):
+                bin_idx = bisect_right(cdf, rand() * total)
+                pair = bin_ptr[bin_idx] + int(rand() * bin_n[bin_idx])
+                match = pair_site[pair]
+                if blocked[match] == 0:
+                    break
+            else:
+                continue
+
+            donor_chr, donor_bin = bins_parsed[bin_idx]
+            donor_start = pair_pos[pair]
+
+            # uid == start, deliberately: it is what lets `self.fragments` serve
+            # as the fragment-start index read by _obstacle_positions. Keep them
+            # equal.
+            fragment                    = Fragment(uid=match)
+            fragment.creation_time      = t
+            fragment.start              = match
+            fragment.end                = match + ksize - 1
+            fragment.size               = ksize
+            fragment.donor_chr          = donor_chr
+            fragment.donor_strand       = pair_strand[pair]
+            fragment.donor_bin          = donor_bin
+            fragment.donor_bin_idx      = bin_idx
+            fragment.donor_start        = donor_start
+            fragment.donor_end          = donor_start + ksize - 1
+
+            donor_id = pair_donor[pair]  # precomputed by bind_donors
+            if donor_id >= 0:
+                fragment.donor_id       = donor_id
+                fragment.is_ontarget    = True
+
+            counter["n_kon"] += 1
+            add_fragment(t, fragment.donor_id, ksize)
+
+            # _add_fragment, inlined
+            fragments[match] = fragment
+            fragment_ids.add(match)
+            extending.add(match)
+            set_fates(fragment)
+            fill(match, fragment.end)
+
+    # ----------------------------------------------------------------------
+    # 4. Growth
+    # ----------------------------------------------------------------------
+    def extend_to_walls(
+        self,
+        genome: gn.Genome,
+        tracker: tr.Tracker,
+        t: int,
+        mismatch_gap: int,
+    ) -> None:
+        """Elongation: every fragment still able to grow jumps to its wall.
+
+        Rad51 elongation is instantaneous on the model's time scale (seconds
+        against minutes for koff1 and kdloop), so there is no velocity: a
+        fragment created at step t reaches its wall at step t + 1, and the
+        pool `_extending` only holds the fresh fragments and those blocked by a
+        neighbour. A blocked fragment is skipped while its blocker is there and
+        resumes, again at once, the step after it leaves. A fragment that
+        reached its wall leaves the pool for good.
+        """
+        if not self._extending:
+            return
+
+        # Walls a 3' extension stops against. Usually the live `fragments` dict
+        # itself and NOT a copy, so nothing in this loop may create or destroy a
+        # fragment. See _obstacle_positions.
+        obstacles = self._obstacle_positions()
+        rates = self.rates
+        fate_table = rates.frag_fates
+        rdh54_blocks = rates.rdh54_blocks_elongation
+        extend_sites = self.sites.extend
+        extend_to_wall = self._extend_to_wall
+        set_wall = hom.set_wall
+        fragments = self.fragments
+        chr_bytes = genome.chr_sequences_bytes
+        counter = tracker.counter
+        seq_bytes, size, rdh54 = self._seq_bytes, self.size, self._rdh54
+        OBSTACLE = jt.EdgeReason.OBSTACLE
+
+        # Fragments that reached their wall are collected here and removed
+        # after the loop, so the set can be iterated in place.
+        to_remove: list[int] = []
+
+        for fragment_id in self._extending:
+            fragment = fragments[fragment_id]
+
+            if fragment.wall_end < 0:
+                set_wall(fragment, seq_bytes, size,
+                         chr_bytes[fragment.donor_chr][fragment.donor_strand],
+                         rdh54, rdh54_blocks, mismatch_gap)
+            elif fragment.edge_reason == OBSTACLE and fragment.edge_position in obstacles:
+                continue  # still blocked by the same neighbour
+
+            old_end = fragment.end
+            n_added = extend_to_wall(fragment, tracker, t, obstacles)
+            if fragment.edge_reason != OBSTACLE:
+                to_remove.append(fragment_id)
+
+            if n_added > 0:
+                counter["n_kext"] += 1
+                extend_sites(fragment.start, old_end, fragment.end)
+                # Rates.set_fragment_fates, inlined: the matched length only moves here
+                fragment.p_off, fragment.p_any = fate_table[
+                    fragment.size - fragment.n_mismatches]
+
+        self._extending.difference_update(to_remove)
+
+    def _extend_to_wall(self, fragment: jt.Fragment, tracker: tr.Tracker, t: int,
+                        obstacles) -> int:
+        """Grow ONE fragment at once up to its wall, or up to the first entity
+        in the way. Returns the nt added.
+
+        ``edge_reason`` is the wall's reason when the wall is reached, OBSTACLE
+        (with ``edge_position``) when a neighbour stops it first: that block is
+        the only transient one, and the fragment is retried when it clears.
+        """
+        stop = fragment.wall_end
+        reason = fragment.wall_reason
+        blocker = -1
+        # Nearest neighbour inside the reachable window, closest first.
+        for q in range(fragment.end + 1, stop + 1):
+            if q in obstacles:
+                stop = q - 1
+                reason = jt.EdgeReason.OBSTACLE
+                blocker = q
+                break
+
+        fragment.edge_reason = reason
+        fragment.edge_position = blocker
+        n_added = stop - fragment.end
+        if n_added > 0:
+            fragment.size += n_added
+            fragment.donor_end += n_added
+            fragment.end = stop
+            fragment.n_mismatches = bisect_right(fragment.mismatch_pos, stop)
+            tracker.add_bp(t, fragment.donor_id, n_added)
+        return n_added
 
     def _obstacle_positions(self):
         """Start positions of every fragment and D-loop: the walls a 3'
@@ -464,46 +751,100 @@ class Filament:
         obstacles.update(d.start for d in self.dloops.values())
         return obstacles
 
-    def _remove_fragment(self, uid: int) -> jt.Fragment:
-        """Unregister a fragment; returns the removed object."""
-        frag = self.fragments.pop(uid)
-        self._fragment_ids.discard(uid)
-        return frag
+    # ----------------------------------------------------------------------
+    # 5. Fragment fate (koff1 or kdloop)
+    # ----------------------------------------------------------------------
+    def draw_frag_fates(self) -> tuple[list[int], list[int]]:
+        """koff1 vs kdloop, each fragment against its own (p_off, p_any), by
+        thinning on one pool (see the class docstring). Called after elongation
+        has refreshed the probabilities. Returns (koff1_uids, kdloop_uids)."""
+        koff1_uids: list[int] = []
+        kdloop_uids: list[int] = []
+        pool = self._fragment_ids
+        p_max = self.rates.p_frag_max
+        if not pool or p_max <= 0.0:
+            return koff1_uids, kdloop_uids
 
-    def _remove_dloop_by_uid(self, uid: int) -> jt.Dloop:
-        dlp = self.dloops.pop(uid)
-        self._dloop_nascent.discard(uid)
-        return dlp
+        n_cand = int(_binomial(len(pool), p_max))
+        if n_cand == 0:
+            return koff1_uids, kdloop_uids
 
+        fragments = self.fragments
+        rand = random.random
+        for uid in self._floyd_sample(pool, n_cand):
+            fragment = fragments[uid]
+            u = rand() * p_max
+            if u < fragment.p_off:
+                koff1_uids.append(uid)
+            elif u < fragment.p_any:
+                kdloop_uids.append(uid)
+        return koff1_uids, kdloop_uids
 
-    # ------------------------------------------------------------------
-    # Core dynamics
-    # ------------------------------------------------------------------
+    @staticmethod
+    def _floyd_sample(pool, k: int) -> list[int]:
+        """Draw ``k`` DISTINCT elements of ``pool``, every subset equally likely.
 
-    def dloop_disruption(self, uid: int, t: int, tracker: tr.Tracker) -> None:
-        """koff2: reverse the nascent D-loop `uid`. Short and divergent joints
-        reverse fastest (see Rates.set_dloop_fates), which is where donor
-        discrimination happens.
+        Shuffling the pool and taking the first k would cost O(n) even for k=1
+        or 2, which is the usual case here. Floyd's algorithm gets the identical
+        distribution in O(k), by induction on the pool size: given a uniform
+        sample of size k-1 from the first n-1 elements, draw a candidate `t` in
+        [0, j] and keep it if free, otherwise take element `j`, which cannot be
+        taken because it was out of range last round. That one substitution is
+        what keeps every subset equally likely, with no draw ever rejected.
 
-        `uid` comes from draw_dloop_fates; the liveness guard keeps removal
-        crash-safe.
+        ``k`` is capped at ``len(pool)``: a step cannot disrupt more fragments
+        than exist, so asking for more selects each entity once.
+
+        Returns uids in arbitrary (set-iteration) order. Callers must not read
+        anything into that order.
         """
+        n = len(pool)
+        if k >= n:
+            return [pool[i] for i in range(n)]
+        if k <= 0:
+            return []
+        if k == 1:
+            # The loop below for k = 1: one draw t in [0, n-1], same stream.
+            return [pool[int(random.random() * n)]]
+        chosen: set[int] = set()
+        for j in range(n - k, n):
+            t = int(random.random() * (j + 1))
+            chosen.add(j if t in chosen else t)
+        return [pool[i] for i in chosen]
 
-        dloop = self.dloops.get(uid)
-        if dloop is None or uid not in self._dloop_nascent:
-            return
+    def fragment_disruption(
+            self,
+            uids: list[int],
+            t: int,
+            tracker: tr.Tracker
+    ) -> None:
+        """koff1: dissociate the bound fragments `uids` (spontaneous Rad51 off).
 
-        tracker.counter["n_koff2"] += 1
-        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
+        `uids` come from draw_frag_fates, their own koff1 already applied there.
+        The liveness guard skips a fragment already consumed this step by an
+        earlier kdloop sweep -- a fragment absorbed into a D-loop cannot also
+        dissociate.
+        """
+        fragments = self.fragments
+        fragment_ids = self._fragment_ids
+        extending = self._extending
+        free = self.sites.free
+        remove_fragment = tracker.remove_fragment
+        counter = tracker.counter
 
-        tracker.dloops[uid]["t_disruption"] = t
-        t0 = tracker.dloops[uid]["t_creation"]
-        tracker.dloops[uid]["period"] = t - t0 + 1
+        for uid in uids:
+            fragment = fragments.pop(uid, None)
+            if fragment is None:
+                continue
+            counter["n_koff1"] += 1
+            remove_fragment(t, fragment.donor_id, fragment.size)
+            extending.discard(uid)
+            fragment_ids.discard(uid)
+            free(fragment.start, fragment.end)
 
-        self._remove_dloop_by_uid(uid)
-        self.sites.free(dloop.start, dloop.end)
-
-
+    # ----------------------------------------------------------------------
+    # 6. D-loop formation (kdloop)
+    # ----------------------------------------------------------------------
     def dloop_formation(
             self,
             uid: int,
@@ -623,200 +964,24 @@ class Filament:
         tracker.counter["n_kdloop"] += 1
         self.update_open_sites_full()
 
-    def place_rdh54(self) -> None:
-        """Draw this cell's Rdh54 map, fixed for its whole life: a Poisson
-        process of rdh54_per_kb over the tail, so every D-loop of the cell sees
-        the same roadblocks. Call after seeding."""
-        n = np.random.poisson(self.size * self.rates.rdh54_per_kb / 1000.0)
-        self._rdh54 = np.sort(np.random.randint(0, self.size, n)).tolist()
+    def _next_dloop_uid(self) -> int:
+        """Hand out the next D-loop id: 0, 1, 2, ...
 
-    def _extend_to_wall(self, fragment: jt.Fragment, tracker: tr.Tracker, t: int,
-                        obstacles) -> int:
-        """Grow ONE fragment at once up to its wall, or up to the first entity
-        in the way. Returns the nt added.
-
-        ``edge_reason`` is the wall's reason when the wall is reached, OBSTACLE
-        (with ``edge_position``) when a neighbour stops it first: that block is
-        the only transient one, and the fragment is retried when it clears.
+        Deliberately NOT the start position, unlike fragments. The tracker keeps
+        one record per D-loop for the whole life of the cell, dead ones included
+        (they are what summarize() and the JSON export read), so an id has to
+        stay unique over TIME, not just among the D-loops currently alive. Start
+        positions do get reused: a joint reverses and another forms at the same
+        place later, which happens in essentially every cell. Keying on position
+        would silently overwrite the earlier record.
         """
-        stop = fragment.wall_end
-        reason = fragment.wall_reason
-        blocker = -1
-        # Nearest neighbour inside the reachable window, closest first.
-        for q in range(fragment.end + 1, stop + 1):
-            if q in obstacles:
-                stop = q - 1
-                reason = jt.EdgeReason.OBSTACLE
-                blocker = q
-                break
+        uid = self._dloop_uid_counter
+        self._dloop_uid_counter += 1
+        return uid
 
-        fragment.edge_reason = reason
-        fragment.edge_position = blocker
-        n_added = stop - fragment.end
-        if n_added > 0:
-            fragment.size += n_added
-            fragment.donor_end += n_added
-            fragment.end = stop
-            fragment.n_mismatches = bisect_right(fragment.mismatch_pos, stop)
-            tracker.add_bp(t, fragment.donor_id, n_added)
-        return n_added
-
-    def extend_to_walls(
-        self,
-        genome: gn.Genome,
-        tracker: tr.Tracker,
-        t: int,
-        mismatch_gap: int,
-    ) -> None:
-        """Elongation: every fragment still able to grow jumps to its wall.
-
-        Rad51 elongation is instantaneous on the model's time scale (seconds
-        against minutes for koff1 and kdloop), so there is no velocity: a
-        fragment created at step t reaches its wall at step t + 1, and the
-        pool `_extending` only holds the fresh fragments and those blocked by a
-        neighbour. A blocked fragment is skipped while its blocker is there and
-        resumes, again at once, the step after it leaves. A fragment that
-        reached its wall leaves the pool for good.
-        """
-        if not self._extending:
-            return
-
-        # Walls a 3' extension stops against. Usually the live `fragments` dict
-        # itself and NOT a copy, so nothing in this loop may create or destroy a
-        # fragment. See _obstacle_positions.
-        obstacles = self._obstacle_positions()
-        rates = self.rates
-        fate_table = rates.frag_fates
-        rdh54_blocks = rates.rdh54_blocks_elongation
-        extend_sites = self.sites.extend
-        extend_to_wall = self._extend_to_wall
-        set_wall = hom.set_wall
-        fragments = self.fragments
-        chr_bytes = genome.chr_sequences_bytes
-        counter = tracker.counter
-        seq_bytes, size, rdh54 = self._seq_bytes, self.size, self._rdh54
-        OBSTACLE = jt.EdgeReason.OBSTACLE
-
-        # Fragments that reached their wall are collected here and removed
-        # after the loop, so the set can be iterated in place.
-        to_remove: list[int] = []
-
-        for fragment_id in self._extending:
-            fragment = fragments[fragment_id]
-
-            if fragment.wall_end < 0:
-                set_wall(fragment, seq_bytes, size,
-                         chr_bytes[fragment.donor_chr][fragment.donor_strand],
-                         rdh54, rdh54_blocks, mismatch_gap)
-            elif fragment.edge_reason == OBSTACLE and fragment.edge_position in obstacles:
-                continue  # still blocked by the same neighbour
-
-            old_end = fragment.end
-            n_added = extend_to_wall(fragment, tracker, t, obstacles)
-            if fragment.edge_reason != OBSTACLE:
-                to_remove.append(fragment_id)
-
-            if n_added > 0:
-                counter["n_kext"] += 1
-                extend_sites(fragment.start, old_end, fragment.end)
-                # Rates.set_fragment_fates, inlined: the matched length only moves here
-                fragment.p_off, fragment.p_any = fate_table[
-                    fragment.size - fragment.n_mismatches]
-
-        self._extending.difference_update(to_remove)
-
-    def fragment_disruption(
-            self,
-            uids: list[int],
-            t: int,
-            tracker: tr.Tracker
-    ) -> None:
-        """koff1: dissociate the bound fragments `uids` (spontaneous Rad51 off).
-
-        `uids` come from draw_frag_fates, their own koff1 already applied there.
-        The liveness guard skips a fragment already consumed this step by an
-        earlier kdloop sweep -- a fragment absorbed into a D-loop cannot also
-        dissociate.
-        """
-        fragments = self.fragments
-        fragment_ids = self._fragment_ids
-        extending = self._extending
-        free = self.sites.free
-        remove_fragment = tracker.remove_fragment
-        counter = tracker.counter
-
-        for uid in uids:
-            fragment = fragments.pop(uid, None)
-            if fragment is None:
-                continue
-            counter["n_koff1"] += 1
-            remove_fragment(t, fragment.donor_id, fragment.size)
-            extending.discard(uid)
-            fragment_ids.discard(uid)
-            free(fragment.start, fragment.end)
-
-    def n_kon_trials(self) -> int:
-        """kon trials this step: one per free k-mer slot (ksize + spacing)."""
-        return self.sites.n_free_slots()
-
-    @staticmethod
-    def _floyd_sample(pool, k: int) -> list[int]:
-        """Draw ``k`` DISTINCT elements of ``pool``, every subset equally likely.
-
-        Shuffling the pool and taking the first k would cost O(n) even for k=1
-        or 2, which is the usual case here. Floyd's algorithm gets the identical
-        distribution in O(k), by induction on the pool size: given a uniform
-        sample of size k-1 from the first n-1 elements, draw a candidate `t` in
-        [0, j] and keep it if free, otherwise take element `j`, which cannot be
-        taken because it was out of range last round. That one substitution is
-        what keeps every subset equally likely, with no draw ever rejected.
-
-        ``k`` is capped at ``len(pool)``: a step cannot disrupt more fragments
-        than exist, so asking for more selects each entity once.
-
-        Returns uids in arbitrary (set-iteration) order. Callers must not read
-        anything into that order.
-        """
-        n = len(pool)
-        if k >= n:
-            return [pool[i] for i in range(n)]
-        if k <= 0:
-            return []
-        if k == 1:
-            # The loop below for k = 1: one draw t in [0, n-1], same stream.
-            return [pool[int(random.random() * n)]]
-        chosen: set[int] = set()
-        for j in range(n - k, n):
-            t = int(random.random() * (j + 1))
-            chosen.add(j if t in chosen else t)
-        return [pool[i] for i in chosen]
-
-    def draw_frag_fates(self) -> tuple[list[int], list[int]]:
-        """koff1 vs kdloop, each fragment against its own (p_off, p_any), by
-        thinning on one pool (see the class docstring). Called after elongation
-        has refreshed the probabilities. Returns (koff1_uids, kdloop_uids)."""
-        koff1_uids: list[int] = []
-        kdloop_uids: list[int] = []
-        pool = self._fragment_ids
-        p_max = self.rates.p_frag_max
-        if not pool or p_max <= 0.0:
-            return koff1_uids, kdloop_uids
-
-        n_cand = int(_binomial(len(pool), p_max))
-        if n_cand == 0:
-            return koff1_uids, kdloop_uids
-
-        fragments = self.fragments
-        rand = random.random
-        for uid in self._floyd_sample(pool, n_cand):
-            fragment = fragments[uid]
-            u = rand() * p_max
-            if u < fragment.p_off:
-                koff1_uids.append(uid)
-            elif u < fragment.p_any:
-                kdloop_uids.append(uid)
-        return koff1_uids, kdloop_uids
-
+    # ----------------------------------------------------------------------
+    # 7. D-loop fate (koff2, kclip, kdext)
+    # ----------------------------------------------------------------------
     def draw_dloop_fates(self) -> tuple[list[int], list[int], list[int]]:
         """koff2 vs the forward step: one uniform draw per nascent D-loop,
         against the probabilities set by Rates.set_dloop_fates:
@@ -844,133 +1009,28 @@ class Filament:
                 (kclip_uids if dloop.needs_clip else kdext_uids).append(uid)
         return koff2_uids, kclip_uids, kdext_uids
 
-    def kmer_sampling(
-        self,
-        n_kon: int,
-        t: int,
-        bins_parsed: list[tuple[int, int]],
-        tracker: tr.Tracker
-    ) -> None:
+    def dloop_disruption(self, uid: int, t: int, tracker: tr.Tracker) -> None:
+        """koff2: reverse the nascent D-loop `uid`. Short and divergent joints
+        reverse fastest (see Rates.set_dloop_fates), which is where donor
+        discrimination happens.
 
-        """kon: nucleate `n_kon` microhomologies (fragments) on free k-mer sites,
-        one after the other (each sees the sites the previous ones took).
-
-        A "pair" here is one (filament site, genomic locus) combination whose
-        k-mer matches; the association table holds all of them. This method
-        draws exactly one such pair, with
-
-            P(site, locus)  proportional to  viewpoint[bin(locus)] * free(site)
-
-        That is the entire law: a pair's weight is the Hi-C contact of its bin,
-        and nothing else. It is worth saying why, because one might expect
-        abundant k-mers to be favoured. They are not, and the reason is that the
-        abundance cancels. A bin holding c copies of a k-mer gets c times the
-        weight, but then splits its pick c ways among them. Only contact
-        survives.
-
-        That cancellation is what allows the three cheap steps below instead of
-        a weighted draw over millions of pairs:
-
-          1. draw the BIN, with weight viewpoint[b] * (number of pairs in b).
-             Pair counts are static, so relocating the filament only recomputes
-             an n_bins CDF, never anything scaled by filament length or genome
-             size;
-          2. take a UNIFORM pair inside that bin. Exact, because pairs sharing a
-             bin share a weight, and the table stores them contiguously;
-          3. reject and retry if the drawn site is already covered. This is what
-             restricts the law to free sites without ever enumerating them.
-
-        The locus IS the pair, so nothing has to be looked up afterwards.
+        `uid` comes from draw_dloop_fates; the liveness guard keeps removal
+        crash-safe.
         """
-        cdf = self._bin_cdf
-        total = cdf[-1]
-        if total <= 0.0 or n_kon <= 0:
+
+        dloop = self.dloops.get(uid)
+        if dloop is None or uid not in self._dloop_nascent:
             return
 
-        # Everything below is read once for the n_kon draws: kon is the
-        # commonest event, and a call per fragment cost more than the draw.
-        blocked = self.sites.counts
-        fill = self.sites.fill
-        pairs = self.pairs
-        bin_ptr = pairs.bin_ptr
-        bin_n = pairs.bin_n
-        pair_site = pairs.site
-        pair_strand = pairs.strand
-        pair_pos = pairs.pos
-        pair_donor = pairs.donor
-        fragments = self.fragments
-        fragment_ids = self._fragment_ids
-        extending = self._extending
-        set_fates = self.rates.set_fragment_fates
-        add_fragment = tracker.add_fragment
-        counter = tracker.counter
-        ksize = self.ksize
-        rand = random.random
-        Fragment = jt.Fragment
+        tracker.counter["n_koff2"] += 1
+        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
 
-        for _ in range(n_kon):
-            # A bin with zero weight can never be returned: its CDF entry ties
-            # with its predecessor, and bisect_right skips over ties. So the
-            # pair slice below is never empty and `pair` is always valid.
-            for _ in range(_KON_MAX_TRIES):
-                bin_idx = bisect_right(cdf, rand() * total)
-                pair = bin_ptr[bin_idx] + int(rand() * bin_n[bin_idx])
-                match = pair_site[pair]
-                if blocked[match] == 0:
-                    break
-            else:
-                continue
+        tracker.dloops[uid]["t_disruption"] = t
+        t0 = tracker.dloops[uid]["t_creation"]
+        tracker.dloops[uid]["period"] = t - t0 + 1
 
-            donor_chr, donor_bin = bins_parsed[bin_idx]
-            donor_start = pair_pos[pair]
-
-            # uid == start, deliberately: it is what lets `self.fragments` serve
-            # as the fragment-start index read by _obstacle_positions. Keep them
-            # equal.
-            fragment                    = Fragment(uid=match)
-            fragment.creation_time      = t
-            fragment.start              = match
-            fragment.end                = match + ksize - 1
-            fragment.size               = ksize
-            fragment.donor_chr          = donor_chr
-            fragment.donor_strand       = pair_strand[pair]
-            fragment.donor_bin          = donor_bin
-            fragment.donor_bin_idx      = bin_idx
-            fragment.donor_start        = donor_start
-            fragment.donor_end          = donor_start + ksize - 1
-
-            donor_id = pair_donor[pair]  # precomputed by bind_donors
-            if donor_id >= 0:
-                fragment.donor_id       = donor_id
-                fragment.is_ontarget    = True
-
-            counter["n_kon"] += 1
-            add_fragment(t, fragment.donor_id, ksize)
-
-            # _add_fragment, inlined
-            fragments[match] = fragment
-            fragment_ids.add(match)
-            extending.add(match)
-            set_fates(fragment)
-            fill(match, fragment.end)
-
-    def move(self, new_bin_id: int, force: bool = False) -> None:
-        """
-        Relocate the filament to a new Hi-C bin.
-
-        The bin sets which contacts are likely, so moving means swapping the
-        viewpoint row and rebuilding the donor-bin sampling law. O(n_bins), and
-        independent of both filament length and genome-wide k-mer counts.
-        Nothing is cached per visited bin, so memory does not grow with the
-        number of relocations.
-        """
-
-        if new_bin_id == self.current_bin_id and not force:
-            return
-
-        self.current_bin_id = new_bin_id
-        self.viewpoint = self.hicmap[new_bin_id, :]
-        self._rebuild_bin_cdf()
+        self._remove_dloop_by_uid(uid)
+        self.sites.free(dloop.start, dloop.end)
 
     def dloop_clip(self, uid: int, t: int, tracker: tr.Tracker) -> None:
         """kclip: Rad1-Rad10 clips the 3' flap of the internal joint `uid`. The
@@ -1020,89 +1080,9 @@ class Filament:
         self.sites.free(dloop.start, dloop.end)
         return True
 
-    def shed(
-            self,
-            t: int,
-            tracker: tr.Tracker,
-            *,
-            frags: bool,
-            dloops: bool,
-    ) -> None:
-
-        """Clear filament state on a relocation.
-
-        Models how much of the search is lost when the filament moves to a new
-        genomic neighbourhood:
-          frags  : the fragments (synaptic complexes) dissociate -- in effect a
-                   koff1 paid on every move (YAML frags_on_move: drop);
-          dloops : the D-loops dissociate too, booked as koff2 (YAML
-                   dloops_on_move: drop). With keep they stay on their donor and
-                   go on (koff2, kclip, kdext) while the filament searches
-                   elsewhere; with anchor the filament does not jump at all.
-
-        NOTE: this empties `fragments` / `dloops` wholesale rather than going
-        through _remove_fragment / _remove_dloop_by_uid, so every structure
-        mirroring them must be cleared by hand below. Add a new pool to the
-        class and you must clear it here too.
-        """
-        if not (frags or dloops):
-            return
-
-        if frags:
-            for frag in self.fragments.values():
-                tracker.remove_fragment(t, frag.donor_id, frag.size)
-            self.fragments = {}
-            self._fragment_ids.clear()
-            self._extending.clear()
-
-        # Each D-loop torn down here is booked as a koff2 reversal, so that the
-        # counter stays a count of reversals however they were caused.
-        if dloops:
-            for dlp in self.dloops.values():
-                tracker.counter["n_koff2"] += 1
-                tracker.remove_dloop(t, dlp.donor_id, dlp.size)
-                rec = tracker.dloops[dlp.uid]
-                rec["t_disruption"] = t
-                rec["period"] = t - rec["t_creation"] + 1
-            self.dloops = {}
-            self._dloop_nascent.clear()
-
-        self.update_open_sites_full()
-
-    # ------------------------------------------
-    # Updater methods
-    # ------------------------------------------
-
-    def _rebuild_bin_cdf(self) -> None:
-        """Rebuild the donor-bin sampling law: cumsum(viewpoint * pairs-per-bin).
-
-        Do not convert the result to ndarray: kon searches it thousands of times
-        between two moves, and bisect_right on a list is several times faster
-        there than numpy's scalar searchsorted.
-        """
-        w = self._bin_w
-        np.multiply(self.viewpoint, self.pairs.bin_pairs, out=w)
-        np.cumsum(w, out=w)
-        self._bin_cdf = w.tolist()
-
-    @property
-    def resection_front(self) -> int:
-        """The Exo1 resection front, held by the site map: nt [0, front) are still duplex."""
-        return self.sites.front
-
-    @resection_front.setter
-    def resection_front(self, front: int) -> None:
-        self.sites.front = front
-
-    def update_open_sites_full(self) -> None:
-        """Recount the free k-mer sites from scratch (SiteMap.rebuild): at the start
-        of a cell, after a D-loop sweeps its fragments, after a move sheds them."""
-        self.sites.rebuild((*self.fragments.values(), *self.dloops.values()))
-
-    def advance_resection(self, new_front: int) -> None:
-        """Move the resection front 5' to `new_front` (SiteMap.advance_resection)."""
-        self.sites.advance_resection(new_front)
-
+    # ----------------------------------------------------------------------
+    # What the cell records
+    # ----------------------------------------------------------------------
     def update_records(
         self,
         t: int,
@@ -1138,3 +1118,35 @@ class Filament:
             bin_idx = dloop.donor_bin_idx
             dloop_contacts[bin_idx] += dloop.size
             all_contacts[bin_idx] += dloop.size
+
+    # ----------------------------------------------------------------------
+    # Bookkeeping: the live fragments and D-loops, the free sites
+    # ----------------------------------------------------------------------
+    def _add_fragment(self, fragment: jt.Fragment) -> None:
+        """Register a new fragment. `_fragment_ids` mirrors the keys of
+        `fragments`, because _floyd_sample needs O(1) access BY INDEX and a
+        plain dict cannot do that."""
+        self.fragments[fragment.uid] = fragment
+        self._fragment_ids.add(fragment.uid)
+
+    def _remove_fragment(self, uid: int) -> jt.Fragment:
+        """Unregister a fragment; returns the removed object."""
+        frag = self.fragments.pop(uid)
+        self._fragment_ids.discard(uid)
+        return frag
+
+    def _add_dloop(self, dloop: jt.Dloop) -> None:
+        """Register a D-loop, keyed by its monotonic uid. Every live D-loop is
+        nascent (koff2 vs kdext) until it reverses or is extended (kdext)."""
+        self.dloops[dloop.uid] = dloop
+        self._dloop_nascent.add(dloop.uid)
+
+    def _remove_dloop_by_uid(self, uid: int) -> jt.Dloop:
+        dlp = self.dloops.pop(uid)
+        self._dloop_nascent.discard(uid)
+        return dlp
+
+    def update_open_sites_full(self) -> None:
+        """Recount the free k-mer sites from scratch (SiteMap.rebuild): at the start
+        of a cell, after a D-loop sweeps its fragments, after a move sheds them."""
+        self.sites.rebuild((*self.fragments.values(), *self.dloops.values()))

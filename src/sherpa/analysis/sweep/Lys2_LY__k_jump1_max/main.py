@@ -60,6 +60,28 @@ def grid_spec(grid_dir, ref_x=None, ref_y=None):
     return spec, dfp, uid2tar, fil, donor, n_cells, dt_s
 
 
+
+def _timecourse(dfp, uid2tar, fil, spec, outdir, fmt, sm):
+    # the per-sim contact array is ~5 MB, so only the reference slice is read
+    x, y = spec["x"], spec["y"]
+    tars = _uids_at(dfp, uid2tar, y, C.levels(dfp[y].unique(), 6), x, spec["ref_x"])
+    spec = dict(spec, fixed={**spec.get("fixed", {}), x: spec["ref_x"]})
+    series, layout = {}, None
+    for lv, tp in tars.items():
+        contacts, meta = L.load_timecourse(None, tp, fil)
+        layout = layout or L.chrom_layout(meta)
+        tot = contacts.sum(axis=1)
+        trans = contacts[:, layout["chroms"] != layout["dsb_chrom"]].sum(axis=1)
+        series[lv] = np.where(tot > 0, trans / np.maximum(tot, 1), np.nan)
+    if not series:
+        return []
+    capture_min = (float(dfp["capture_every_min"].iloc[0])
+                   if "capture_every_min" in dfp.columns else 2.0)
+    SM.timecourse_rows(sm, spec, series, capture_min)
+    return [FG.fig_trans_timecourse(series, spec, outdir, fmt, capture_min=capture_min,
+                                    hours_4c=(2, 4, 6, 8))]
+
+
 def analyse_grid(name, grid_dir, df, outdir, sm, *, fmt="pdf", heavy=True, ref_x=None, ref_y=None):
     got = grid_spec(grid_dir, ref_x, ref_y)
     if got is None:
@@ -87,27 +109,6 @@ def analyse_grid(name, grid_dir, df, outdir, sm, *, fmt="pdf", heavy=True, ref_x
         made += _timecourse(dfp, uid2tar, fil, spec, outdir, fmt, sm)
     print(f"[jump] {name}: {len([m for m in made if m])} figures")
     return spec
-
-
-def _timecourse(dfp, uid2tar, fil, spec, outdir, fmt, sm):
-    # the per-sim contact array is ~5 MB, so only the reference slice is read
-    x, y = spec["x"], spec["y"]
-    tars = _uids_at(dfp, uid2tar, y, C.levels(dfp[y].unique(), 6), x, spec["ref_x"])
-    spec = dict(spec, fixed={**spec.get("fixed", {}), x: spec["ref_x"]})
-    series, layout = {}, None
-    for lv, tp in tars.items():
-        contacts, meta = L.load_timecourse(None, tp, fil)
-        layout = layout or L.chrom_layout(meta)
-        tot = contacts.sum(axis=1)
-        trans = contacts[:, layout["chroms"] != layout["dsb_chrom"]].sum(axis=1)
-        series[lv] = np.where(tot > 0, trans / np.maximum(tot, 1), np.nan)
-    if not series:
-        return []
-    capture_min = (float(dfp["capture_every_min"].iloc[0])
-                   if "capture_every_min" in dfp.columns else 2.0)
-    SM.timecourse_rows(sm, spec, series, capture_min)
-    return [FG.fig_trans_timecourse(series, spec, outdir, fmt, capture_min=capture_min,
-                                    hours_4c=(2, 4, 6, 8))]
 
 
 def _study_figures(name, grid_dir, outdir, *, fmt="pdf", heavy=True, ref_y=None):
