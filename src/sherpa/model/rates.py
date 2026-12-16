@@ -6,7 +6,7 @@ koff2(L, m), tabulated here by matched length so that a fragment or a D-loop onl
 one row when it grows:
 
     koff1(n)    = k_off1 * koff1_adj**min(n, n(l_commit))      vs  k_dloop
-    koff2(L, m) = k_dext * 2**(-(L - l_mid) / l_half) * S**m   vs  k_dext (or k_clip first)
+    koff2(L, m) = k_off2 * 2**(-(L - l_ref) / l_half) * s_mm**m   vs  k_dext (or k_clip first)
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class Rates:
 
     __slots__ = ("frag_fates", "p_frag_max", "koff2", "k_dext", "k_clip", "time_grid",
                  "l_commit", "l_flap", "rdh54_per_kb", "rdh54_blocks_elongation",
-                 "reject_stringency_S")
+                 "s_mm")
 
     def __init__(
             self,
@@ -52,12 +52,13 @@ class Rates:
             l_commit: int,
             rdh54_per_kb: float,
             rdh54_blocks_elongation: bool = True,
+            k_off2: float,
             k_dext: float,
             k_clip: float,
             l_flap: int,
-            l_mid: float,
+            l_ref: float,
             l_half: float,
-            reject_stringency_S: float = 1.0,
+            s_mm: float,
             time_grid: kn.TimeGrid,
     ) -> None:
         """
@@ -73,13 +74,16 @@ class Rates:
         D-loop: from there on, its plateau koff1 competes with k_dloop. One
         length for both, so the model does not carry a second free threshold.
 
-        koff2 is set relative to extension, so that its two parameters each do
-        one thing: l_mid is the matched length at which a clean joint extends
-        with probability 1/2, whatever k_dext, and koff2 halves every l_half nt
-        around it (the width of the threshold):
-            koff2(L) = k_dext * 2**(-(L - l_mid) / l_half)
-        Each mismatch multiplies it by reject_stringency_S. kdext is flat, one
-        exponential at k_dext, so k_dext only sets the pace.
+        koff2 has its own rate, independent of extension: k_off2 is the reversal
+        rate of a clean joint of l_ref matched nt, and koff2 halves every l_half
+        nt around that length:
+            koff2(L) = k_off2 * 2**(-(L - l_ref) / l_half)
+        Each mismatch multiplies it by s_mm. k_off2 scales the
+        reversal of every joint alike, which is how a reversal mutant is set.
+        l_ref is only the length k_off2 refers to: moving l_ref is the same as
+        rescaling k_off2, so vary one of the two. kdext is flat, one exponential
+        at k_dext; with k_off2 = k_dext, a joint of l_ref nt extends with
+        probability 1/2.
 
         k_clip is the clipping of the 3' flap of an internal joint (tail_3p >=
         l_flap) by Rad1-Rad10, the step that must precede its kdext.
@@ -92,7 +96,7 @@ class Rates:
 
         rdh54_per_kb is the density of the per-cell Rdh54 roadblock map (0 = rdh54
         deletion); rdh54_blocks_elongation says whether they also stop Rad51 3'
-        extension (else only Rad54 is blocked). reject_stringency_S is the
+        extension (else only Rad54 is blocked). s_mm is the
         heteroduplex rejection: each tolerated mismatch multiplies koff2 by S
         (Sgs1-Msh2/Msh6; Sugawara 2004, Datta 1996). 1.0 = no rejection.
         """
@@ -101,12 +105,13 @@ class Rates:
         koff1_adj = float(koff1_adj)
         l_commit = int(l_commit)
         rdh54_per_kb = float(rdh54_per_kb)
+        k_off2 = float(k_off2)
         k_dext = float(k_dext)
         k_clip = float(k_clip)
         l_flap = int(l_flap)
-        l_mid = float(l_mid)
+        l_ref = float(l_ref)
         l_half = float(l_half)
-        reject_stringency_S = float(reject_stringency_S)
+        s_mm = float(s_mm)
 
         if l_flap < 1:
             raise ValueError(
@@ -123,20 +128,19 @@ class Rates:
             raise ValueError("k_off1 and k_dloop must be >= 0.")
         if rdh54_per_kb < 0.0:
             raise ValueError("rdh54_per_kb must be >= 0.")
-        if k_dext <= 0.0:
-            raise ValueError(
-                f"k_dext must be > 0 (got {k_dext}): koff2 is set relative to "
-                "it, so with k_dext = 0 nascent D-loops would never resolve."
-            )
+        if k_off2 < 0.0 or k_dext < 0.0:
+            raise ValueError(f"k_off2 ({k_off2}) and k_dext ({k_dext}) must be >= 0.")
+        if k_off2 == 0.0 and k_dext == 0.0:
+            raise ValueError("k_off2 and k_dext are both 0: nascent D-loops would never resolve.")
         if k_clip < 0.0:
             raise ValueError(f"k_clip must be >= 0 (got {k_clip}).")
-        if not math.isfinite(l_mid):
-            raise ValueError(f"l_mid must be finite (got {l_mid}).")
+        if not math.isfinite(l_ref):
+            raise ValueError(f"l_ref must be finite (got {l_ref}).")
         if l_half <= 0.0:
             raise ValueError(f"l_half must be > 0 (got {l_half}).")
-        if reject_stringency_S < 1.0:
+        if s_mm < 1.0:
             raise ValueError(
-                f"reject_stringency_S must be >= 1 (got {reject_stringency_S}): "
+                f"s_mm must be >= 1 (got {s_mm}): "
                 "below 1 a mismatch would stabilize the joint."
             )
 
@@ -156,7 +160,7 @@ class Rates:
         self.frag_fates: tuple[tuple[float, float], ...] = tuple(fates)
         self.p_frag_max: float = max(p_any for _, p_any in fates)
         self.koff2: tuple[float, ...] = tuple(
-            k_dext * 2.0 ** (-(L - l_mid) / l_half) for L in range(size + 1)
+            k_off2 * 2.0 ** (-(L - l_ref) / l_half) for L in range(size + 1)
         )
         self.k_dext: float = k_dext
         self.k_clip: float = k_clip
@@ -165,7 +169,7 @@ class Rates:
         self.l_flap: int = l_flap
         self.rdh54_per_kb: float = rdh54_per_kb
         self.rdh54_blocks_elongation: bool = bool(rdh54_blocks_elongation)
-        self.reject_stringency_S: float = reject_stringency_S
+        self.s_mm: float = s_mm
 
     def set_fragment_fates(self, fragment: jt.Fragment) -> None:
         """The fragment's (p_off, p_any), from its MATCHED length: an isolated tolerated
@@ -185,7 +189,7 @@ class Rates:
         m = dloop.n_mismatches
         koff2 = self.koff2[dloop.size - m]
         if m:
-            koff2 *= self.reject_stringency_S ** m
+            koff2 *= self.s_mm ** m
         k_fwd = self.k_clip if dloop.needs_clip else self.k_dext
         p_off, p_fwd = self.time_grid.competing_rates_to_probs(koff2, k_fwd)
         dloop.p_off = p_off

@@ -182,6 +182,19 @@ def test_mpi_option_is_refused(monkeypatch, tiny_genome, make_config, tmp_path):
     assert not os.path.exists(tmp_path / "out")      # refused before anything is written
 
 
+@pytest.mark.parametrize("key", ["k_off2", "l_ref", "s_mm"])
+def test_a_yaml_before_k_off2_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, key):
+    import yaml
+    config = make_config()
+    with open(config) as fh:
+        conf = yaml.safe_load(fh)
+    del conf["parameters"][key]
+    with open(config, "w") as fh:
+        yaml.safe_dump(conf, fh)
+    with pytest.raises(ValueError, match=f"{key} missing"):
+        run(monkeypatch, tiny_genome, config, tmp_path / "out")
+
+
 def test_run_is_reproducible(monkeypatch, tiny_genome, make_config, tmp_path):
     config = make_config()
     a = run(monkeypatch, tiny_genome, config, tmp_path / "a", "--keep-traj", "-A")

@@ -31,7 +31,7 @@ A warning is printed when `k · dt` exceeds 0.1, because the step is then too co
 | 4 | Growth | `mm_gap_rad51`, `rdh54_blocks_elongation` | the new fragment grows 3′ at once, up to its first wall |
 | 5 | Fragment fate | `k_off1`, `koff1_adj`, `l_commit`, `k_dloop` | it falls off, or, once long enough, invades |
 | 6 | D-loop | `rdh54_per_kb` | Rad54 opens the donor 5′ of the fragment, up to the first roadblock |
-| 7 | D-loop fate | `k_dext`, `l_mid`, `l_half`, `reject_stringency_S`, `k_clip`, `l_flap` | it reverses, or it extends; long ones and clean ones extend more often |
+| 7 | D-loop fate | `k_off2`, `l_ref`, `l_half`, `k_dext`, `s_mm`, `k_clip`, `l_flap` | it reverses, or it extends; long ones and clean ones extend more often |
 | 8 | End | `k_stop` | some time after the first extension, the search stops |
 
 Within a step the order is: resection front, move, growth, then association, invasion,
@@ -132,15 +132,19 @@ not form. `rdh54_per_kb: 0` is an *rdh54Δ* cell.
 
 ## 7. D-loop fate: reversal (koff2) or extension (kdext)
 
-Every D-loop either reverses or extends. Extension has a flat rate, `k_dext`; reversal is set
-against it, so that two parameters describe the length dependence:
+Every D-loop either reverses or extends, each at its own rate. Extension is flat, `k_dext`; reversal
+is `k_off2` for a clean D-loop of `l_ref` nt, and slows down with length:
 
-    koff2(L, m) = k_dext · 2^(−(L − l_mid) / l_half) · S^m       L matched nt, m mismatches
+    koff2(L, m) = k_off2 · 2^(−(L − l_ref) / l_half) · s_mm^m       L matched nt, m mismatches
     P(extension) = k_dext / (k_dext + koff2)
 
-A clean D-loop of `l_mid` nt (93) extends one time in two, and the odds double every `l_half` nt
-(25): 1 in 3 at 68 nt, 2 in 3 at 118 nt. Each mismatch multiplies koff2 by `S` = 1.3, which costs
-as much as `l_half · log2(S)` ≈ 9 nt of homology.
+With `k_off2` = `k_dext` = 0.2, a clean D-loop of `l_ref` nt (93) extends one time in two, and the
+odds double every `l_half` nt (25): 1 in 3 at 68 nt, 2 in 3 at 118 nt. Each mismatch multiplies koff2 by `s_mm` = 1.3 (S in the figures), which costs
+as much as `l_half · log2(s_mm)` ≈ 9 nt of homology.
+
+To model a reversal mutant, change `k_off2` alone: it scales the reversal of every D-loop and leaves
+extension as it is. `k_off2: 0.1` halves reversal, so one D-loop in two now extends at 68 nt. `l_ref`
+is only the length `k_off2` refers to; moving it has the same effect, so vary one or the other.
 
 **Terminal and internal joints.** Pol δ extends from the 3′ end of the filament, so that end must be
 paired. When the filament runs on for `l_flap` nt (30) or more past a joint, without homology,
@@ -179,9 +183,10 @@ Rates in min⁻¹, lengths in nt. A list in the yaml is swept (`sherpa scan` or 
 | `rdh54_per_kb` | 5 | Rdh54 density; 0 = *rdh54Δ* |
 | `rdh54_blocks_elongation` | true | an Rdh54 also stops fragment growth |
 | `k_dext` | 0.2 | D-loop extension |
-| `l_mid` | 93 | D-loop length that extends one time in two |
-| `l_half` | 25 | the odds of extension double every `l_half` nt |
-| `reject_stringency_S` | 1.3 | koff2 factor per mismatch; 1 = no rejection |
+| `k_off2` | 0.2 | D-loop reversal, for a clean D-loop of `l_ref` nt |
+| `l_ref` | 93 | the D-loop length `k_off2` refers to |
+| `l_half` | 25 | koff2 halves every `l_half` nt |
+| `s_mm` | 1.3 | koff2 factor per mismatch; 1 = no rejection |
 | `k_clip` | 0.05 | clipping of the 3′ flap of internal joints; 0 = *rad1Δ* (placeholder, not fitted) |
 | `l_flap` | 30 | shortest flap that needs a clip (fixed) |
 | `k_stop` | 0.01 | end of the search after the first extension; 0 = never |

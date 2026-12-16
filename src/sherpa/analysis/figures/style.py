@@ -79,14 +79,15 @@ PARAM_LABELS: dict[str, str] = {
     "rdh54_per_kb":         "$\\rho_\\mathrm{Rdh54}$",
     "rdh54_blocks_elongation": "$\\delta_\\mathrm{Rdh54}$",
     "mm_gap_rad51":         "$g_\\mathrm{mm}$",
-    # extension and D-loop reversal: koff2 = kdext 2^(-(L - L_mid) / lambda_off2) S^mm
+    # extension and D-loop reversal: koff2 = k_off2 2^(-(L - L_ref) / lambda_off2) S^mm
+    "k_off2":               "$k_\\mathrm{off2}$",       # reversal of a clean joint of L_ref nt
     "k_dext":               "$k_\\mathrm{dext}$",
     "k_clip":               "$k_\\mathrm{clip}$",
     "l_flap":               "$L_\\mathrm{flap}$",     # shortest 3' flap that needs a clip
     "k_stop":               "$k_\\mathrm{stop}$",
-    "l_mid":                "$L_\\mathrm{mid}$",          # joint length extended with probability 1/2
+    "l_ref":                "$L_\\mathrm{ref}$",          # joint length at which koff2 = k_off2
     "l_half":               "$\\lambda_\\mathrm{off2}$",  # koff2 halves every lambda_off2 nt
-    "reject_stringency_S":  "$S$",
+    "s_mm":                 "$S$",                       # koff2 factor per mismatch
 
     # resection / onset
     "tau_cut":              "$\\tau_\\mathrm{cut}$",
@@ -101,13 +102,13 @@ PARAM_LABELS: dict[str, str] = {
 # axis quantifies. Switches (delta) and pure numbers (alpha, epsilon, n) have none.
 PARAM_UNITS: dict[str, str] = {
     "k_on": "min$^{-1}$", "k_off1": "min$^{-1}$", "k_dloop": "min$^{-1}$",
-    "k_dext": "min$^{-1}$", "k_clip": "min$^{-1}$", "k_stop": "min$^{-1}$",
+    "k_off2": "min$^{-1}$", "k_dext": "min$^{-1}$", "k_clip": "min$^{-1}$", "k_stop": "min$^{-1}$",
     "k_jump1_max": "min$^{-1}$", "k_jump2": "min$^{-1}$",
     "v_resec": "nt min$^{-1}$",
     "tau_open": "min", "tau_cut": "min",
-    "l_commit": "nt", "l_flap": "nt", "l_mid": "nt", "l_half": "nt",
+    "l_commit": "nt", "l_flap": "nt", "l_ref": "nt", "l_half": "nt",
     "mm_gap_rad51": "nt", "kmer_spacing": "nt",
-    "reject_stringency_S": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
+    "s_mm": "per mismatch", "rdh54_per_kb": "kb$^{-1}$",
 }
 
 # Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure

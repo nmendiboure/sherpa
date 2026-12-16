@@ -28,9 +28,9 @@ FILAMENT_SIZE = 300
 PARAMETERS = {
     "n_hours": 2, "dt": 2, "capture_every_min": 2,
     "k_on": 1.2, "k_off1": 0.7, "k_dloop": 0.2,
-    "k_dext": 0.2, "k_stop": 0.01, "k_clip": 0.05, "l_flap": 30,
+    "k_off2": 0.2, "k_dext": 0.2, "k_stop": 0.01, "k_clip": 0.05, "l_flap": 30,
     "koff1_adj": 0.7, "mm_gap_rad51": 4, "l_commit": 20,
-    "l_mid": 93, "l_half": 25, "reject_stringency_S": 1.3,
+    "l_ref": 93, "l_half": 25, "s_mm": 1.3,
     "k_jump1_max": 0.16, "k_jump2": 0.05, "tau_open": 180,
     "tau_cut": 22, "v_resec": 65,
     "hic_epsilon": 0.01, "kmer_spacing": 1, "rdh54_per_kb": 5,
