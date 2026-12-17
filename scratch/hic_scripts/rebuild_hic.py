@@ -12,6 +12,10 @@ every position is shifted without any error, hence the check on the number of fr
 
 That genome carries the DSB construct on chr5 and is 1739 bp longer there. Positions are written
 in S288c coordinates, those of resources/genomes/.
+
+The strain of the experiment has no LYS2: chr2:470-474 kb has no contacts, which says nothing on
+where LYS2 is in the nucleus. These 4 bins of 1 kb are estimated from their neighbours, see
+fill_gap. All the other values are measured.
 """
 
 import sys
@@ -34,6 +38,10 @@ CHROMOSOMES = [f"chr{k}" for k in range(1, 17)] + ["mitochondrion", "2_micron"]
 # DSB construct on chr5: 116166-116969 in S288c, 116166-118708 in the alignment genome
 CONSTRUCT_END, CONSTRUCT_END_S288C = 118_708, 116_969
 
+# LYS2, absent from the strain: first and last bins to estimate, in kb
+GAP_CHROMOSOME, GAP_KB = "chr2", (470, 473)
+NEIGHBOURS = 25     # bins of 1 kb averaged on each side
+
 
 def to_s288c(chrom: np.ndarray, position: np.ndarray) -> np.ndarray:
     """Positions of the alignment genome, in S288c coordinates."""
@@ -41,6 +49,50 @@ def to_s288c(chrom: np.ndarray, position: np.ndarray) -> np.ndarray:
     moved = np.where(position > CONSTRUCT_END, after,
                      np.minimum(position, CONSTRUCT_END_S288C))
     return np.where(chrom == "chr5", moved, position)
+
+
+def fill_gap(matrix: sp.csr_matrix, chrom: np.ndarray, first: int, last: int) -> sp.coo_matrix:
+    """Estimate the contacts of bins first to last from the NEIGHBOURS bins on each side.
+
+    - with another chromosome: mean contact of the neighbours with the same bin;
+    - on the same chromosome: mean contact of the neighbours at the same distance, as contacts
+      drop quickly with distance.
+
+    matrix: upper triangle. Returns the new upper triangle.
+    """
+    full = (matrix + sp.triu(matrix, 1).T).tocsr()
+    gap = np.arange(first, last + 1)
+    around = np.r_[first - NEIGHBOURS:first, last + 1:last + 1 + NEIGHBOURS]
+    cis = np.flatnonzero(chrom == chrom[first])
+    if not np.isin(around, cis).all():
+        raise ValueError("The gap is too close to a chromosome end")
+    rows = full[around].toarray().astype(float)
+
+    def at_distance(d):
+        """Mean contact of the neighbours with the bin d further, out of the gap."""
+        other = around + d
+        known = (other >= cis[0]) & (other <= cis[-1]) & ~np.isin(other, gap)
+        return rows[known, other[known]].mean() if known.any() else 0.0
+
+    filled = np.tile(rows.mean(axis=0), (len(gap), 1))
+    for k, i in enumerate(gap):
+        for j in cis:
+            # Inside the gap, average both sides: contact i-j = contact j-i
+            filled[k, j] = (at_distance(j - i) if j not in gap
+                            else (at_distance(j - i) + at_distance(i - j)) / 2)
+
+    # Remove the old values of the gap, then write the new ones in the upper triangle
+    matrix = matrix.tocoo()
+    keep = ~(np.isin(matrix.row, gap) | np.isin(matrix.col, gap))
+    k, j = np.nonzero(filled)
+    i = gap[k]
+    once = ~np.isin(j, gap) | (j >= i)      # pairs inside the gap appear twice
+    i, j, values = i[once], j[once], filled[k, j][once]
+    return sp.coo_matrix(
+        (np.r_[matrix.data[keep], values],
+         (np.r_[matrix.row[keep], np.minimum(i, j)], np.r_[matrix.col[keep], np.maximum(i, j)])),
+        shape=matrix.shape,
+    )
 
 
 def main() -> None:
@@ -66,17 +118,23 @@ def main() -> None:
     contacts = pd.read_csv(CONTACTS, sep="\t", skiprows=1, header=None).to_numpy()
     i, j = np.sort(bin_of[contacts[:, :2]], axis=1).T
     matrix = sp.coo_matrix((contacts[:, 2], (i, j)), shape=(len(bins),) * 2).tocsr()
+    n_measured = matrix.sum()
+    gap = first[GAP_CHROMOSOME] + np.array(GAP_KB)
+    matrix = fill_gap(matrix, bins["chrom"].astype(str).to_numpy(), *gap).tocsr()
     matrix.sort_indices()
     matrix = matrix.tocoo()
     pixels = pd.DataFrame({"bin1_id": matrix.row, "bin2_id": matrix.col, "count": matrix.data})
 
     with tempfile.TemporaryDirectory() as tmp:
         base = f"{tmp}/base.cool"
-        cooler.create_cooler(base, bins, pixels)
-        cooler.zoomify_cooler(base, str(OUTPUT), RESOLUTIONS, chunksize=10_000_000)
+        # float: the estimated values are means
+        cooler.create_cooler(base, bins, pixels, dtypes={"count": np.float64})
+        cooler.zoomify_cooler(base, str(OUTPUT), RESOLUTIONS, chunksize=10_000_000,
+                              dtypes={"count": np.float64})
     for resolution in RESOLUTIONS:
         cooler.balance_cooler(cooler.Cooler(f"{OUTPUT}::resolutions/{resolution}"), store=True)
-    print(f"{OUTPUT}: {pixels['count'].sum()} contacts, {len(frags)} fragments")
+    print(f"{OUTPUT}: {n_measured} contacts, {len(frags)} fragments, "
+          f"{GAP_CHROMOSOME}:{GAP_KB[0]}-{GAP_KB[1] + 1} kb estimated")
 
 
 if __name__ == "__main__":

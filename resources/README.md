@@ -56,8 +56,11 @@ each with a balancing `weight` column. `sherpa kmerize -b 5kb` reads the 5 kb ma
 To rebuild the map: `bash bash/unpack_resources.sh --all`, then
 `python scratch/hic_scripts/rebuild_hic.py`.
 
-That alignment genome masks LYS2 (chr2:471836-473926) with N: the LYS2 bin holds few contacts for
-this reason only.
+**LYS2 is estimated, not measured.** The map has no reads at chr2:470-474 kb: LYS2 is masked with N
+in the alignment genome (chr2:471836-473926), and the 1.6 kb next to it have no reads either, so
+the region is most likely deleted in the strain. These 4 bins of 1 kb get the mean contacts of the
+25 bins on each side, at the same distance for chr2. On regions with data, this estimate is off by
+about 15 % for the other chromosomes and 20 % on the same one. Every other value is measured.
 
 The map shipped up to 1.3.0 (`AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool`) was
 built with the fragments of another genome. Its positions are shifted, by up to 12 kb after the
