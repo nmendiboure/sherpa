@@ -13,9 +13,11 @@ every position is shifted without any error, hence the check on the number of fr
 That genome carries the DSB construct on chr5 and is 1739 bp longer there. Positions are written
 in S288c coordinates, those of resources/genomes/.
 
-The strain of the experiment has no LYS2: chr2:470-474 kb has no contacts, which says nothing on
-where LYS2 is in the nucleus. These 4 bins of 1 kb are estimated from their neighbours, see
-fill_gap. All the other values are measured.
+LYS2 is half masked with N in that genome, and most likely deleted in the strain: chr2:470-474 kb
+has almost no contacts, which says nothing on where LYS2 is in the nucleus. These 4 bins of 1 kb are
+estimated from their neighbours, see fill_gap. The 2289 contacts measured there are dropped: they
+come from the fragment that holds the mask, most likely from its end after LYS2. All the other
+values are measured.
 """
 
 import sys
@@ -38,7 +40,7 @@ CHROMOSOMES = [f"chr{k}" for k in range(1, 17)] + ["mitochondrion", "2_micron"]
 # DSB construct on chr5: 116166-116969 in S288c, 116166-118708 in the alignment genome
 CONSTRUCT_END, CONSTRUCT_END_S288C = 118_708, 116_969
 
-# LYS2, absent from the strain: first and last bins to estimate, in kb
+# LYS2, masked or without reads: first and last bins to estimate, in kb
 GAP_CHROMOSOME, GAP_KB = "chr2", (470, 473)
 NEIGHBOURS = 25     # bins of 1 kb averaged on each side
 
