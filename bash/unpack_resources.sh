@@ -5,8 +5,8 @@
 #   resources/hicmap/*.mcool          Hi-C map, 1-40 kb
 #   resources/kmerus/                 written by `sherpa kmerize`
 #
-# With --all, also the raw Hi-C contacts (~270 MB unpacked), which no command needs:
-# only scratch/hic_scripts/rebuild_hic.py reads them. Needs 7z (p7zip). Safe to run twice: existing files are kept.
+# With --all, also the raw Hi-C contacts and the genome they were aligned on (~285 MB unpacked),
+# which no command needs: they are only there to rebuild the map (scratch/hic_scripts/rebuild_hic.py). Needs 7z (p7zip). Safe to run twice: existing files are kept.
 set -euo pipefail
 
 RES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../resources" && pwd)"
@@ -30,6 +30,7 @@ done
 7z x -y -aos "$RES/hicmap/AD265_AD266_S288c_1kb.7z" -o"$RES/hicmap" >/dev/null
 if [ "${1:-}" = "--all" ]; then
     7z x -y -aos "$RES/hicmap/AD265_AD266_raw.7z" -o"$RES/hicmap" >/dev/null
+    7z x -y -aos "$RES/hicmap/S288c_DSB_chr3_rDNA.7z" -o"$RES/hicmap" >/dev/null
 fi
 mkdir -p "$RES/kmerus"
 
