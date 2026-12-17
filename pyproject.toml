@@ -37,7 +37,6 @@ sherpa = "sherpa.cli:main"
 [project.optional-dependencies]
 test = ["pytest==9.2.0"]
 profile = ["snakeviz==2.2.2", "tuna==0.5.15"]   # viewers for the output of sherpa profile
-hic = ["hicstuff==4.2.0"]                        # bash/hicstuff_rebin_sparse only
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

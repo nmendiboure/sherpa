@@ -28,7 +28,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -54,7 +54,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus",
         "--balanced"
@@ -81,7 +81,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -107,7 +107,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -133,7 +133,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Can1.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -159,7 +159,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2-Can1.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -185,7 +185,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/S288c-Lys2-L200.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],
@@ -211,7 +211,7 @@
         "-g",
         "${workspaceFolder}/resources/genomes/lee2016/S288c-Leu2-pool24.fa",
         "-m",
-        "${workspaceFolder}/resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool",
+        "${workspaceFolder}/resources/hicmap/AD265_AD266_S288c_1kb.mcool",
         "-o",
         "${workspaceFolder}/resources/kmerus"
       ],

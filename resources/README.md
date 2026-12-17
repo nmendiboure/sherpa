@@ -8,7 +8,7 @@ bash bash/unpack_resources.sh
 ```
 
 The script needs `7z` (`sudo apt install p7zip-full`, or `brew install p7zip`). Add `--all` to also
-unpack the raw Hi-C matrices, which only `scratch/hic_scripts/hicstuff_rebin.sh` needs. Running it twice is safe.
+unpack the raw Hi-C contacts, which only `scratch/hic_scripts/rebuild_hic.py` needs. Running it twice is safe.
 
 Git versions only the files shipped here: this README, the `.7z` archives,
 `filaments-sequences.yaml` and the measured curves of `dlc/`, `dle/` and `4c/`. Everything else in
@@ -19,8 +19,8 @@ versioned; any other new kind of input must be added to the `resources/` block o
 | Path | Content | Ready? |
 |---|---|---|
 | `S288c_genomes.7z` → `genomes/` | genomes (FASTA, `chr1`…`chr16`), one per donor set | unpack |
-| `hicmap/AD265_AD266_mcool.7z` → `hicmap/*.mcool` | the Hi-C map, see below | unpack |
-| `hicmap/AD265_266_1kb.7z`, `hicmap/AD265_266_graal.7z` | the same map as a raw 1 kb matrix (hicstuff) and as raw pairs (graal) | `--all` (~670 MB) |
+| `hicmap/AD265_AD266_S288c_1kb.7z` → `hicmap/*.mcool` | the Hi-C map, see below | unpack |
+| `hicmap/AD265_AD266_raw.7z` | the raw contacts and the fragment list the map is built from | `--all` (~270 MB) |
 | `dlc/`, `dle/` | measured D-loop capture and D-loop extension | yes |
 | `4c/` | measured donorless 4C-like profiles | yes |
 | `filaments-sequences.yaml` | the sequence of each filament (L500, L, LY, LY blocks, Ty1LTR-LY), to paste into a configuration's `filament:` block | yes |
@@ -41,10 +41,27 @@ The genome must carry the donors that the configuration lists (`donors:` in the 
 
 ## Hi-C map
 
-`AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool` is the merged AD265 + AD266 contact
-map of S288c, without a donor. It holds the resolutions 1, 2, 4, 5, 8, 10, 20 and 40 kb, each with
-a balancing `weight` column. `sherpa kmerize -b 5kb` reads the 5 kb matrix as is; `--balanced`
-reads it balanced.
+`AD265_AD266_S288c_1kb.mcool` is the merged AD265 + AD266 contact map of S288c, without a donor.
+Its positions are those of `genomes/`. It holds the resolutions 1, 2, 4, 5, 8, 10, 20 and 40 kb,
+each with a balancing `weight` column. `sherpa kmerize -b 5kb` reads the 5 kb matrix as is;
+`--balanced` reads it balanced.
+
+`AD265_AD266_raw.7z` holds what the map is built from:
+
+| File | Content |
+|---|---|
+| `AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt` | contacts between restriction fragments (graal format) |
+| `fragments_list_S288c_DSB_chr3_rDNA_DpnIIHinfI.txt` | position of the 74 860 fragments, on the genome the reads were aligned on |
+
+To rebuild the map: `bash bash/unpack_resources.sh --all`, then
+`python scratch/hic_scripts/rebuild_hic.py`.
+
+That alignment genome masks LYS2 (chr2:471836-473926) with N: the LYS2 bin holds few contacts for
+this reason only.
+
+The map shipped up to 1.3.0 (`AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool`) was
+built with the fragments of another genome. Its positions are shifted, by up to 12 kb after the
+rDNA. Do not use it, nor any kmerus built on it.
 
 ## Measured curves
 
