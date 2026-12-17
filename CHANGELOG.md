@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+The Hi-C map was shifted, by up to 12 kb after the rDNA: it was built with the fragments of another
+genome than the one the reads were aligned on. `AD265_AD266_S288c_1kb.mcool` replaces it.
+
+**Delete every kmerus built before: its name does not tell which map it comes from, and
+`run_local.sh` would reuse it. Unpack the resources again, rebuild the kmerus, re-simulate.**
+
+| Before | Now |
+|---|---|
+| `AD265_AD266_mcool.7z` | `AD265_AD266_S288c_1kb.7z` |
+| `AD265_266_graal.7z` | `AD265_AD266_raw.7z`, with the right fragment list |
+| `AD265_266_1kb.7z` | removed |
+| `graal2cool.sh`, `hicstuff_rebin.sh`, extra `[hic]` | `scratch/hic_scripts/rebuild_hic.py` |
+
 ## 1.3.0
 
 `koff2` has its own rate, `k_off2`, and no longer depends on `k_dext`:

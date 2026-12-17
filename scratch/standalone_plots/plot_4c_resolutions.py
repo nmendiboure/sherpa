@@ -413,7 +413,7 @@ def plot_4c_resolutions(
 
 if __name__ == "__main__":
     # ── Edit here ────────────────────────────────────────────────────────
-    MCOOL_PATH      = "/home/adminico/Documents/projects-data/sherpa/inputs/AD265-266/cool/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool"
+    MCOOL_PATH      = str(Path(__file__).resolve().parents[2] / "resources/hicmap/AD265_AD266_S288c_1kb.mcool")
     DSB_CHROM       = 5                # accepts 5, "5", "V", "chr5", "chrV"
     DSB_POS         = 116_167          # bp
 

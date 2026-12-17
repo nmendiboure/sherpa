@@ -175,9 +175,9 @@ def main(mcool, outdir, *, resolutions, working, dsb, donor, drop):
 
 
 if __name__ == "__main__":
-    IN = Path("/home/adminico/Documents/projects-data/sherpa/inputs/AD265-266/cool/")
+    IN = Path(__file__).resolve().parents[2] / "resources" / "hicmap"
     main(
-        mcool=str(IN / "AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool"),
+        mcool=str(IN / "AD265_AD266_S288c_1kb.mcool"),
         outdir=".",
         resolutions=[1000, 2000, 4000, 5000, 8000, 10000, 20000, 40000],
         working=5000,

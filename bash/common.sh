@@ -12,7 +12,7 @@
 #   - job K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS);
 #   - one --job per node: a Slurm job of N nodes, through srun (SLURM_PROCID, SLURM_NTASKS).
 
-HIC_MAP=resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool
+HIC_MAP=resources/hicmap/AD265_AD266_S288c_1kb.mcool
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 

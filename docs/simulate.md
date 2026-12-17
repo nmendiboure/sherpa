@@ -48,7 +48,7 @@ If a run is interrupted or a set fails, launch the same command again: it runs o
 Index the genome, once per genome:
 
 ```bash
-sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool -o resources/kmerus
+sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_S288c_1kb.mcool -o resources/kmerus
 ```
 
 Then simulate:
