@@ -5,6 +5,10 @@
 The Hi-C map was shifted, by up to 12 kb after the rDNA: it was built with the fragments of another
 genome than the one the reads were aligned on. `AD265_AD266_S288c_1kb.mcool` replaces it.
 
+LYS2 has no reads in this experiment. Its 4 bins of 1 kb (chr2:470-474 kb) are now estimated from
+their neighbours: left empty, LYS2 was found 3 times less than the DNA next to it, and never with
+`--balanced`.
+
 **Delete every kmerus built before: its name does not tell which map it comes from, and
 `run_local.sh` would reuse it. Unpack the resources again, rebuild the kmerus, re-simulate.**
 
