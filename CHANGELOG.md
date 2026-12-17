@@ -17,6 +17,7 @@ their neighbours: left empty, LYS2 was found 3 times less than the DNA next to i
 | `AD265_AD266_mcool.7z` | `AD265_AD266_S288c_1kb.7z` |
 | `AD265_266_graal.7z` | `AD265_AD266_raw.7z`, with the right fragment list |
 | `AD265_266_1kb.7z` | removed |
+| – | `S288c_DSB_chr3_rDNA.7z`: the genome the reads were aligned on |
 | `graal2cool.sh`, `hicstuff_rebin.sh`, extra `[hic]` | `scratch/hic_scripts/rebuild_hic.py` |
 
 ## 1.3.0

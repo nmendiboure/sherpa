@@ -21,6 +21,7 @@ versioned; any other new kind of input must be added to the `resources/` block o
 | `S288c_genomes.7z` → `genomes/` | genomes (FASTA, `chr1`…`chr16`), one per donor set | unpack |
 | `hicmap/AD265_AD266_S288c_1kb.7z` → `hicmap/*.mcool` | the Hi-C map, see below | unpack |
 | `hicmap/AD265_AD266_raw.7z` | the raw contacts and the fragment list the map is built from | `--all` (~270 MB) |
+| `hicmap/S288c_DSB_chr3_rDNA.7z` | the genome the Hi-C reads were aligned on, **not for simulations** | `--all` (12 MB) |
 | `dlc/`, `dle/` | measured D-loop capture and D-loop extension | yes |
 | `4c/` | measured donorless 4C-like profiles | yes |
 | `filaments-sequences.yaml` | the sequence of each filament (L500, L, LY, LY blocks, Ty1LTR-LY), to paste into a configuration's `filament:` block | yes |
@@ -52,6 +53,10 @@ each with a balancing `weight` column. `sherpa kmerize -b 5kb` reads the 5 kb ma
 |---|---|
 | `AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt` | contacts between restriction fragments (graal format) |
 | `fragments_list_S288c_DSB_chr3_rDNA_DpnIIHinfI.txt` | position of the 74 860 fragments, on the genome the reads were aligned on |
+
+`S288c_DSB_chr3_rDNA.7z` holds that genome: S288c with the DSB construct on chr5 (+1739 bp) and N on
+LYS2, on 3 regions of chr3, on chr4:46-48 kb and on one of the two rDNA copies. The fragment list
+is its digestion by DpnII and HinfI. Do not simulate on it: LYS2 is erased.
 
 To rebuild the map: `bash bash/unpack_resources.sh --all`, then
 `python scratch/hic_scripts/rebuild_hic.py`.
