@@ -17,7 +17,7 @@ def _ratio(num, den):
     return num / den if den > 0 else np.nan
 
 
-def sampling_row(sim: Simulation, donor: str, step_min: float) -> dict[str, float]:
+def sampling_row(sim: Simulation, donor: str) -> dict[str, float]:
     """How a simulation samples the genome, and what comes out of it. A cell ends at its first
     extension (Tracker.summarize): the rates are per hour of search, not of the 8 h window."""
     def total(name):
@@ -29,7 +29,7 @@ def sampling_row(sim: Simulation, donor: str, step_min: float) -> dict[str, floa
         return float(np.nanmean(sim.stat(name)[has_some])) if has_some.any() else np.nan
 
     n_cells = float(sim.stats.shape[1])
-    hours = (total("n_time_intra") + total("n_time_inter")) * step_min / 60.0
+    hours = (total("time_intra") + total("time_inter")) / 3600
     probes = total("n_kon")
     ontarget, offtarget = total("n_ontarget_dloops"), total("n_offtarget_dloops")
     return {
@@ -46,9 +46,9 @@ def sampling_row(sim: Simulation, donor: str, step_min: float) -> dict[str, floa
         "fidelity": _ratio(ontarget, ontarget + offtarget),
         "lys2_dloops_per_cell": total("LYS2_n_dloops") / n_cells,
         "dloop_size": mean_of_those_with("avg_dloop_size", "n_dloops"),
-        "dloop_stay_min": mean_of_those_with("avg_dloop_stay", "n_dloops") * step_min,
+        "dloop_stay_min": mean_of_those_with("avg_dloop_stay", "n_dloops") / 60,
         "lys2_dloop_size": mean_of_those_with("LYS2_avg_dloop_size", "LYS2_n_dloops"),
-        **first_passages(sim.ecdf, donor, step_min),
+        **first_passages(sim, donor),
     }
 
 

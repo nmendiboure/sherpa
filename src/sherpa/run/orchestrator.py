@@ -361,10 +361,10 @@ class SimulationsOrchestrator:
     # Helpers
     # ----------------------------------------------------------------------
     def _new_totals(self, dparams: dict, n_cells: int) -> Totals:
-        timepoints = kn.build_time_grid(dparams).n_timepoints
-        return Totals([d.name for d in self.inputs.donors], n_cells, timepoints,
-                      timepoints // int(dparams["capture_every"]), len(self.inputs.genome.bins_names),
-                      self.inputs.genome.intra_bins_idx)
+        genome = self.inputs.genome
+        return Totals([d.name for d in self.inputs.donors], n_cells,
+                      kn.build_time_grid(dparams).n_dumps, len(genome.bins_names),
+                      genome.intra_bins_idx)
 
     def _simulation_dir(self, i: int) -> str:
         return os.path.join(self.tmp_dir or self.inputs.batch_dir, self.plan.uids[i])

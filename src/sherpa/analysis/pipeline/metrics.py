@@ -100,8 +100,7 @@ def pretty_label(metric: str) -> str:
 
 
 # Unit of each curated metric, for the axes that a value is READ off (pretty_label deliberately
-# drops it for tick labels). "steps" = a count of simulation timesteps, converted to minutes by
-# axis_scale when the batch's dt is known. A metric absent here simply gets no unit.
+# drops it for tick labels). "s" = a time in seconds, drawn in minutes (axis_scale). A metric absent here simply gets no unit.
 METRIC_UNITS = {
     "global__dloop__cellpos_rate__raw__logit":            "logit",
     "global__dloop__cellpos_frac_ontarget__cond_dloop__rate":  "fraction of D-loop$^+$ cells",
@@ -110,17 +109,16 @@ METRIC_UNITS = {
     "ontarget__dloop__size__event__median":                    "nt",
     "offtarget__dloop__size__event__median":                    "nt",
     "offtarget__dloop__size__event__idr_log":                   "$\\log_{10}$ fold q90/q10",
-    "global__dloop__stay__event__median":                 "steps",
-    "ontarget__dloop__time_association__cell__median":         "steps",
-    "ontarget__dloop__time_1st_passage__cell__median":         "steps",
-    "offtarget__dloop__time_1st_passage__cell__median":         "steps",
+    "global__dloop__stay__event__median":                 "s",
+    "ontarget__dloop__time_association__cell__median":         "s",
+    "ontarget__dloop__time_1st_passage__cell__median":         "s",
+    "offtarget__dloop__time_1st_passage__cell__median":         "s",
 }
 
 
-def axis_scale(metric: str, *, dt_min: float | None = None) -> float:
-    """Multiplier to apply before a metric is drawn on an axis: timestep counts become minutes
-    when the batch's dt is known, everything else is left untouched."""
-    return float(dt_min) if (METRIC_UNITS.get(str(metric)) == "steps" and dt_min) else 1.0
+def axis_scale(metric: str) -> float:
+    """Multiplier to apply before a metric is drawn on an axis: the times are read in minutes."""
+    return 1 / 60 if METRIC_UNITS.get(str(metric)) == "s" else 1.0
 
 
 def _sanitize_token(x: str) -> str:
@@ -500,7 +498,7 @@ def process_single_uid(
             rec["global__dloop__stay__event__median"]               = safe_median(stay_evt)
             rec["global__dloop__stay__event__idr"]                  = safe_idr(stay_evt)
             rec["global__dloop__stay__event__idr_log"]              = safe_idr_log(stay_evt)
-            rec["global__dloop__n_time__per_cell__mean"]            = safe_mean(stay_evt) * rec["global__dloop__count__per_cell__mean"]
+            rec["global__dloop__time_total__per_cell__mean"]        = safe_mean(stay_evt) * rec["global__dloop__count__per_cell__mean"]
 
         # ---------------- Global event times ----------------
         if t_creation_evt is not None:

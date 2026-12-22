@@ -27,7 +27,7 @@ class Params(NamedTuple):
     rdh54_blocks: bool       # Rdh54 also stops the growth of the fragments
     # Life of the cell
     n_steps: int
-    capture: int             # a snapshot every `capture` steps
+    steps_per_dump: int      # a dump every that many steps
     tau_cut: float           # mean time of the cut
     resected: float          # nt resected per step
     rdh54_mean: float        # Rdh54 per filament, on average

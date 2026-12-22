@@ -1,4 +1,4 @@
-"""Time grid and crosslink capture."""
+"""Clock of a simulation and crosslink capture."""
 
 import numpy as np
 import pytest
@@ -6,22 +6,40 @@ import pytest
 import sherpa.model.kinetics as kn
 
 
-def test_time_grid_from_minutes():
-    tg = kn.build_time_grid({"n_hours": 2, "dt": 2, "capture_every_min": 2})
-    assert tg.capture_every == 60
-    assert tg.n_timepoints == 3600
-    assert tg.n_timepoints % tg.capture_every == 0
+def grid(n_hours=2, dt=2, dump_every=120):
+    return kn.build_time_grid({"n_hours": n_hours, "dt": dt, "dump_every": dump_every})
 
 
-def test_time_grid_snaps_to_capture_stride():
-    tg = kn.build_time_grid({"n_hours": 1.01, "dt": 2, "capture_every_min": 2})
-    assert tg.n_timepoints % tg.capture_every == 0
+def test_time_grid():
+    g = grid()
+    assert (g.n_steps, g.steps_per_dump, g.n_dumps) == (3600, 60, 61)
+    assert grid(dt=0.5, dump_every=1.5).steps_per_dump == 3
+
+
+@pytest.mark.parametrize("wrong", [{"dump_every": 45}, {"n_hours": 1.01}, {"dt": 7}, {"dt": 0}])
+def test_time_grid_rounds_nothing(wrong):
+    with pytest.raises(ValueError):
+        grid(**wrong)
+
+
+def test_an_event_is_at_the_end_of_its_step():
+    g = grid()
+    assert g.seconds(0) == 2 and g.seconds(g.n_steps - 1) == 7200
+    np.testing.assert_array_equal(g.seconds(np.array([-1, 59, 60])), [-1, 120, 122])
+    assert grid(dt=0.5, dump_every=1).seconds(0) == 0.5
+
+
+def test_a_curve_at_the_dumps():
+    """What happened in the step that ends at a dump is in this dump."""
+    curve = np.arange(3600) >= 59                 # an event of the step 59, at 120 s
+    np.testing.assert_array_equal(grid().at_dumps(curve)[:3], [False, True, True])
+    assert grid().at_dumps(curve).shape == (61,)
+    assert grid().at_dumps(np.stack([curve, curve])).shape == (2, 61)
 
 
 def test_fast_rates_warn():
-    grid = kn.build_time_grid({"n_hours": 1, "dt": 6, "capture_every_min": 2})
     with pytest.warns(RuntimeWarning, match="k_on=2.*biased"):
-        grid.warn_fast_rates({"k_on": 2.0, "k_off1": 0.5})
+        grid(dt=6).warn_fast_rates({"k_on": 2.0, "k_off1": 0.5})
 
 
 def test_crosslink_capture():

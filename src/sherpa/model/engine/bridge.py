@@ -57,7 +57,7 @@ def to_params(rates, **others) -> Params:
 # --- One cell -------------------------------------------------------------------------------
 
 def new_records(n_steps: int, n_donors: int, tracker=None, occupancy=None) -> Records:
-    """Empty records. The snapshots are written directly in those of the tracker."""
+    """Empty records. The dumps are written directly in those of the tracker."""
     curves = [np.zeros(n_steps, np.int16) for _ in range(4)]
     donor_curves = [np.zeros((n_donors, n_steps), np.int16) for _ in range(2)]
     if tracker is None:
@@ -82,19 +82,17 @@ def warm_up(inputs: Inputs) -> None:
 
 
 def dloop_columns(dloops, genome, donors: list[str]) -> dict[str, np.ndarray]:
-    """The D-loops of a cell, one array per column. type: the name of the donor, "H" elsewhere."""
+    """The D-loops of a cell, one array per column, times in steps. type: the name of the donor,
+    "H" elsewhere."""
     place = {row: chr_strand for chr_strand, row in genome.seq_row.items()}
     chr_strand = np.array([place[row] for row in dloops["seq"].tolist()], int).reshape(-1, 2)
     bin_start = np.array([int(name.split(":")[1]) for name in genome.bins_names])
-    t_start, t_end = dloops["t0"], np.maximum(dloops["t_off"], dloops["t_dext"])
     columns = {
         "t_microhomology": dloops["t_fragment"],
-        "t_creation": t_start,
+        "t_creation": dloops["t0"],
         "t_disruption": dloops["t_off"],
         "t_dext": dloops["t_dext"],
         "t_clip": dloops["t_clip"],
-        "time_to_dloop": t_start - dloops["t_fragment"] + 1,
-        "period": np.where(t_end >= 0, t_end - t_start + 1, -1),      # -1: still there at the end
         "size": dloops["end"] - dloops["start"] + 1,
         "n_mismatches": dloops["n_mm"],
         "tail_3p": dloops["tail_3p"],

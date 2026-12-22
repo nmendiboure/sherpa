@@ -7,7 +7,7 @@ from sherpa.model.engine import sites as st
 from sherpa.model.engine.cell import new_cell
 from sherpa.model.engine.compiler import compiled, inline
 from sherpa.model.engine.contacts import look_from
-from sherpa.model.engine.records import snapshot
+from sherpa.model.engine.records import dump
 
 
 @inline
@@ -30,8 +30,8 @@ def search(cell, inputs, params, records, count, t_start):
         ev.koff1(cell, params, records, count, t)
         ev.dloop_events(cell, params, records, count, t)
 
-        if t % params.capture == 0:
-            snapshot(records, t // params.capture, cell.fragments, cell.dloops)
+        if (t + 1) % params.steps_per_dump == 0:
+            dump(records, (t + 1) // params.steps_per_dump, cell.fragments, cell.dloops)
         if t >= count.t_stop:
             break
     return True

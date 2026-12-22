@@ -27,7 +27,8 @@ class Batch(NamedTuple):
     filament: str
     donor: str
     n_cells: int
-    dt_seconds: float
+    n_hours: float
+    dump_every: float          # s between two points of a curve
     changing: list[str]        # the parameters that vary
 
     def sim_at(self, values: dict[str, float]) -> str | None:
@@ -39,8 +40,7 @@ class Batch(NamedTuple):
 
 
 class Simulation(NamedTuple):
-    stats: pd.DataFrame            # the summary of the cells: [statistic, cell]
-    ecdf: dict[str, np.ndarray]    # event -> fraction of cells that reached it [step]
+    stats: pd.DataFrame            # the summary of the cells: [statistic, cell], times in s
 
     def stat(self, name: str) -> np.ndarray:
         """One statistic, one value per cell. nan if it is missing."""
@@ -62,35 +62,26 @@ def read_files(sim: str, *names: str) -> list[io.BytesIO]:
 
 def read_npz(sim: str, name: str) -> dict[str, np.ndarray]:
     """One table of records/aggregated/."""
-    return _arrays(*read_files(sim, f"records/aggregated/{name}"))
-
-
-def _arrays(npz: io.BytesIO) -> dict[str, np.ndarray]:
-    with np.load(npz) as arrays:
+    with np.load(*read_files(sim, f"records/aggregated/{name}")) as arrays:
         return {key: np.asarray(arrays[key], float) for key in arrays.files}
 
 
 def read_simulation(sim: str, filament: str) -> Simulation:
-    stats, ecdf = read_files(sim, f"records/aggregated/{filament}_summary_stats.tsv.gz",
-                             f"records/aggregated/{filament}_ecdf_aggr.npz")
-    return Simulation(pd.read_csv(stats, sep="\t", index_col=0, compression="gzip"), _arrays(ecdf))
+    stats, = read_files(sim, f"records/aggregated/{filament}_summary_stats.tsv.gz")
+    return Simulation(pd.read_csv(stats, sep="\t", index_col=0, compression="gzip"))
 
 
-def half_time(curve: np.ndarray) -> float:
-    """The step at which half of the cells that ever get there are there: a speed, whatever
-    their number. nan if none does."""
-    return float(np.argmax(curve >= 0.5 * curve[-1])) if curve[-1] > 0 else np.nan
-
-
-def first_passages(ecdf: dict[str, np.ndarray], donor: str, step_min: float) -> dict[str, float]:
-    """For each event, P__ the fraction of cells that get there and th__ the half time (min), on
-    the donor and, with the prefix any_, anywhere."""
+def first_passages(sim: Simulation, donor: str) -> dict[str, float]:
+    """For each event, P__ the fraction of cells that get there and th__ the time (min) at which
+    half of those are there: a speed, whatever their number. On the donor and, with the prefix
+    any_, anywhere."""
     out = {}
     for event in EVENTS:
-        for prefix, key in (("", f"{donor}_{event}"), ("any_", event)):
-            if key in ecdf:
-                out[f"{prefix}P__{event}"] = float(ecdf[key][-1])
-                out[f"{prefix}th__{event}"] = half_time(ecdf[key]) * step_min
+        for prefix, name in (("", f"{donor}_{event}"), ("any_", event)):
+            times = sim.stat(name)
+            reached = times[np.isfinite(times)]
+            out[f"{prefix}P__{event}"] = len(reached) / len(times)
+            out[f"{prefix}th__{event}"] = np.median(reached) / 60 if len(reached) else np.nan
     return out
 
 
@@ -108,26 +99,26 @@ def open_batch(folder) -> Batch:
                  sims={uid: join(b, uid if extracted else uid + ".tar") for b in batches
                        for uid, extracted in list_simulations(b).items()},
                  filament=config["filament"]["name"], donor=config["donors"][0]["name"],
-                 n_cells=int(params["n_cells"].iloc[0]), dt_seconds=float(params["dt"].iloc[0]),
+                 n_cells=int(params["n_cells"].iloc[0]), n_hours=float(params["n_hours"].iloc[0]),
+                 dump_every=float(params["dump_every"].iloc[0]),
                  changing=changing_params(params))
 
 
-def _reduce_one(reduce: Callable, filament: str, donor: str, step_min: float, sim: str) -> dict:
+def _reduce_one(reduce: Callable, filament: str, donor: str, sim: str) -> dict:
     uid = basename(sim).removesuffix(".tar")
     try:
-        return {"uid": uid, "error": "",
-                **reduce(read_simulation(sim, filament), donor, step_min)}
+        return {"uid": uid, "error": "", **reduce(read_simulation(sim, filament), donor)}
     except Exception as e:
         return {"uid": uid, "error": f"{type(e).__name__}: {e}"}
 
 
 def build_table(batch: Batch, reduce: Callable, n_workers: int) -> pd.DataFrame:
-    """One row per simulation: what `reduce(simulation, donor, minutes per step)` returns, and
+    """One row per simulation: what `reduce(simulation, donor)` returns, and
     the parameters that vary. `reduce` is a function of a module: the workers import it."""
     sims = [batch.sims[uid] for uid in batch.params["uid"] if uid in batch.sims]
     if not sims:
         raise FileNotFoundError("no simulation on disk for this batch, neither <uid>/ nor <uid>.tar")
-    work = partial(_reduce_one, reduce, batch.filament, batch.donor, batch.dt_seconds / 60.0)
+    work = partial(_reduce_one, reduce, batch.filament, batch.donor)
     if n_workers <= 1:
         rows = list(map(work, sims))
     else:

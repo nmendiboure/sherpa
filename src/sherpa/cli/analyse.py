@@ -140,9 +140,9 @@ class Calibrate(AbstractCommand):
         exp.add_argument("--sem", action="store_true",
                          help="use the standard error of the DLC and DLE instead of the standard "
                               "deviation")
-        exp.add_argument("--dlc-smoothing-k", type=int, metavar="K",
-                         help="moving average on each simulated DLC, K records on each side; "
-                              "0 = none (default: the value of calib-NAME, else 20)")
+        exp.add_argument("--smoothing-dlc", type=float, metavar="S",
+                         help="moving average on each simulated DLC, S seconds on each side; "
+                              "0 = none (default: the value of calib-NAME, else 0)")
         _add_execution(p)
 
     def execute(self):
@@ -156,7 +156,7 @@ class Calibrate(AbstractCommand):
         cfg = AnalysisConfig(batch_dir=args.batch, calib_name=_folder_name(args.name, CALIB_PREFIX),
                              exp_dlc=args.dlc, exp_dle=args.dle,
                              exp_4c_2h=args.exp_4c_2h, exp_4c_4h=args.exp_4c_4h,
-                             use_sem=args.sem, k_smoothing=args.dlc_smoothing_k,
+                             use_sem=args.sem, smoothing_dlc=args.smoothing_dlc,
                              output_root=args.output, n_workers=args.workers or default_workers())
         _run_stages(cfg, CALIBRATION_STAGES, args.stages, args.recompute)
 

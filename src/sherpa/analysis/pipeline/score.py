@@ -7,15 +7,7 @@ from typing import Iterable, Mapping, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-
-def smooth(y: np.ndarray, k: int) -> np.ndarray:
-    """Centred moving average of half-width k; the window shrinks at the edges (no padding bias)."""
-    y = np.asarray(y, dtype=float)
-    k = int(k)
-    if k <= 0 or y.size < 3:
-        return y
-    kernel = np.ones(2 * k + 1)
-    return np.convolve(y, kernel, mode="same") / np.convolve(np.ones_like(y), kernel, mode="same")
+from sherpa.smoothing import smooth
 
 
 def _exp_arrays(exp: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -72,12 +64,13 @@ def sigma(exp: pd.DataFrame, *, max_weight_ratio: float = 4.0, n_cells: int = 0)
 
 
 def chi2_curve(curve: np.ndarray, exp: pd.DataFrame, *, max_weight_ratio: float = 4.0,
-               k_smoothing: int = 0, n_cells: int = 0) -> float:
+               each_side: int = 0, n_cells: int = 0) -> float:
     """chi^2 of one simulated curve against a WT curve, at the experimental timepoints.
-    Lower = better, and a correct model scores ~n_timepoints, not ~0. sigma does not depend on
+    The DLC is smoothed first, `each_side` points on each side.
+    Lower = better, and a correct model scores ~the number of measures, not ~0. sigma does not depend on
     the candidate, so this is a weighted Euclidean distance: two sims are directly comparable."""
     t_frac, mean, _sd = _exp_arrays(exp)
-    c = smooth(curve, k_smoothing)
+    c = smooth(curve, each_side)
     if c.size < 2:
         return float("inf")
     sim = np.interp(t_frac, np.linspace(0.0, 1.0, c.size), c)
@@ -109,7 +102,7 @@ def accept_joint(*exps: Optional[pd.DataFrame], quantile: float = 0.95) -> float
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
               max_weight_ratio: float = 4.0, allowed_xc: Optional[Iterable[int]] = None,
-              k_smoothing: int = 0, n_cells: int = 0) -> Tuple[float, int]:
+              each_side: int = 0, n_cells: int = 0) -> Tuple[float, int]:
     """Best-matching crosslinker per sim -> (chi^2, crosslinker). The argmin is data-driven and
     reported, not a knob; allowed_xc can only subset what aggregation stored, and a density it
     names that was not stored is an error, never a silent skip (FitStage checks it up front).
@@ -127,7 +120,7 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
             continue
-        d = chi2_curve(c, exp_dlc, max_weight_ratio=max_weight_ratio, k_smoothing=k_smoothing,
+        d = chi2_curve(c, exp_dlc, max_weight_ratio=max_weight_ratio, each_side=each_side,
                        n_cells=n_cells)
         if np.isfinite(d) and (best is None or d < best[0]):
             best = (d, int(xc))

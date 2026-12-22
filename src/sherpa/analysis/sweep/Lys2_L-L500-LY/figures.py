@@ -33,7 +33,7 @@ def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
     fig, axes = C.sheet(2 if exp else 1, cbars=0, side=PANEL)
     ax = axes[0]
     for label, col, d in reversed(data):
-        ax.plot(np.linspace(0.0, n_hours, d["n_tp"]), d["dlc"], color=col, lw=1.3, label=_lab(label, d))
+        ax.plot(np.linspace(0, n_hours, d["dlc"].size), d["dlc"], color=col, lw=1.3, label=_lab(label, d))
     ax.set_ylim(0, max(np.nanmax(d["dlc"]) for _, _, d in data) * 1.08)
     ax.set_title("DLC – $in\\ silico$")
     C.legend(ax, handles=_handles(data), loc="upper right")
@@ -122,7 +122,7 @@ def fig_kinetics(data, outdir, fmt, *, n_hours):
     for ax, (key, ttl) in zip(axes, events):
         for label, col, d in reversed(data):
             c = d[key]
-            ax.plot(np.arange(c.size) * (n_hours / c.size), c, color=col, lw=1.5)
+            ax.plot(np.linspace(0, n_hours, c.size), c, color=col, lw=1.5)
         ax.axhline(0.5, color="0.6", ls=":", lw=0.9, zorder=0)
         C.hour_ticks(ax, n_hours)
         ax.set_ylim(0, 1.02)

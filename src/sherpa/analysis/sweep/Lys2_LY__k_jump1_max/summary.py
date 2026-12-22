@@ -105,16 +105,17 @@ def grid_rows(sm, spec, df, n_cells):
             add(f"{tag}ys_{lv:g}_fastest_yield", sub.loc[i_fast, "P__t_1st_dext"], "yield of that point")
 
 
-def timecourse_rows(sm, spec, series, capture_min):
+def timecourse_rows(sm, spec, series, dump_every):
     tag = f"{spec['y']}__"
     for lv, tr in sorted(series.items()):
         tr = np.asarray(tr, float)
         ok = np.isfinite(tr)
-        end = float(np.nanmean(tr[-max(1, int(30 / capture_min)):]))
-        t90 = np.argmax(tr[ok] >= tr[ok][0] + 0.9 * (end - tr[ok][0])) if ok.any() else np.nan
+        end = float(np.nanmean(tr[-max(1, int(30 * 60 / dump_every)):]))
+        t90 = (np.flatnonzero(ok)[np.argmax(tr[ok] >= tr[ok][0] + 0.9 * (end - tr[ok][0]))]
+               if ok.any() else np.nan)
         sm.add(f"{tag}trans_at_8h_{spec['y']}_{lv:g}", end,
                f"trans contact fraction over the last 30 min, {spec['y']}={lv:g}")
-        sm.add(f"{tag}trans_t90_h_{spec['y']}_{lv:g}", float((t90 + 1) * capture_min / 60.0),
+        sm.add(f"{tag}trans_t90_h_{spec['y']}_{lv:g}", float(t90 * dump_every / 3600),
                "time at which 90% of the rise is reached, hours")
 
 

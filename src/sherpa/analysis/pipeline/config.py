@@ -20,7 +20,6 @@ class RFConfig:
 
 CALIB_PREFIX = "calib-"
 IMPORTANCE_DIR = "importance"
-DLC_SMOOTHING_K = 20     # default half-width of the DLC smoothing (calibrate --dlc-smoothing-k)
 
 
 @dataclass(frozen=True)
@@ -57,7 +56,7 @@ class AnalysisConfig:
     #   raw 1/sd^2. Also subsumes the old sd floor: a reported zero lands on median/4^0.25, not 0.
 
     accept_quantile: float = 0.95
-    # ^ A sim is accepted below the q95 of chi2_{n_timepoints}: what a correct model would score.
+    # ^ A sim is accepted below the q95 of chi2_{number of measures}: what a correct model would score.
     #   Analytic, so the threshold depends on the experiment alone, never on the batch.
 
     allowed_xc: Optional[Sequence[int]] = (500,)
@@ -66,11 +65,11 @@ class AnalysisConfig:
     #   the density is a property of the protocol, so it is shared by every theta and construct,
     #   not fitted per sim. (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
 
-    k_smoothing: Optional[int] = None
-    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring (score.smooth;
-    #   0 = the raw curve). Denoises the stochastic curve; depends only on the curve, so the score
-    #   stays batch-independent. None = the value the calibration folder recorded, else
-    #   DLC_SMOOTHING_K: orchestrator.resolve_calibration settles it before any stage reads it.
+    smoothing_dlc: Optional[float] = None
+    # ^ DLC only: moving average on the SIMULATED curve before scoring, in seconds on each side
+    #   (smoothing.py; 0 = the raw curve). It depends only on the curve, so the score stays
+    #   batch-independent. None = the value the calibration folder recorded, else 0:
+    #   orchestrator.resolve_calibration settles it before any stage reads it.
 
     # --- 4c scoring (per-chromosome contact split at 2 h / 4 h) ---
     fourc_cv: float = 0.25
@@ -102,10 +101,10 @@ class AnalysisConfig:
     #   0.75 keeps the shoulder of a peak and drops the tail; 1.0 keeps only the argmax (follows
     #   binomial noise), 0.5 keeps nearly everything on a shallow profile.
 
-    screen_smooth_levels: int = 3
-    # ^ Centred rolling window (in levels) applied to the rate before the keep rule. A rate read
+    screen_smoothing: int = 1
+    # ^ Moving average of the rate before the keep rule, in levels on each side. A rate read
     #   on ~750 sims has a binomial SE of ~0.017, so an unsmoothed argmax is decided by whichever
-    #   level happened to win. 3 is the smallest window that survives one noisy level.
+    #   level happened to win. 1 is the smallest window that survives one noisy level.
 
     screen_min_per_level: int = 30
     # ^ Below this many sims at a level the rate is still written, but the parameter's flag
@@ -175,7 +174,7 @@ class AnalysisConfig:
         return {"use_sem": bool(self.use_sem), "max_weight_ratio": float(self.max_weight_ratio),
                 "accept_quantile": float(self.accept_quantile),
                 "allowed_xc": [int(x) for x in self.allowed_xc] if self.allowed_xc else None,
-                "k_smoothing": int(self.k_smoothing), "fourc_cv": float(self.fourc_cv),
+                "smoothing_dlc": float(self.smoothing_dlc), "fourc_cv": float(self.fourc_cv),
                 "fourc_floor_frac": float(self.fourc_floor_frac),
                 "fourc_donor_neighbours": int(self.fourc_donor_neighbours),
                 "donors": list(self.donors) if self.donors else None}

@@ -11,6 +11,7 @@ from matplotlib.colors import LogNorm, Normalize
 
 from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
+from sherpa.smoothing import smooth
 
 # Every ratio names its denominator. "time away" is a share of the cell's lifetime up to
 # D-loop extension, not of the 8 h window (loader). The dwell time in trans is 1/kjump2 by
@@ -73,7 +74,7 @@ def fig_exposure(df, spec, outdir, fmt):
 # =======================================================================================
 # finding_ecdf -- first passage along a ladder of kjump1_max
 # =======================================================================================
-def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
+def fig_ecdf(curves, spec, outdir, fmt, *, n_hours):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     levels = sorted(curves)
     for ax, ev, ttl in ((axes[0], "t_1st_association", C.REACH),
@@ -81,9 +82,9 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
         for lv, c in zip(levels, C.ladder(levels)):
             y = curves[lv].get(ev)
             if y is not None:
-                ax.plot(np.arange(y.size) * (dt_s / 3600.0), y, lw=1.2, color=c)
+                ax.plot(np.linspace(0, n_hours, y.size), y, lw=1.2, color=c)
         ax.set_ylim(0, 1.02)
-        C.hour_ticks(ax)
+        C.hour_ticks(ax, n_hours)
         ax.set_xlabel(C.TIME)
         ax.set_title(ttl)
         ax.grid(alpha=0.15)
@@ -288,13 +289,13 @@ def fig_yield_speed(df, spec, outdir, fmt):
 # =======================================================================================
 # trans_timecourse / genome_4c -- the spatial signature, resolved in time
 # =======================================================================================
-def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=()):
-    """`series` = {level of the second knob: trans fraction per capture}, at a fixed kjump1_max."""
+def fig_trans_timecourse(series, spec, outdir, fmt, *, n_hours, hours_4c=()):
+    """`series` = {level of the second knob: trans fraction per dump}, at a fixed kjump1_max."""
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
     levels = sorted(series)
     for lv, c in zip(levels, C.ladder(levels)):
         tr = series[lv]
-        ax.plot((np.arange(tr.size) + 1) * capture_min / 60.0, tr, lw=1.2, color=c, label=f"{lv:g}")
+        ax.plot(np.linspace(0, n_hours, tr.size), tr, lw=1.2, color=c, label=f"{lv:g}")
     for h in hours_4c:
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(C.TIME)
@@ -314,10 +315,9 @@ def fig_genome_4c(profiles, layout, spec, outdir, fmt):
     fig, axes = plt.subplots(len(levels), 1, figsize=(C.PAGE_W, 0.85 * len(levels) + 0.6),
                              sharex=True, sharey=True, layout="constrained")
     axes = np.atleast_1d(axes)
-    ker = np.ones(5) / 5.0
     for ax, lv, c in zip(axes, levels, C.ladder(levels)):
         p = profiles[lv]
-        p = np.convolve(p / p.sum(), ker, mode="same")
+        p = smooth(p / p.sum(), 2)
         ax.fill_between(np.arange(p.size), p, step="mid", color=c, lw=0)
         ax.set_yscale("log")
         ax.set_ylim(1e-6, 1e-2)

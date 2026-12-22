@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FormatStrFormatter, MultipleLocator
 
-from sherpa.plots.style import CHR_COLORS_HEX, ROMAN
+from sherpa.plots.style import CHR_COLORS_HEX, ROMAN, time_rows
 
 
 def plot_4c_profiles(
@@ -285,11 +285,9 @@ def plot_bins_heatmap(
         mat: np.ndarray,
         attr: str,
         bins: List[str],
-        timepoints: int,
         filament_name: str,
         plots_dir: str,
-        capture_every: int,
-        n_hours: int | None = None,
+        n_hours: float,
         width: int = 16,
         height: int = 12,
         sieve: int | float = 0.,
@@ -333,7 +331,6 @@ def plot_bins_heatmap(
     ax_cbar = fig.add_subplot(gs[0, 1])
     ax_bar = fig.add_subplot(gs[1, 0])
 
-    # ---- Heatmap ----
     # ---- Heatmap ----
     heat_extent = [0, n_bins, n_y, 0]
 
@@ -386,36 +383,7 @@ def plot_bins_heatmap(
     ax_heat.set_xticks([])
     ax_heat.tick_params(axis="y", labelsize=22)
 
-    # ---- Y axis ticks: hours or no. unit ----
-    if n_hours is not None:
-        if float(n_hours) <= 0:
-            raise ValueError("n_hours must be > 0 when provided.")
-
-        ax_heat.set_ylabel("Time (hours)", fontsize=24)
-
-        # Integer hour ticks (0..n_hours inclusive)
-        hour_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
-
-        # Map hour -> row coordinate in the imshow extent (0 at top, n_y at bottom)
-        y_tickpos = (hour_ticks / float(n_hours)) * float(n_y)
-
-        # Small margin before 0 and after max
-        margin_frac = 0.02
-        y_margin = float(n_y) * margin_frac
-        ax_heat.set_ylim(n_y + y_margin, -y_margin)
-
-        ax_heat.set_yticks(y_tickpos)
-        ax_heat.set_yticklabels([str(int(h)) for h in hour_ticks], fontsize=22)
-
-    else:
-        ax_heat.set_ylabel("Time (no. unit)", fontsize=24)
-
-        # Original behavior: ticks derived from timepoints and capture_every
-        y_labels = (np.linspace(0, timepoints, 8, dtype=int) // capture_every) * capture_every
-        y_tickpos = np.interp(y_labels, [0, timepoints], [0, n_y])
-
-        ax_heat.set_yticks(y_tickpos)
-        ax_heat.set_yticklabels(y_labels, fontsize=22)
+    time_rows(ax_heat, n_y, n_hours, size=22, label_size=24, first=0.5)
 
     # ---- Colorbar ----
     cbar = fig.colorbar(im, cax=ax_cbar)

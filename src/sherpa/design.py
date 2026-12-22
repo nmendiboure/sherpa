@@ -25,13 +25,11 @@ from scipy.stats import qmc
 # ----------------------------------------------------------------------------
 # The parameters
 # ----------------------------------------------------------------------------
-# Every key of `parameters:` in the yaml, all required, but COMPUTED_PARAMS: those two follow
-# from n_hours, dt and capture_every_min (kinetics.build_time_grid) and are written back there.
-COMPUTED_PARAMS = ("capture_every", "n_timepoints")
+# Every key of `parameters:` in the yaml, all required.
 PARAM_TYPES: Dict[str, type] = {
-    "capture_every": int,
-    "capture_every_min": float,
+    "n_hours": float,
     "dt": float,
+    "dump_every": float,
     "hic_epsilon": float,
     "kmer_spacing": int,
     "koff1_adj": float,
@@ -42,8 +40,6 @@ PARAM_TYPES: Dict[str, type] = {
     "mm_gap_rad51": int,
     "s_mm": float,
     "n_cells": int,
-    "n_hours": float,
-    "n_timepoints": int,
     "tau_cut": float,
     "v_resec": float,
     "tau_open": float,
@@ -117,7 +113,7 @@ LOG_PARAMS = frozenset({
 
 def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     """{parameter: its values} for those that vary in the design."""
-    ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
+    ignore_keys = ["uid", "n_cells", "dump_every", "seed_zero"]
 
     return {
         col: sorted(df_params[col].dropna().unique().tolist())
@@ -129,15 +125,13 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 # ----------------------------------------------------------------------------
 # The uid of a parameter set
 # ----------------------------------------------------------------------------
-# Not in the uid: they do not change the model (n_timepoints follows from n_hours and dt).
+# Not in the uid: they do not change the model.
 _UID_IGNORE_KEYS = {
     "n_cells",
     "seed_zero",
-    "capture_every",
-    "capture_every_min",
+    "dump_every",
     "ksize",
     "binning",
-    "n_timepoints",
 }
 
 

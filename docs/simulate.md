@@ -153,10 +153,24 @@ The `uid` is the identifier of a parameter set: same parameters, same uid.
 | File in `records/aggregated/` | Content |
 |---|---|
 | `*_dlc_crosslinked_aggr.npz` | DLC, one curve per crosslink distance |
-| `*_ecdf_aggr.npz` | times of first pairing, D-loop and extension; `LYS2_t_1st_dext` is the DLE |
+| `*_ecdf_aggr.npz` | fraction of the cells with a first pairing, D-loop, extension; `LYS2_t_1st_dext` is the DLE |
 | `*_4c_profiles_aggr.npz` | 4C profiles |
-| `*_dloops.tsv.gz` | one row per D-loop: size, times, position |
-| `*_summary_stats.tsv.gz` | counts and first times, per cell |
+| `*_dloops.tsv.gz` | one row per D-loop: position, size, times |
+| `*_summary_stats.tsv.gz` | one column per cell: counts of the events, first times |
+
+**Times.** In the tables they are in **seconds** after the start, exact to a step `dt`. The curves
+have one point every `dump_every`: point `i` is at `i × dump_every` seconds, the last one at `n_hours`.
+
+| Column of `*_dloops.tsv.gz` | Meaning |
+|---|---|
+| `donor`, `bin` | donor (`H`: elsewhere), bin of the genome |
+| `size`, `tail_3p` | paired nt, free nt on the 3′ side |
+| `t_microhomology` | the fragment pairs |
+| `t_creation` | it becomes a D-loop |
+| `t_clip` | its 3′ flap is cut; empty if it never is |
+| `t_dext` | it is extended; empty if it never is |
+| `t_disruption` | it is reversed; empty if it never is |
+| `period` | how long it lasted, until one of the last two or the end of the search |
 
 ## 5. Write your own yaml
 

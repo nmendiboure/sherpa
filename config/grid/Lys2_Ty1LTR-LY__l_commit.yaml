@@ -4,7 +4,7 @@ parameters:
   # Time
   n_hours: 8   # h
   dt: 2   # s
-  capture_every_min: 2   # min
+  dump_every: 120   # s
 
   # Onset
   tau_cut: 22
@@ -57,11 +57,11 @@ plots:
 
   aggr:
     crosslinkers: [250, 500, 1000, 2000]
-    dlc_smoothing: 1
-    step_4c_hour: [2, 4, 6, 8]
-    step_4c_smoothing: 4
-    convolution_4c: 4
-    bin_size_4c: 1_000
+    smoothing_dlc: 0   # s on each side
+    hours_4c: [2, 4, 6, 8]   # h
+    smoothing_4c: 480   # s on each side
+    convolution_4c: 10_000   # bp on each side
+    bin_size_4c: 1_000   # bp
 
     list: []
 

@@ -26,7 +26,7 @@ DSB_POS = "1:15000"
 FILAMENT_SIZE = 300
 
 PARAMETERS = {
-    "n_hours": 2, "dt": 2, "capture_every_min": 2,
+    "n_hours": 2, "dt": 2, "dump_every": 120,
     "k_on": 1.2, "k_off1": 0.7, "k_dloop": 0.2,
     "k_off2": 0.165, "k_dext": 0.2, "k_stop": 0.01, "k_clip": 0.05, "l_flap": 30,
     "koff1_adj": 0.7, "mm_gap_rad51": 4, "l_commit": 20,
@@ -37,6 +37,13 @@ PARAMETERS = {
     "rdh54_blocks_elongation": True, "n_cells": 4,
     "frags_on_move": "drop", "dloops_on_move": "anchor",
     "seed_zero": 1999,
+}
+
+AGGR = {
+    "crosslinkers": [250, 500, 1000, 2000],
+    "smoothing_dlc": 0, "smoothing_ratio": 240,
+    "hours_4c": [1, 2], "smoothing_4c": 480, "convolution_4c": 10_000, "bin_size_4c": 1_000,
+    "list": [],
 }
 
 
@@ -98,7 +105,7 @@ def write_config(path, filament, **overrides):
     params = {**PARAMETERS, **overrides}
     config = {
         "parameters": params,
-        "plots": {"format": "png", "traj": {"n": 0, "list": []}, "aggr": {"list": []}},
+        "plots": {"format": "png", "traj": {"n": 0, "list": []}, "aggr": AGGR},
         "filament": {"name": "TINY", "sequence": filament, "dsb_pos": DSB_POS},
         "donors": [{
             "name": "DONOR", "chr": DONOR_CHR, "strand": 0,

@@ -16,8 +16,6 @@ def plot_period_histogram(
     filament_name: str,
     n_cells: int,
     plots_dir: str,
-    n_timepoints: int | None = None,
-    n_hours: int | None = None,
     plot_format: str = "png",
     width: int = 14,
     height: int = 12,
@@ -28,12 +26,6 @@ def plot_period_histogram(
         return
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-
-    # Time conversion if needed
-    if n_timepoints is not None and n_hours is not None:
-        dt_s = round((float(n_hours) / float(n_timepoints)) * 3600.0, 4)
-        dt_m = round(dt_s / 60.0, 4)
-        mat = mat * dt_m
 
     # Histogram logic
     hist, bin_edges = np.histogram(mat, bins=100)

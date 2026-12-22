@@ -9,12 +9,14 @@ from typing import List, Tuple
 import matplotlib.pyplot as plt
 import numpy as np
 
+from sherpa.plots.style import dump_hours, time_axis
+
 
 def plot_ecdf_events(
     ecdf_dict: dict,
     filament_name: str,
     outdir: str,
-    n_hours: int | None = None,
+    n_hours: float,
     donor: str | None = None,
     plot_format: str = "png",
     width: int = 14,
@@ -63,35 +65,6 @@ def plot_ecdf_events(
     if not curves:
         return
 
-    # X-axis length: assume all ECDF arrays share the same time base
-    n_tp = curves[0][1].shape[0]
-    if n_tp <= 1:
-        return
-
-    # ---- X axis: steps or hours ----
-    if n_hours is not None:
-        if float(n_hours) <= 0:
-            raise ValueError("n_hours must be > 0 when provided.")
-
-        hours_per_step = float(n_hours) / float(n_tp)
-        x = np.arange(n_tp, dtype=float) * hours_per_step
-
-        x_label = "Time (hours)"
-        x_limit = float(n_hours)
-
-        # Force integer hour ticks 0..n_hours (inclusive)
-        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
-
-        # Small visual margin
-        margin_frac = 0.02
-        x_margin = x_limit * margin_frac
-        x_lim_left, x_lim_right = -x_margin, x_limit + x_margin
-    else:
-        x = np.arange(n_tp, dtype=int)
-        x_label = "Time (no. unit)"
-        x_ticks = None
-        x_lim_left, x_lim_right = 0.0, float(n_tp - 1)
-
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     color_map = {"association": "blue", "dloop": "red", "dext": "green"}
@@ -102,11 +75,6 @@ def plot_ecdf_events(
     }
 
     for k, arr in curves:
-        # Guard: if arrays differ in length, plot the overlapping prefix
-        m = min(n_tp, arr.shape[0])
-        if m <= 1:
-            continue
-
         if "t_1st_association" in k:
             kind = "association"
         elif "t_1st_dloop" in k:
@@ -117,25 +85,18 @@ def plot_ecdf_events(
             continue
 
         ax.plot(
-            x[:m],
-            arr[:m],
+            dump_hours(arr.size, n_hours),
+            arr,
             linewidth=2.0,
             color=color_map.get(kind, "black"),
             label=label_map.get(kind, k),
         )
 
     ax.set_title(title, fontsize=22, pad=20)
-    ax.set_xlabel(x_label, fontsize=20, labelpad=20)
+    time_axis(ax, n_hours)
     ax.set_ylabel("Fraction of cells", fontsize=20, labelpad=20)
 
-    ax.set_xlim(x_lim_left, x_lim_right)
     ax.set_ylim(0.0, 1.05)
-
-    if x_ticks is not None:
-        ax.set_xticks(x_ticks)
-        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=18)
-    else:
-        ax.tick_params(axis="x", labelsize=18)
 
     ax.tick_params(axis="y", labelsize=18)
     ax.grid(True, color="lightgray", alpha=0.5)

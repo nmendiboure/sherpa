@@ -196,12 +196,11 @@ def main_effects(D, out) -> list[Path]:
         return []
     apply_style()
     logp = log_params()
-    dt_min = D.get("dt_min")          # timestep in MINUTES, so time metrics read in minutes
     nr, nc = len(targets), len(params)
     fig, ax = plt.subplots(nr, nc, figsize=(1.55 * nc, 1.35 * nr), squeeze=False, sharex="col",
                            layout="constrained")
     for i, t in enumerate(targets):
-        s = axis_scale(t, dt_min=dt_min)
+        s = axis_scale(t)
         for j, p in enumerate(params):
             a = ax[i][j]
             d = eff.get((p, t))

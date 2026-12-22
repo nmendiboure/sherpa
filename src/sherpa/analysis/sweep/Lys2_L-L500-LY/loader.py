@@ -34,15 +34,6 @@ def _one(agg, pattern):
     return hits[0]
 
 
-def _median_crossing(curve, n_hours):
-    """Time (h) the ECDF first reaches 0.5; right-censored at n_hours if its plateau never does."""
-    curve = np.asarray(curve, float).ravel()
-    t = np.arange(curve.size) * (n_hours / curve.size)
-    if curve[-1] < 0.5:
-        return n_hours, True
-    return float(t[np.searchsorted(curve, 0.5)]), False
-
-
 def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     """The readouts for one filament length."""
     agg = _agg_dir(dataset_dir)
@@ -74,7 +65,9 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     ecdf = np.load(_one(agg, "*_ecdf_aggr.npz"))
     dloop_curve = np.asarray(ecdf[f"{donor}_t_1st_dloop"], float).ravel()
     dext_curve = np.asarray(ecdf[f"{donor}_t_1st_dext"], float).ravel()
-    median_first_h, censored = _median_crossing(dloop_curve, n_hours)
+    # when half of ALL the cells have one, n_hours if they never do
+    median_first_h = float(np.nanmedian(row(f"{donor}_t_1st_dloop").to_numpy(float))) / 3600
+    censored = not np.isfinite(median_first_h)
 
     # ---- homology length from the filament sequence (the variable of the comparison) ----
     seq_len = 0
@@ -92,14 +85,13 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
         "n_cells": n_cells,
         "seq_len": seq_len,
         "dlc": dlc,
-        "n_tp": dlc.size,
         "n_per_cell": n_per_cell,
         "dext_pct": dext_pct,
         "sizes": sizes,
         "size_bp": float(sizes.mean()) if sizes.size else 0.0,
         "dloop_curve": dloop_curve,
         "dext_curve": dext_curve,
-        "median_first_h": median_first_h,
+        "median_first_h": n_hours if censored else median_first_h,
         "median_censored": censored,
         "dloop_ever_frac": float(dloop_curve[-1]),
         "dext_frac": float(dext_curve[-1]),

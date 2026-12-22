@@ -19,6 +19,7 @@ import matplotlib.ticker as mticker
 from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 
 from sherpa.analysis.figures import style as S
+from sherpa.smoothing import smooth
 
 # A4, 25 mm margins: a 160 mm text block. Nothing is drawn wider, so a figure goes in at 1:1.
 PAGE_W = S.TEXT_WIDTH
@@ -94,6 +95,12 @@ def levels(values, n=None):
     if n is None or lv.size <= n:
         return list(lv)
     return list(lv[np.unique(np.round(np.linspace(0, lv.size - 1, n)).astype(int))])
+
+
+def smooth_levels(series):
+    """Moving median along the levels of a parameter, one level on each side: a grid has a single
+    simulation per point."""
+    return pd.Series(smooth(series, 1, np.nanmedian), series.index)
 
 
 def nearest(values, v):

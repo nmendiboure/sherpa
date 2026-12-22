@@ -20,23 +20,25 @@ import sherpa.model.kinetics as kn
 from sherpa.records.figures import draw_figures
 from sherpa.records.multi_invasions import multi_invasions
 from sherpa.records.totals import Totals, batch_files, cells_of
+from sherpa.smoothing import points_each_side, smooth
 
 
 class Results(NamedTuple):
-    """What the cells of a simulation give together. [tp] is one value per time step."""
+    """What the cells of a simulation give together. Every curve has one value per dump, from 0 to
+    n_hours. Nothing is smoothed here, but the 4C profiles."""
 
-    dlc_raw: dict[str, np.ndarray]            # donor -> paired nt [cells, tp]
-    dlc: dict[str, np.ndarray]                # donor -> DLC [crosslinkers, tp]
-    frac_bp_donors: dict[str, np.ndarray]     # donor -> % of the filament paired with it [tp]
-    frac_bp_total: np.ndarray                 # % paired, anywhere [tp]
-    frac_bp_offtarget: np.ndarray             # % paired, off the donors [tp]
-    contacts: np.ndarray                      # contacts [snapshots, bins]
+    dlc_raw: dict[str, np.ndarray]            # donor -> paired nt [cells, dumps]
+    dlc: dict[str, np.ndarray]                # donor -> DLC [crosslinkers, dumps]
+    frac_bp_donors: dict[str, np.ndarray]     # donor -> % of the filament paired with it [dumps]
+    frac_bp_total: np.ndarray                 # % paired, anywhere [dumps]
+    frac_bp_offtarget: np.ndarray             # % paired, off the donors [dumps]
+    contacts: np.ndarray                      # contacts [dumps, bins]
     contacts_dloops_only: np.ndarray          # the same, D-loops only
     profiles_4c: np.ndarray                   # 4C profile [hours, bins]
     intra_ratio_4c: np.ndarray                # share on the broken chromosome [hours, cells]
-    ecdf: dict[str, np.ndarray]               # event -> fraction of cells that reached it [tp]
-    stats: pd.DataFrame                       # one row per cell
-    dloops: pd.DataFrame                      # one row per D-loop
+    ecdf: dict[str, np.ndarray]               # event -> fraction of cells that reached it [dumps]
+    stats: pd.DataFrame                       # one row per cell, times in s, exact to a step
+    dloops: pd.DataFrame                      # one row per D-loop, the same
 
 
 # ----------------------------------------------------------------------
@@ -78,6 +80,25 @@ def _parse_donor_ratios(raw, donor_names: list[str]):
     return pairs
 
 
+def plot_windows(aggr: dict, grid: kn.TimeGrid, bin_size: int) -> dict:
+    """The windows of `plots: aggr:`, from s, bp and hours to points of the curves. Refuse those
+    that fall between two points. A run calls it before its first cell, to check them."""
+    hours = aggr["hours_4c"]
+    late = [h for h in hours if not 0 <= h <= grid.n_hours]
+    if late:
+        raise ValueError(f"hours_4c: {late} not between 0 and n_hours ({grid.n_hours})")
+    return {
+        # points on each side
+        **{key: points_each_side(aggr.get(key, 0), grid.dump_every, f"{key} (s), in dumps")
+           for key in ("smoothing_dlc", "smoothing_ratio", "smoothing_4c")},
+        "convolution_4c": points_each_side(aggr["convolution_4c"], bin_size,
+                                           "convolution_4c (bp), in bins"),
+        "hours_4c": hours,
+        "dumps_4c": [kn.times_in(h * 3600, grid.dump_every, "hours_4c (in s), in dumps")
+                     for h in hours],
+    }
+
+
 def _read_yaml(path: str) -> dict:
     if not exists(path):
         raise FileNotFoundError(f"{path} not found.")
@@ -96,7 +117,7 @@ def _load_metadata(simu_dir: str) -> dict:
     data = _read_yaml(join(simu_dir, f"{basename(simu_dir)}.yaml"))
     params, aggr, donors = data["parameters"], data["plots"]["aggr"], data["donors"]
     donor_names = [d["name"] for d in donors]
-    crosslinkers = aggr.get("crosslinkers", [500])
+    crosslinkers, grid = aggr["crosslinkers"], kn.build_time_grid(params)
 
     bins = _read_yaml(join(simu_dir, "bins_meta.yaml"))
     if "intra_bins_id" not in bins:
@@ -117,9 +138,9 @@ def _load_metadata(simu_dir: str) -> dict:
         "filament_size": len(data["filament"]["sequence"]),
         "donor_names": donor_names,
         "donors_bins": {d: bins[f"donor_{d}_bins"] for d in donor_names},
-        "timepoints": params["n_timepoints"],
-        "n_hours": params["n_hours"],
-        "capture_every": params["capture_every"],
+        "n_hours": grid.n_hours,
+        "n_dumps": grid.n_dumps,
+        "dump_every": grid.dump_every,
         # the bins
         "bins_names": bins["bins_names"],
         "n_bins": len(bins["bins_names"]),
@@ -137,11 +158,8 @@ def _load_metadata(simu_dir: str) -> dict:
         # `plots: aggr:` of the yaml. The density 1 is the raw DLC, kept for reference
         "plots_list": aggr.get("list") or [],
         "crosslinkers": crosslinkers if 1 in crosslinkers else [1] + crosslinkers,
-        "dlc_smoothing": aggr.get("dlc_smoothing", None),
-        "step_4c_hour": aggr.get("step_4c_hour", [2, 4, 6]),
-        "step_4c_smoothing": aggr.get("step_4c_smoothing", 3),
-        "convolution_4c": aggr.get("convolution_4c", 5),
-        "bin_size_4c": aggr.get("bin_size_4c", 1_000),
+        "bin_size_4c": aggr["bin_size_4c"],
+        **plot_windows(aggr, grid, bins["bin_size"]),
         "donor_ratios": _parse_donor_ratios(aggr.get("donor_ratios"), donor_names),
         "position_reference": aggr.get("position_reference", None),
         "donors_measured": {d["name"]: float(d["viability"]) for d in donors if "viability" in d},
@@ -151,8 +169,7 @@ def _load_metadata(simu_dir: str) -> dict:
 def _pool_cells(meta: dict) -> Totals:
     """Every cell of the simulation, from the files of the batches or else of the cells."""
     donors, name = meta["donor_names"], meta["filament_name"]
-    cells = Totals(donors, meta["n_cells"], meta["timepoints"],
-                   meta["timepoints"] // meta["capture_every"], meta["n_bins"],
+    cells = Totals(donors, meta["n_cells"], meta["n_dumps"], meta["n_bins"],
                    meta["intra_bins_ids"])
     if meta["batch_files"]:
         for path in meta["batch_files"]:
@@ -172,43 +189,31 @@ def _pool_cells(meta: dict) -> Totals:
 # ----------------------------------------------------------------------
 # Computing
 # ----------------------------------------------------------------------
-def _smooth(curve: np.ndarray, width: int | None) -> np.ndarray:
-    """Moving average over `width` values; none if it is 0, 1 or None."""
-    if not width or width <= 1:
-        return curve
-    return np.convolve(curve, np.ones(width) / float(width), mode="same")
+def _smooth_along_genome(meta: dict, profile: np.ndarray) -> np.ndarray:
+    """convolution_4c bins on each side. The window stops at the ends of the chromosome."""
+    chromosomes = [name.split(":")[0] for name in meta["bins_names"]]
+    ends = [i for i in range(1, len(chromosomes)) if chromosomes[i] != chromosomes[i - 1]]
+    return np.concatenate([smooth(part, meta["convolution_4c"]) for part in np.split(profile, ends)])
 
 
-def _dlc(meta: dict, paired: np.ndarray) -> np.ndarray:
-    """The DLC with one donor, one curve per crosslinker density."""
-    curves = kn.apply_crosslinks(paired, meta["crosslinkers"], meta["n_cells"])
-    for i in range(len(curves)):
-        curves[i] = _smooth(curves[i], meta["dlc_smoothing"])
-    return curves
+def _4c_windows(meta: dict) -> list[slice]:
+    """The dumps averaged around each hour of the 4C, smoothing_4c on each side."""
+    around = meta["smoothing_4c"]
+    return [slice(max(0, dump - around), dump + around + 1) for dump in meta["dumps_4c"]]
 
 
-def _4c_windows(meta: dict, n_snapshots: int) -> list[np.ndarray]:
-    """The snapshots averaged around each hour of the 4C."""
-    hours = np.linspace(0, n_snapshots - 1, 9, dtype=int)[meta["step_4c_hour"]]
-    around = meta["step_4c_smoothing"]
-    return [np.arange(max(0, h - around), min(n_snapshots, h + around + 1)) for h in hours]
-
-
-def _4c_profiles(meta: dict, contacts: np.ndarray, windows: list[np.ndarray]) -> np.ndarray:
+def _4c_profiles(meta: dict, contacts: np.ndarray, windows: list[slice]) -> np.ndarray:
     """The share of the contacts in each bin, around each hour. 0 where there is no contact."""
     profiles = np.zeros((len(windows), meta["n_bins"]))
     for profile, window in zip(profiles, windows):
-        mean = np.mean(contacts[window, :], axis=0).astype(float)
-        total = mean.sum()
-        if total > 0:
-            mean /= total
-            if meta["bin_size"] != meta["bin_size_4c"]:
-                mean *= meta["bin_size_4c"] / meta["bin_size"]
-            profile[:] = _smooth(mean, meta["convolution_4c"])
+        nt = contacts[window].sum(axis=0).astype(float)
+        if nt.any():
+            share = nt / nt.sum() * (meta["bin_size_4c"] / meta["bin_size"])
+            profile[:] = _smooth_along_genome(meta, share)
     return profiles
 
 
-def _4c_intra_ratio(totals: Totals, windows: list[np.ndarray]) -> np.ndarray:
+def _4c_intra_ratio(totals: Totals, windows: list[slice]) -> np.ndarray:
     """In each cell, the share of its contacts on the broken chromosome. nan without contact."""
     ratio = np.full((len(windows), totals.nt.shape[0]), np.nan)
     for i, window in enumerate(windows):
@@ -217,35 +222,31 @@ def _4c_intra_ratio(totals: Totals, windows: list[np.ndarray]) -> np.ndarray:
     return ratio
 
 
-def _ecdf(times: pd.Series, timepoints: int) -> np.ndarray:
-    """Fraction of the cells that reached an event, at each step. Its time is missing in the
-    cells that never did."""
-    values = pd.to_numeric(times, errors="coerce").to_numpy(dtype=float)
-    reached = np.isfinite(values) & (values >= 0) & (values < timepoints)
-    if not reached.any():
-        return np.zeros(timepoints)
-    return np.cumsum(np.bincount(values[reached].astype(int), minlength=timepoints)) / len(values)
-
-
 def _ecdfs(meta: dict, stats: pd.DataFrame) -> dict[str, np.ndarray]:
-    """One curve per event, for the whole genome then for each donor. {donor}_t_1st_dext is the
-    DLE: the fraction of broken molecules extended on this donor (Piazza 2019)."""
+    """Fraction of the cells that reached an event, at each dump: one curve per event, for the
+    whole genome then for each donor. {donor}_t_1st_dext is the DLE: the fraction of broken
+    molecules extended on this donor (Piazza 2019)."""
+    dumps = np.arange(meta["n_dumps"]) * meta["dump_every"]
     events = ["t_1st_association", "t_1st_dloop", "t_1st_dext", "t_stop"]
     events += [f"{d}_{event}" for d in meta["donor_names"] for event in events[:3]]
-    return {e: _ecdf(stats[e], meta["timepoints"]) if e in stats.columns
-            else np.zeros(meta["timepoints"]) for e in events}
+    curves = {}
+    for event in events:
+        times = pd.to_numeric(stats[event], errors="coerce").to_numpy(dtype=float)
+        reached = np.sort(times[np.isfinite(times)])       # missing or inf: it never did
+        curves[event] = np.searchsorted(reached, dumps, side="right") / len(times)
+    return curves
 
 
 def _missing(times: np.ndarray) -> np.ndarray:
     """-1 (it never happened) becomes a missing value."""
     never = times == -1
-    return np.where(never, np.nan, times) if never.any() else times.astype(np.int64)
+    return np.where(never, np.nan, times) if never.any() else times
 
 
 def _dloops_table(totals: Totals) -> pd.DataFrame:
     """One row per D-loop."""
-    columns = ["cell", "size", "period", "bin", "donor", "t_creation", "t_dext",
-               "t_microhomology", "time_to_dloop", "tail_3p", "t_clip"]
+    columns = ["cell", "donor", "bin", "size", "tail_3p", "t_microhomology", "t_creation",
+               "t_clip", "t_dext", "t_disruption", "period"]
     d = {key: np.concatenate(parts) for key, parts in totals.dloops.items()} if totals.n else {}
     if not totals.n or not d["cell"].size:
         return pd.DataFrame(columns=columns)
@@ -256,7 +257,8 @@ def _dloops_table(totals: Totals) -> pd.DataFrame:
                             return_inverse=True)
     names = [f"{k >> 32}:{k & 0xFFFFFFFF}" for k in keys.tolist()]
     d.update(bin=pd.Categorical.from_codes(codes.astype(np.int32), categories=names),
-             donor=d["type"].tolist(), t_dext=_missing(d["t_dext"]), t_clip=_missing(d["t_clip"]))
+             donor=d["type"].tolist(),
+             **{name: _missing(d[name]) for name in ("t_clip", "t_dext", "t_disruption")})
     return pd.DataFrame({c: d[c] for c in columns})
 
 
@@ -266,11 +268,12 @@ def _compute(meta: dict, totals: Totals) -> Results:
     keys = list(totals.summaries[0]) if totals.summaries else []
     stats = pd.DataFrame({k: [cell.get(k, "") for cell in totals.summaries] for k in keys},
                          index=totals.cells.tolist())
-    windows = _4c_windows(meta, totals.contacts.shape[0])
+    windows = _4c_windows(meta)
     percent = meta["n_cells"] * (meta["filament_size"] / 100.0)
     return Results(
         dlc_raw=totals.dlc,
-        dlc={d: _dlc(meta, totals.dlc[d]) for d in donors},
+        dlc={d: kn.apply_crosslinks(totals.dlc[d], meta["crosslinkers"], meta["n_cells"])
+             for d in donors},
         frac_bp_donors={d: curves[f"{d}_n_bp_total"] / percent for d in donors},
         frac_bp_total=curves["n_bp_total"] / percent,
         frac_bp_offtarget=curves["n_bp_offtarget"] / percent,
@@ -300,7 +303,7 @@ def _save(meta: dict, res: Results) -> None:
 
     dl = res.dloops
     mi = multi_invasions(dl["cell"], dl["t_creation"], dl["period"], dl["donor"] != "H",
-                         meta["timepoints"])
+                         meta["n_dumps"], meta["dump_every"])
     np.savez_compressed(f"{prefix}_mi_aggr.npz", n_cells=meta["n_cells"], **mi)
     for d in donors:
         np.savez_compressed(f"{prefix}_{d}_dlc_raw.npz", arr=res.dlc_raw[d])

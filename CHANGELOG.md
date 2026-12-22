@@ -17,7 +17,7 @@ and its parameters do not change.
 - The first run compiles the engine (about 15 s), the next ones read it from the disk. The log gives
   the signature of the code.
 - The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
-  `bins_contacts` becomes `bins_contacts_at` (snapshot × number of bins + bin) and `bins_contacts_nt`.
+  `bins_contacts` becomes `bins_contacts_at` (dump × number of bins + bin) and `bins_contacts_nt`.
 - With `-A` and without `-K`, a worker runs its cells in batches of up to 50 and writes one file per
   batch instead of three per cell. A scan takes 30 % less time, the results are the same.
 - The figures of a `run` with one parameter set, and of `sherpa aggregate`, are drawn on every core
@@ -47,8 +47,36 @@ One option has the same name and the same meaning in every command.
 ### The yaml
 
 - A missing or an unknown parameter is refused.
-- `capture_every`, `strict_rates` and `force_seed` are removed. `capture_every_min` gives the interval
-  between two records.
+- `strict_rates` and `force_seed` are removed.
+- An unknown key of `plots:` is refused too.
+
+| Before | Now |
+|---|---|
+| `capture_every`, in steps, or `capture_every_min`, in min | `dump_every`, in s |
+| `dlc_smoothing`, whole width in steps | `smoothing_dlc`, s on each side |
+| `step_4c_hour` | `hours_4c`, right for any `n_hours` |
+| `step_4c_smoothing`, in records | `smoothing_4c`, s on each side |
+| `convolution_4c`, whole width in bins | `convolution_4c`, bp on each side |
+| a fixed window in the figures of ratios | `smoothing_ratio`, s on each side |
+| `calibrate --dlc-smoothing-k`, in steps, 20 by default | `--smoothing-dlc`, s on each side, 0 by default |
+
+### Time
+
+`dt` computes, `dump_every` records. Before, some curves had a point per step and others one every
+2 or 4 min, and the times of the tables were numbers of steps.
+
+- **Every curve has the same points**: 0, `dump_every`, … `n_hours`, so 241 for 8 h and 120 s.
+- **Every time of a table is in seconds**, exact to a step: `t_creation`, `period`, `t_1st_dloop`…
+- `dump_every` must be a multiple of `dt`, and `n_hours` of `dump_every`: nothing is rounded.
+- `*_dloops.tsv.gz` has `t_disruption`, and no more `time_to_dloop` (`t_creation - t_microhomology`).
+  `period` is now `t_disruption` or `t_dext` less `t_creation`: one step shorter than before.
+- `*_summary_stats.tsv.gz`: `n_time_intra`, `n_time_inter`, `n_time_at_dsb` become `time_intra`,
+  `time_inter`, `time_at_dsb`; `n_contacts*`, a sum over the records, becomes `nt_in_contact*`, a mean.
+  `<donor>_n_bp_total` is removed.
+- `n_moves` counted one move too many in the cells whose search stops.
+- `*_mi_aggr.npz`: `mi_cell_steps` becomes `time_in_mi`, in s.
+- The window of `convolution_4c` is centred, and no longer runs over the next chromosome.
+- The saved DLC is never smoothed: `smoothing_dlc` only changes the figure.
 
 ### Removed
 

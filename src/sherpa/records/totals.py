@@ -19,8 +19,8 @@ import numpy as np
 from sherpa.model.tracker import savez_fast
 
 # the columns of the D-loops that the aggregation reads (Tracker.dloops has them all)
-DLOOP_COLUMNS = ("size", "period", "chr", "bin", "type", "t_creation", "t_dext",
-                 "t_microhomology", "time_to_dloop", "tail_3p", "t_clip")
+DLOOP_COLUMNS = ("size", "period", "chr", "bin", "type", "t_microhomology",
+                 "t_creation", "t_clip", "t_dext", "t_disruption", "tail_3p")
 
 
 def batch_path(folder: str, filament_name: str, first_cell: int) -> str:
@@ -43,23 +43,23 @@ def cells_of(path: str) -> list[int]:
 class Totals:
     """The cells added so far. `n_cells` is the room for them, `n` how many there are."""
 
-    def __init__(self, donors: list[str], n_cells: int, timepoints: int, n_snapshots: int,
-                 n_bins: int, intra_bins: list[int]):
+    def __init__(self, donors: list[str], n_cells: int, n_dumps: int, n_bins: int,
+                 intra_bins: list[int]):
         self.donors = donors
         self.is_intra = np.isin(np.arange(n_bins), intra_bins)
         self.n = 0
 
         # sums over the cells
-        self.curves = {name: np.zeros(timepoints, np.int64)
+        self.curves = {name: np.zeros(n_dumps, np.int64)
                        for name in ("n_bp_total", "n_bp_offtarget", *(f"{d}_n_bp_total" for d in donors))}
-        self.contacts = np.zeros((n_snapshots, n_bins), np.uint32)
-        self.contacts_dloops_only = np.zeros((n_snapshots, n_bins), np.uint32)
+        self.contacts = np.zeros((n_dumps, n_bins), np.uint32)
+        self.contacts_dloops_only = np.zeros((n_dumps, n_bins), np.uint32)
 
         # one row per cell
         self.cells = np.zeros(n_cells, np.int64)
-        self.dlc = {d: np.zeros((n_cells, timepoints), np.uint16) for d in donors}
-        self.nt = np.zeros((n_cells, n_snapshots), np.uint32)          # in contact, all bins
-        self.nt_intra = np.zeros((n_cells, n_snapshots), np.uint32)    # on the broken chromosome
+        self.dlc = {d: np.zeros((n_cells, n_dumps), np.uint16) for d in donors}
+        self.nt = np.zeros((n_cells, n_dumps), np.uint32)          # in contact, all bins
+        self.nt_intra = np.zeros((n_cells, n_dumps), np.uint32)    # on the broken chromosome
         self.summaries: list[dict] = []
         self.dloops: dict[str, list] = {key: [] for key in ("cell", *DLOOP_COLUMNS)}
 
@@ -78,10 +78,10 @@ class Totals:
         self.cells[row] = cell
         for d in self.donors:
             self.dlc[d][row] = traj[f"{d}_DLC"]
-        n_snapshots, n_bins = self.contacts.shape
-        snapshot, bin_ = np.divmod(at, n_bins)
-        self.nt[row] = np.bincount(snapshot, nt, n_snapshots)
-        self.nt_intra[row] = np.bincount(snapshot, nt * self.is_intra[bin_], n_snapshots)
+        n_dumps, n_bins = self.contacts.shape
+        dump, bin_ = np.divmod(at, n_bins)
+        self.nt[row] = np.bincount(dump, nt, n_dumps)
+        self.nt_intra[row] = np.bincount(dump, nt * self.is_intra[bin_], n_dumps)
         self.summaries.append(summary)
         self.dloops["cell"].append(np.full(len(dloops["size"]), cell, np.int32))
         for key in DLOOP_COLUMNS:

@@ -22,6 +22,7 @@ from sherpa.analysis.pipeline import fourc as FC
 from sherpa.analysis.pipeline import metrics as M
 from sherpa.analysis.pipeline import score as SC
 from sherpa.analysis.pipeline import sensitivity as S
+from sherpa.smoothing import smooth
 
 
 def pareto_mask_minimize(df, c1, c2):
@@ -75,7 +76,7 @@ def reduce_scores(sim, item, ctx):
                 continue
             d_dlc, xc = SC.score_dlc(curves, exp_dlc, max_weight_ratio=ctx["max_weight_ratio"],
                                      allowed_xc=ctx.get("allowed_xc"),
-                                     k_smoothing=ctx["k_smoothing"],
+                                     each_side=ctx["each_side"],
                                      n_cells=ctx.get("n_cells", 0))
             row.update(d_dlc=float(d_dlc), crosslinker=int(xc))
         if exp_dle is not None:
@@ -264,7 +265,7 @@ class FitStage(Stage):
                 what=what, reduce_fn=reduce_scores,
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                      "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
-                     "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
+                     "each_side": ctx.dlc_each_side, "n_cells": ctx.n_cells},
                 n_workers=ctx.cfg.n_workers, desc="[fit]")
             n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
             # Attach each sim's input design parameters (the θ that varies across the batch) so every
@@ -497,7 +498,7 @@ class NoiseFloorStage(Stage):
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
         curves = (W @ P) / np.float32(n)               # identical to kn.apply_crosslinks
         return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, max_weight_ratio=ctx.cfg.max_weight_ratio,
-                                       k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
+                                       each_side=ctx.dlc_each_side, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
 
     def _reroll_dle(self, ctx, donor, uid, n_boot, rng):
@@ -714,8 +715,7 @@ class JointFitStage(Stage):
                     row.update({f"frac_{c}": float(g[c].mean().loc[lv]) for c in cols})
                     prof_rows.append(row)
 
-                s = rate.rolling(int(cfg.screen_smooth_levels), center=True, min_periods=1).mean()
-                v, idx = s.to_numpy(), np.asarray(s.index, dtype=float)
+                v, idx = smooth(rate, cfg.screen_smoothing), rate.index.to_numpy(dtype=float)
                 best = int(np.argmax(v))
                 keep = float(cfg.screen_keep_frac) * v[best]
                 # contiguous run around the argmax: a level passing the bar on the far side of a
@@ -963,7 +963,7 @@ class ImportanceFiguresStage(_FiguresStage):
     layout = FIG.IMPORTANCE_LAYOUT
 
     def _bundle(self, ctx) -> Dict:
-        D: Dict = {"dt_min": self._dt_min(ctx)}
+        D: Dict = {}
         imp_p = ctx.out / "importance_table.tsv"
         try:
             imp = pd.read_csv(imp_p, sep="\t")
@@ -975,15 +975,6 @@ class ImportanceFiguresStage(_FiguresStage):
             D["targets"] = order_targets(imp)
             D["effects"] = self._main_effects(ctx, ctx.out, D["targets"])
         return D
-
-    def _dt_min(self, ctx):
-        """The batch's timestep in MINUTES, so the event-time metrics (stored as timestep counts)
-        can be drawn in minutes. None when the batch does not agree on one dt, in which case the
-        figures say timesteps instead of printing a wrong minute axis."""
-        if "dt" not in ctx.df_params.columns:
-            return None
-        vals = ctx.df_params["dt"].dropna().unique()
-        return float(vals[0]) / 60.0 if len(vals) == 1 else None
 
     def _main_effects(self, ctx, beh, targets):
         """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
@@ -1055,7 +1046,7 @@ class CalibrationFiguresStage(_FiguresStage):
         column of the channel's *_scores*.tsv, so a fit that looks wrong can be tracked down and
         dropped by hand. A cross fit also carries `picked_rank`, its rank in the picker channel,
         which fixes its panel order so panel i lines up with panel i of the picker's own grid."""
-        n, k = int(ctx.cfg.top_n), int(ctx.cfg.k_smoothing)
+        n, k = int(ctx.cfg.top_n), ctx.dlc_each_side
         tables = {}                                   # channel -> (score table, distance column)
         for t in ctx.curves:
             tables[t] = (cal / f"{t}_scores_{donor}.tsv", f"d_{t}")
@@ -1089,7 +1080,7 @@ class CalibrationFiguresStage(_FiguresStage):
                 if xc not in m:
                     return None
                 raw = np.asarray(m[xc], float)
-                f.update(xc=xc, curve=SC.smooth(raw, k), raw=raw if k > 0 else None)
+                f.update(xc=xc, curve=smooth(raw, k), raw=raw if k > 0 else None)
             elif tag == "dle":
                 c = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
                 if c is None:

@@ -70,7 +70,7 @@ def load_calibration(calib_dir) -> CalibView:
 
     batch = Path(record["batch_dir"]) if record.get("batch_dir") and \
         Path(record["batch_dir"]).is_dir() else calib.parent
-    sim_dirs, design, filament, donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch)
+    sim_dirs, design, filament, donors, _nc = io_batch.resolve_sim_dirs(batch)
     paretos = sorted((calib / "jointfit").glob("pareto_*.tsv"))
     if not paretos:
         raise FileNotFoundError(f"{calib / 'jointfit'}: no pareto_<donor>.tsv")

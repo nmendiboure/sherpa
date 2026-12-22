@@ -1,4 +1,4 @@
-"""What a cell leaves: its event counts, its curves, its snapshots.
+"""What a cell leaves: its event counts, its curves, its dumps.
 
 The curves hold the CHANGE at each step (+8, -8, ...); Tracker.summarize adds them up.
 """
@@ -27,10 +27,10 @@ class Records(NamedTuple):
     donor_bp: np.ndarray         # fragments and D-loops
     donor_dlc: np.ndarray        # D-loops only
     mobility: np.ndarray         # bin where the filament is (not a change)
-    # Snapshots, [snapshot, ...]
+    # One row per dump; the dump 0, before the first step, stays empty
     contacts: np.ndarray         # nt paired with each bin
     contacts_dloops: np.ndarray
-    occupancy: np.ndarray        # state of each nt of the filament, see snapshot
+    occupancy: np.ndarray        # state of each nt of the filament, see dump
 
 
 @inline
@@ -54,8 +54,8 @@ def track_dloop(records, t, donor, bp):
 
 
 @inline
-def snapshot(records, i, fragments, dloops):
-    """Snapshot number i. Occupancy: 0 free, 1 fragment off-target, 2 fragment on a donor,
+def dump(records, i, fragments, dloops):
+    """Write the dump number i. Occupancy: 0 free, 1 fragment off-target, 2 fragment on a donor,
     3 D-loop off-target, 4 D-loop on a donor."""
     for k in range(fragments.live.n[0]):
         s = fragments.live.keys[k]

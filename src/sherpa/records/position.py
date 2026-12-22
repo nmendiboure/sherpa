@@ -96,18 +96,18 @@ def _pearson(x, y) -> tuple[float, float]:
     return float(r), float(p)
 
 
-def build_table(meta: dict, ecdf_dict: dict, contacts: Contacts,
+def build_table(meta: dict, stats: pd.DataFrame, contacts: Contacts,
                 measured: dict[str, float], reference: str | None) -> pd.DataFrame:
     n_cells = meta["n_cells"]
-    timepoints = meta["timepoints"]
-    hours = np.arange(timepoints) * meta["n_hours"] / timepoints
     dsb_chr = meta["bins_names"][meta["dsb_bin_id"]].split(":")[0]
 
     rows = []
     for d in meta["donor_names"]:
-        ecdf = np.asarray(ecdf_dict.get(f"{d}_t_1st_dext", np.zeros(timepoints)), dtype=float)
-        y = float(ecdf[-1]) if ecdf.size else 0.0
-        t_half = float(hours[np.argmax(ecdf >= y / 2)]) if y > 0 else float("nan")
+        times = pd.to_numeric(stats[f"{d}_t_1st_dext"], errors="coerce").to_numpy(dtype=float)
+        extended = times[np.isfinite(times)]
+        y = len(extended) / n_cells
+        # when half of the cells that extend on this donor have done so
+        t_half = np.median(extended) / 3600 if len(extended) else float("nan")
         bins = meta["donors_bins"][d]
         rows.append({
             "donor"       : d,
@@ -242,7 +242,7 @@ def plot_measured(df, fil, plots_dir, plot_format) -> None:
     _save(fig, plots_dir, f"{fil}_position_measured", plot_format)
 
 
-def run(meta: dict, ecdf_dict: dict, kmerus_path: str | None, aggr_dir: str, plot_format: str,
+def run(meta: dict, stats: pd.DataFrame, kmerus_path: str | None, aggr_dir: str, plot_format: str,
         plots: list[str]) -> None:
     """Write the two tables, then draw the figures named in `plots`."""
     if kmerus_path is None:
@@ -257,7 +257,7 @@ def run(meta: dict, ecdf_dict: dict, kmerus_path: str | None, aggr_dir: str, plo
         raise ValueError(f"position_reference {reference!r} is not a donor: {meta['donor_names']}")
 
     contacts = Contacts(kmerus_path, meta["bins_names"], meta["dsb_bin_id"])
-    df = build_table(meta, ecdf_dict, contacts, meta.get("donors_measured", {}), reference)
+    df = build_table(meta, stats, contacts, meta.get("donors_measured", {}), reference)
     win = windows_table(df, meta, contacts)
     df.to_csv(join(aggr_dir, f"{fil}_position.tsv"), sep="\t", index=False, float_format="%.6g")
     win.to_csv(join(aggr_dir, f"{fil}_position_windows.tsv"), sep="\t", index=False, float_format="%.6g")

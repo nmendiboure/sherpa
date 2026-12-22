@@ -22,7 +22,8 @@ import yaml
 import sherpa.analysis.io.batch as io_batch
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline import fourc as FC
-from sherpa.analysis.pipeline.config import AnalysisConfig, DLC_SMOOTHING_K
+from sherpa.analysis.pipeline.config import AnalysisConfig
+from sherpa.smoothing import points_each_side
 
 CALIB_FILE = "calibration.yaml"
 
@@ -81,8 +82,8 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
     timepoint. Returns (grid, channels); channels is empty when no --4c* file is given, so the
     fit/jointfit/posterior stages simply skip 4C.
 
-    The grid and the step->row map are read from a representative sim (bins_meta.yaml + its
-    <uid>.yaml plots.aggr.step_4c_hour), so nothing here assumes a particular batch layout."""
+    The grid and the hour->row map are read from a representative sim (bins_meta.yaml + its
+    <uid>.yaml plots.aggr.hours_4c), so nothing here assumes a particular batch layout."""
     wanted = [("4c2h", 2, cfg.exp_4c_2h), ("4c4h", 4, cfg.exp_4c_4h)]
     wanted = [(t, h, p) for (t, h, p) in wanted if p]
     if not wanted:
@@ -95,19 +96,19 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
     with open(os.path.join(rep, "bins_meta.yaml"), encoding="utf-8") as f:
         bm = yaml.safe_load(f)
     with open(os.path.join(rep, f"{uid}.yaml"), encoding="utf-8") as f:
-        step_4c = yaml.safe_load(f)["plots"]["aggr"].get("step_4c_hour", [2, 4, 6, 8])
+        hours = yaml.safe_load(f)["plots"]["aggr"]["hours_4c"]
 
     donor_bins = [b for d in donors for b in bm.get(f"donor_{d}_bins", [])]
     grid = FC.build_grid(bm["bins_names"], bm["bin_size"], bm["dsb_bin_id"], donor_bins)
 
     channels: List[Dict[str, Any]] = []
     for tag, hour, path in wanted:
-        if hour not in step_4c:
-            raise ValueError(f"{tag}: hour {hour} not in this batch's step_4c_hour={step_4c}; "
+        if hour not in hours:
+            raise ValueError(f"{tag}: hour {hour} not in this batch's hours_4c={hours}; "
                              f"the {hour} h profile was never stored")
         exp_df = _validate_exp_4c(pd.read_csv(path, sep="\t"), path)
         exp = FC.prepare_exp(exp_df, grid, donor_neighbours=cfg.fourc_donor_neighbours)
-        channels.append({"tag": tag, "hour": hour, "row": int(list(step_4c).index(hour)),
+        channels.append({"tag": tag, "hour": hour, "row": int(hours.index(hour)),
                          "exp": exp, "path": str(path)})
     return grid, channels
 
@@ -148,7 +149,7 @@ def resolve_calibration(cfg: AnalysisConfig, *, recompute: bool = False
 
       - no experiment on the command line: the recorded ones are used (and the recorded --sem),
         so `calibrate -N NAME --stages figures` redraws a calibration without retyping its files;
-      - no --dlc-smoothing-k: the recorded one is used, else DLC_SMOOTHING_K;
+      - no --smoothing-dlc: the recorded one is used, else 0;
       - experiments or settings that differ from the record: the folder would end up holding fit/
         from one data set and posterior/ from another, so without --recompute the run is refused.
         With --recompute the old calibration is STALE: the orchestrator wipes the folder and
@@ -158,18 +159,14 @@ def resolve_calibration(cfg: AnalysisConfig, *, recompute: bool = False
     from the record -- non-empty only under --recompute); identity is None for the importance
     analysis, which depends on no experiment."""
     if not cfg.is_calibration():
-        if cfg.k_smoothing is None:
-            cfg = dataclasses.replace(cfg, k_smoothing=DLC_SMOOTHING_K)
+        cfg = dataclasses.replace(cfg, smoothing_dlc=0.0)
         return cfg, None, []
     out = cfg.output()
     p = out / CALIB_FILE
     prev = yaml.safe_load(p.read_text(encoding="utf-8")) if p.is_file() else None
-    if cfg.k_smoothing is None:
-        rec_k = ((prev or {}).get("settings") or {}).get("k_smoothing")
-        cfg = dataclasses.replace(cfg, k_smoothing=int(rec_k) if rec_k is not None
-                                  else DLC_SMOOTHING_K)
-    if int(cfg.k_smoothing) < 0:
-        raise ValueError(f"--dlc-smoothing-k must be >= 0 (0 = no smoothing), got {cfg.k_smoothing}")
+    if cfg.smoothing_dlc is None:
+        recorded = ((prev or {}).get("settings") or {}).get("smoothing_dlc", 0)
+        cfg = dataclasses.replace(cfg, smoothing_dlc=float(recorded))
     if not cfg.experiments():
         if prev is None or not prev.get("experiments"):
             raise ValueError(f"calibration '{cfg.calib_name}': no experiment given and no {p} to "
@@ -208,7 +205,7 @@ class AnalysisContext:
     filament: str
     donors: List[str]
     n_cells: int
-    n_timepoints: int              # length of the simulated curves; the grid the DLE null lives on
+    dlc_each_side: int             # cfg.smoothing_dlc, in points of the simulated curves
     out: Path
     exp_dlc: Optional[pd.DataFrame] = None
     exp_dle: Optional[pd.DataFrame] = None
@@ -259,14 +256,16 @@ class AnalysisOrchestrator:
 
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
-        sim_dirs, dfp, fil, donors, nc, ntp = io_batch.resolve_sim_dirs(cfg.batch_dir)
+        sim_dirs, dfp, fil, donors, nc = io_batch.resolve_sim_dirs(cfg.batch_dir)
         donor_list = list(cfg.donors) if cfg.donors else list(donors)
         grid4c, fourc_channels = _prepare_fourc(cfg, sim_dirs, donor_list)
         return AnalysisContext(
             cfg=cfg, sim_dirs=sim_dirs, df_params=dfp,
             changing=io_batch.changing_params(dfp), filament=fil,
             donors=donor_list,
-            n_cells=int(nc), n_timepoints=int(ntp), out=cfg.output(),
+            n_cells=int(nc), out=cfg.output(),
+            dlc_each_side=points_each_side(cfg.smoothing_dlc, dfp["dump_every"].iloc[0],
+                                           "--smoothing-dlc (s), in dumps"),
             exp_dlc=_validate_exp_curve(read_exp_curve(cfg.exp_dlc, sem=cfg.use_sem), cfg.exp_dlc,
                                         kind="DLC") if cfg.exp_dlc else None,
             exp_dle=_validate_exp_curve(read_exp_curve(cfg.exp_dle, sem=cfg.use_sem), cfg.exp_dle,

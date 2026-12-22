@@ -20,8 +20,8 @@ from sherpa.analysis.figures.calibration import exp_x
 from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, apply_style, param_label, save,
                                            series_colours, set_label, shade, tidy)
 from sherpa.analysis.io.experiment import read_exp_curve
-from sherpa.analysis.pipeline import score as SC
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
+from sherpa.smoothing import points_each_side, smooth
 
 _YLABEL = {"dlc": "Proportion of D-loop", "dle": "Extended D-loops"}
 _BEST = "#C1272D"     # the construct the theta are ranked on; lightness carries the rank (best = darkest)
@@ -39,7 +39,8 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
             continue
         settings = v.record.get("settings") or {}
         exps = v.record.get("experiments") or {}
-        k_smooth = int(settings.get("k_smoothing", 0))
+        each_side = points_each_side(settings["smoothing_dlc"], v.design["dump_every"].iloc[0],
+                                     "smoothing_dlc (s), in dumps")
         xc = {}
         if "dlc" in curves:
             p = v.calib / "fit" / f"dlc_scores_{v.donor}.tsv"
@@ -64,7 +65,7 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
                 if k == "dlc":
                     m = (sim.dlc or {}).get(v.donor) or {}
                     if xc.get(u) in m:
-                        drawn[u] = SC.smooth(np.asarray(m[xc[u]], float), k_smooth)
+                        drawn[u] = smooth(m[xc[u]], each_side)
                 else:
                     c = (sim.ecdf or {}).get(f"{v.donor}_t_1st_dext")
                     if c is not None:

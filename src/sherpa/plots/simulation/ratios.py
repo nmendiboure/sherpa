@@ -6,27 +6,8 @@ from os.path import join
 import matplotlib.pyplot as plt
 import numpy as np
 
-
-def _smooth_ratio(arr: np.ndarray, window: int) -> np.ndarray:
-    """
-    Centered rolling-median smooth. Edges use progressively smaller
-    half-windows so no NaNs are introduced at the boundaries.
-    window must be odd and >= 3; if even, it is incremented by 1.
-    """
-    if window < 3:
-        return arr.copy()
-    if window % 2 == 0:
-        window += 1
-    half = window // 2
-    out = np.empty_like(arr)
-    n = len(arr)
-    for i in range(n):
-        lo = max(0, i - half)
-        hi = min(n, i + half + 1)
-        chunk = arr[lo:hi]
-        finite = chunk[np.isfinite(chunk)]
-        out[i] = np.median(finite) if finite.size > 0 else np.nan
-    return out
+from sherpa.plots.style import dump_hours, time_axis
+from sherpa.smoothing import smooth
 
 
 def plot_inter_donors_ratio(
@@ -38,12 +19,12 @@ def plot_inter_donors_ratio(
         agg_type: str,
         outdir: str,
         n_cells: int,
-        n_hours: int | None = None,
+        n_hours: float,
+        dump_every: float,
         start_at: float = 1.,
         auto_orient: bool = True,
-        # --- smoothing controls ---
+        each_side: int = 0,                 # rolling median, in points on each side
         min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
-        smooth_window: int = 11,            # rolling-median window (odd; 1 = off)
         plot_format: str = "png",
         width: int = 14,
         height: int = 12,
@@ -63,8 +44,8 @@ def plot_inter_donors_ratio(
             f"got {arr1.shape} vs {arr2.shape}."
         )
 
-    n_tp = arr1.shape[0]
-    if n_tp == 0:
+    n_dumps = arr1.shape[0]
+    if n_dumps == 0:
         return
 
     # ---- 1. Numerator orientation ----
@@ -106,63 +87,20 @@ def plot_inter_donors_ratio(
     #   neighbors.  A median is used instead of a mean because it is
     #   insensitive to the rare remaining outliers at the mask boundary.
     #
-    if smooth_window > 1:
-        arr = _smooth_ratio(arr, smooth_window)
-
-    if not np.isfinite(arr).any():
-        return
+    arr = smooth(arr, each_side, np.nanmedian)
 
     # ---- 4. X axis ----
-    margin_frac = 0.02
-    if n_hours is not None:
-        if float(n_hours) <= 0:
-            raise ValueError("n_hours must be > 0 when provided.")
-
-        hours_per_step = float(n_hours) / float(n_tp)
-        x = np.arange(n_tp, dtype=float) * hours_per_step
-
-        start_at = float(start_at)
-        if start_at < 0 or start_at >= float(n_hours):
-            raise ValueError(f"start_at ({start_at}) must be in [0, n_hours).")
-
-        if start_at > 0.0:
-            start_step = int(np.searchsorted(x, start_at, side="left"))
-            arr = arr[start_step:]
-            x   = x[start_step:]
-
-        if arr.size == 0 or not np.isfinite(arr).any():
-            return
-
-        x_label = "Time (hours)"
-        x_limit = float(n_hours)
-        x_ticks = np.arange(
-            int(np.ceil(start_at)),
-            int(np.ceil(x_limit)) + 1,
-            1, dtype=int,
-        )
-        x_lim_left  = x[0]  - x_limit * margin_frac
-        x_lim_right = x_limit + x_limit * margin_frac
-
-    else:
-        x = np.arange(n_tp, dtype=int)
-        start_at = int(start_at)
-        if start_at > 0:
-            arr = arr[start_at:]
-            x   = x[start_at:]
-        if arr.size == 0 or not np.isfinite(arr).any():
-            return
-
-        x_label = "Time (no. unit)"
-        x_ticks = None
-        x_lim_left  = float(x[0])
-        x_lim_right = float(x[-1])
+    x = dump_hours(n_dumps, n_hours)
+    arr, x = arr[x >= start_at], x[x >= start_at]
+    if not np.isfinite(arr).any():
+        return
 
     # ---- 5. Y limits ----
     finite_vals = arr[np.isfinite(arr)]
     y_min  = float(np.min(finite_vals))
     y_max  = float(np.max(finite_vals))
     y_range  = max(y_max - y_min, 1e-6)
-    y_margin = y_range * margin_frac
+    y_margin = y_range * 0.02
     y_lim_lo = max(0.0, y_min - y_margin)
     y_lim_hi = y_max + y_margin
 
@@ -170,27 +108,19 @@ def plot_inter_donors_ratio(
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     ax.plot(x, arr, color="purple", linewidth=2.0)
 
-    smooth_label = f"rolling median (w={smooth_window})" if smooth_window > 1 else "raw"
+    smooth_label = f"rolling median (±{each_side * dump_every:g} s)" if each_side else "raw"
     title = (
         f"{filament_name} {agg_type} preference between donors {donor1} and {donor2}\n"
         f"Normalized over {n_cells} cells  —  {smooth_label}"
     )
     ax.set_title(title, fontsize=22, pad=20)
-    ax.set_xlabel(x_label, fontsize=20, labelpad=25)
+    time_axis(ax, n_hours, size=22, start=start_at)
     ax.set_ylabel(
         f"Ratio of {agg_type} (donor {donor1} / donor {donor2})",
         fontsize=20, labelpad=25,
     )
 
-    # ---- 7. X axis ticks ----
-    ax.set_xlim(x_lim_left, x_lim_right)
-    if x_ticks is not None:
-        ax.set_xticks(x_ticks)
-        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=22)
-    else:
-        ax.tick_params(axis="x", labelsize=22)
-
-    # ---- 8. Hybrid Y scale: linear [0–50] then log above ----
+    # ---- 7. Hybrid Y scale: linear [0–50] then log above ----
     LINEAR_THRESH = 50
     ax.set_yscale("symlog", linthresh=LINEAR_THRESH, linscale=1.0, base=10)
     ax.set_ylim(y_lim_lo, y_lim_hi)
@@ -223,7 +153,7 @@ def plot_inter_donors_ratio(
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     ax.tick_params(axis="y", labelsize=22)
 
-    # ---- 9. Style & save ----
+    # ---- 8. Style & save ----
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
     ax.grid(True, color="lightgray", which="major")

@@ -114,7 +114,7 @@ def fig_load(df, x, y, outdir, fmt):
 # =======================================================================================
 # first_passage -- the ECDFs: plateau = fraction of cells, slope = speed
 # =======================================================================================
-def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
+def fig_first_passage(rows, outdir, fmt, *, n_hours):
     """`rows` = [(swept param, held param, held value, {level: {event: curve}})], one per row."""
     fig, axes = C.grid(2, len(rows), cbars=1, sharey=True, sharex=True, side=1.55)
     events = (("t_1st_association", C.REACH), ("t_1st_dext", C.EXTEND))
@@ -124,9 +124,9 @@ def fig_first_passage(rows, outdir, fmt, *, dt_s=1.0):
             for lv, c in zip(levels, C.ladder(levels)):
                 y = curves[lv].get(ev)
                 if y is not None:
-                    ax.plot(np.arange(y.size) * (dt_s / 3600.0), y, lw=1.1, color=c)
+                    ax.plot(np.linspace(0, n_hours, y.size), y, lw=1.1, color=c)
             ax.set_ylim(0, 1.02)
-            C.hour_ticks(ax)
+            C.hour_ticks(ax, n_hours)
             ax.grid(alpha=0.15)
             if r == 0:
                 ax.set_title(ttl)
@@ -154,7 +154,7 @@ def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
     for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], "Extension time on LYS2")):
         for lv in C.levels(all_levels, 7):
             s = d[np.isclose(d[y], lv)].groupby(x)[m].median().sort_index()
-            s = s.rolling(3, center=True, min_periods=1).median()     # one sim per grid point
+            s = C.smooth_levels(s)     # one sim per grid point
             ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(lv))
         ax.set_xscale("log")
         ax.set_xlabel(C.label(x))
@@ -253,7 +253,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
     for lvx in C.levels(all_kon, 6):
         s = d[np.isclose(d[x], lvx)].sort_values(y)
         for ax, col in ((ax1, "matured"), (ax2, "lys2_dloops_per_cell")):
-            v = s.set_index(y)[col].rolling(3, center=True, min_periods=1).median()
+            v = C.smooth_levels(s.set_index(y)[col])
             ax.plot(v.index, v.values, "-", lw=1.1, color=sm.to_rgba(lvx))
 
     ax1.set_yscale("log")

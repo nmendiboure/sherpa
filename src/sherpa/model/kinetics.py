@@ -1,20 +1,13 @@
-"""Time grid and rate -> per-step probability conversion.
+"""The clock of a simulation, and the crosslinks of the DLC.
 
-TimeGrid owns (n_hours, dt, capture_every) and exposes n_timepoints. It
-maps a rate k (1/min) to the per-step Bernoulli probability
+    dt           the model moves by steps of dt: every event falls on a step
+    dump_every   the curves and the contacts are recorded at 0, dump_every, 2 dump_every ... n_hours
 
-    p = 1 - exp(-k * dt / 60)
+An event of step t is at the time (t + 1) dt, the end of this step. The tables give these times in
+seconds, exact to one dt; dump_every only sets how fine the curves are.
 
-The dimensionless mu = k * dt / 60 measures the tau-leaping bias:
-warn_fast_rates() warns when mu >= 0.1 ("biased", >5% off) or
-mu >= 0.5 ("severe", >20% off). Below 0.1 the Bernoulli scheme
-matches the underlying Poisson process within typical Monte-Carlo noise.
-
-n_timepoints is **snapped** to a multiple of ``capture_every`` so that the
-recording stride divides the simulation horizon exactly. The actual
-simulated duration is exposed as ``effective_n_hours`` for traceability;
-it can differ from the requested ``n_hours`` by at most
-``capture_every * dt_seconds`` (a few seconds in practice).
+A rate k (1/min) becomes the probability of an event during one step, p = 1 - exp(-k dt). At most
+one event per step: this is right as long as k dt is small (warn_fast_rates).
 """
 
 from __future__ import annotations
@@ -26,75 +19,57 @@ from typing import Any, Mapping
 import numpy as np
 
 
+def times_in(duration: float, step: float, what: str) -> int:
+    """How many `step` there are in `duration`. Refuse a part of a step: nothing is rounded."""
+    n = round(duration / step)
+    if abs(n * step - duration) > 1e-6 * step:
+        raise ValueError(f"{what}: {duration:g} is not a multiple of {step:g}")
+    return n
+
+
+def _number(x: float) -> int | float:
+    """2.0 -> 2: times that are whole seconds are written as such."""
+    return int(x) if float(x).is_integer() else float(x)
+
+
 class TimeGrid:
-    """Maps (n_hours, dt) to n_timepoints and converts rates to probabilities.
+    """The steps and the dumps of a simulation. n_hours is in hours, dt and dump_every in seconds."""
 
-    Parameters
-    ----------
-    n_hours : float
-        Target simulated duration, in hours.
-    dt_seconds : float
-        Integration timestep, in seconds.
-    capture_every : int, default 1
-        Recording stride (in steps). ``n_timepoints`` is snapped to the
-        nearest multiple of ``capture_every`` so that the invariant
-        ``n_timepoints % capture_every == 0`` holds by construction.
-    """
+    __slots__ = ("n_hours", "dt", "dt_minutes", "dump_every", "n_steps", "steps_per_dump", "n_dumps")
 
-    __slots__ = (
-        "n_hours",
-        "dt_seconds",
-        "dt_minutes",
-        "n_timepoints",
-        "capture_every",
-        "effective_n_hours",
-    )
-
-    def __init__(
-        self,
-        n_hours: float,
-        dt_seconds: float,
-        capture_every: int = 1,
-    ) -> None:
-        if n_hours <= 0.0 or dt_seconds <= 0.0:
-            raise ValueError(
-                f"n_hours and dt_seconds must be strictly positive "
-                f"(got n_hours={n_hours}, dt_seconds={dt_seconds})."
-            )
-        capture_every = int(capture_every)
-        if capture_every < 1:
-            raise ValueError(
-                f"capture_every must be >= 1 (got {capture_every})."
-            )
-
-        self.n_hours: float    = float(n_hours)
-        self.dt_seconds: float = float(dt_seconds)
-        self.dt_minutes: float = self.dt_seconds / 60.0
-        self.capture_every: int = capture_every
-
-        # Number of raw steps that best matches the requested duration, then
-        # snap to the nearest multiple of capture_every so the simulation
-        # invariant n_timepoints % capture_every == 0 holds by construction.
-        n_raw = round(self.n_hours * 3600.0 / self.dt_seconds)
-        if n_raw < capture_every:
-            # The requested horizon is shorter than one capture window:
-            # snap up to exactly one window so we still emit one record.
-            n_blocks = 1
-        else:
-            n_blocks = round(n_raw / capture_every)
-        self.n_timepoints: int     = n_blocks * capture_every
-        self.effective_n_hours: float = self.n_timepoints * self.dt_seconds / 3600.0
-
-    def __repr__(self) -> str:
-        return (
-            f"TimeGrid(n_hours={self.n_hours}, dt={self.dt_seconds}s "
-            f"[={self.dt_minutes:.4f} min], n_timepoints={self.n_timepoints}, "
-            f"capture_every={self.capture_every}, "
-            f"effective_n_hours={self.effective_n_hours:.6f})"
-        )
+    def __init__(self, n_hours: float, dt: float, dump_every: float) -> None:
+        if min(n_hours, dt, dump_every) <= 0:
+            raise ValueError(f"n_hours ({n_hours}), dt ({dt}) and dump_every ({dump_every}) must be > 0")
+        self.n_hours = _number(n_hours)
+        self.dt = _number(dt)
+        self.dt_minutes = self.dt / 60.0
+        self.dump_every = _number(dump_every)
+        self.steps_per_dump = times_in(dump_every, dt, "dump_every (s), in steps of dt")
+        # one more dump than intervals: the first is at 0, the last at n_hours
+        self.n_dumps = times_in(n_hours * 3600, dump_every, "n_hours (in s), in dumps of dump_every") + 1
+        self.n_steps = (self.n_dumps - 1) * self.steps_per_dump
 
     # ------------------------------------------------------------------
-    # Conversions
+    # Time
+    # ------------------------------------------------------------------
+    def seconds(self, step):
+        """The time of the events of a step, or of an array of steps. -1 (never) stays -1."""
+        step = np.asarray(step, dtype=np.int64)
+        times = np.where(step < 0, -1, (step + 1) * self.dt)
+        kind = np.int32 if isinstance(self.dt, int) else np.float32
+        return times.astype(kind) if times.ndim else times.item()
+
+    def at_dumps(self, curve: np.ndarray, start=0) -> np.ndarray:
+        """The dumps of a curve [..., steps]: `start`, then its value at the end of each interval."""
+        first = np.full((*curve.shape[:-1], 1), start, curve.dtype)
+        k = self.steps_per_dump
+        return np.concatenate([first, curve[..., k - 1::k]], axis=-1)
+
+    def minutes_to_steps(self, t_minutes: float) -> float:
+        return float(t_minutes) / self.dt_minutes
+
+    # ------------------------------------------------------------------
+    # Rates
     # ------------------------------------------------------------------
     def rate_to_prob(self, k_per_min: float) -> float:
         """Rate (min^-1) -> per-step Bernoulli probability."""
@@ -115,9 +90,6 @@ class TimeGrid:
         p_any = -math.expm1(-total_rate * self.dt_minutes)
         return p_any * rate_a / total_rate, p_any * rate_b / total_rate
 
-    def minutes_to_steps(self, t_minutes: float) -> float:
-        return float(t_minutes) / self.dt_minutes
-
     # ------------------------------------------------------------------
     # Is dt short enough?
     # ------------------------------------------------------------------
@@ -128,16 +100,14 @@ class TimeGrid:
             mu = float(k) * self.dt_minutes
             if mu >= 0.1:
                 level = "severe" if mu >= 0.5 else "biased"
-                warnings.warn(f"[Kinetics] {name}={k:.4g} min^-1 with dt={self.dt_seconds:.3g}s "
+                warnings.warn(f"[Kinetics] {name}={k:.4g} min^-1 with dt={self.dt:.3g}s "
                               f"-> mu={mu:.3f} ({level}). Suggest dt <= {6.0 / k:.3g}s.",
                               RuntimeWarning, stacklevel=2)
 
 
 def build_time_grid(parameters: Mapping[str, Any]) -> TimeGrid:
-    """The TimeGrid of the yaml's n_hours (h), dt (s) and capture_every_min (min)."""
-    dt = float(parameters["dt"])
-    capture_every = max(1, round(float(parameters["capture_every_min"]) * 60.0 / dt))
-    return TimeGrid(n_hours=float(parameters["n_hours"]), dt_seconds=dt, capture_every=capture_every)
+    """The TimeGrid of the `parameters:` of a yaml."""
+    return TimeGrid(*(float(parameters[key]) for key in ("n_hours", "dt", "dump_every")))
 
 
 def crosslink_capture(bp, xc: int):
@@ -150,10 +120,10 @@ def crosslink_capture(bp, xc: int):
 
 
 def apply_crosslinks(arr2d: np.ndarray, crosslinkers, n_cells) -> np.ndarray:
-    """DLC curve per crosslinker density: (len(crosslinkers), timepoints), each the mean over
+    """DLC curve per crosslinker density: (len(crosslinkers), dumps), each the mean over
     `n_cells` of crosslink_capture(bp of that cell at that time).
 
-    arr2d is [cells x timepoints] engaged bp, almost all zeros (a few % of cells hold a joint at
+    arr2d is [cells x dumps] engaged bp, almost all zeros (a few % of cells hold a joint at
     any time) and capture(0) = 0, so only the non-zero entries are visited -- once, for every
     density. No dense float copy of the matrix is ever made."""
     rows, cols = np.nonzero(arr2d)

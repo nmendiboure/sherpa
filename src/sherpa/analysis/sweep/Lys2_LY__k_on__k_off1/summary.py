@@ -21,8 +21,7 @@ def _speed_range(df, x, y, tcol, pcol, n_levels=7, min_p=0.10):
     # the t1/2 range fig_speed draws: masked and smoothed exactly as it does
     d = df.copy()
     d.loc[d[pcol] < min_p, tcol] = np.nan
-    curves = [d[np.isclose(d[y], lv)].groupby(x)[tcol].median().sort_index()
-              .rolling(3, center=True, min_periods=1).median()
+    curves = [C.smooth_levels(d[np.isclose(d[y], lv)].groupby(x)[tcol].median().sort_index())
               for lv in C.levels(np.sort(d[y].dropna().unique()), n_levels)]
     v = pd.concat(curves).dropna() / 60.0
     return float(v.max()), float(v.min())
@@ -33,7 +32,7 @@ def _ridge(df, x, y, metric="lys2_dloops_per_cell"):
     out = {}
     for lv in sorted(df[x].dropna().unique()):
         s = df[np.isclose(df[x], lv)].sort_values(y).set_index(y)[metric]
-        s = s.rolling(3, center=True, min_periods=1).median()
+        s = C.smooth_levels(s)
         if s.notna().any():
             out[float(lv)] = float(s.idxmax())
     return out

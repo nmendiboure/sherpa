@@ -39,7 +39,7 @@ def summary(data, n_hours):
         add("dext_frac", d["dext_frac"], "plateau of the D-loop extension ECDF")
         i = int(np.nanargmax(d["dlc"]))
         add("dlc_peak", float(d["dlc"][i]), "peak of the synthetic DLC")
-        add("dlc_peak_time_h", float(i * n_hours / max(d["n_tp"] - 1, 1)), "its time, hours")
+        add("dlc_peak_time_h", float(np.linspace(0, n_hours, d["dlc"].size)[i]), "its time, hours")
     return sm
 
 

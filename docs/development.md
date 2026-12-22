@@ -19,7 +19,8 @@
 | the order of the events | `model/engine/loop.py` |
 | a rate formula | `model/rates.py` |
 | where a fragment or a D-loop stops | `model/engine/homology.py` |
-| time steps and rounding, DLC capture | `model/kinetics.py` |
+| time steps, dumps, units of time, DLC capture | `model/kinetics.py` |
+| smoothing of a curve | `smoothing.py` |
 | what a cell records | `model/tracker.py` |
 | the sequences and bins, the donors | `model/genome.py`, `model/donor.py` |
 | what is added up over the cells | `records/totals.py` |
@@ -116,16 +117,10 @@ SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py
 The model was first written in plain Python. That engine is on the branch `dev`, about 10 times
 slower. The same seed gives another cell in each engine, only the averages are the same.
 
-Its averages on a small simulation (4,000 cells) are in `tests/golden/python_averages.json`, and
-a test compares the engine with them. To compute them again, with the code of `dev`:
+Its averages on a small simulation (4,000 cells) are in `tests/golden/python_averages.json`, in the
+units of sherpa 2, and a test compares the engine with them. After a change of the model they are
+wrong: this command makes the engine its own reference.
 
 ```bash
-git worktree add ../sherpa-dev dev
+SHERPA_UPDATE_AVERAGES=1 python -m pytest tests/test_run.py -k averages
 ```
-
-```bash
-SHERPA_UPDATE_AVERAGES=1 PYTHONPATH=../sherpa-dev/src python -m pytest tests/test_run.py -k averages
-```
-
-After a change of the model that `dev` does not have, these averages are wrong. Run the same command
-without `PYTHONPATH`: the engine becomes its own reference.

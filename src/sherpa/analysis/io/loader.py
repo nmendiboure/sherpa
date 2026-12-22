@@ -18,12 +18,12 @@ _AGGR = "records/aggregated"
 class SimulationData:
     uid: str
     dlc: Optional[Dict[str, Dict[int, np.ndarray]]] = None
-    dlc_raw: Optional[Dict[str, np.ndarray]] = None   # donor -> [n_cells x timepoints] per-cell DLC
+    dlc_raw: Optional[Dict[str, np.ndarray]] = None   # donor -> [n_cells x n_dumps] per-cell DLC
     ecdf: Optional[Dict[str, np.ndarray]] = None
     stats: Optional[pd.DataFrame] = None
     dloops: Optional[pd.DataFrame] = None
-    fourc: Optional[np.ndarray] = None                # [n_4c_steps x n_bins] population 4C profiles
-    bins: Optional[np.ndarray] = None                 # [n_steps x n_bins] raw contact counts (noisefloor)
+    fourc: Optional[np.ndarray] = None                # [hours_4c x n_bins] population 4C profiles
+    bins: Optional[np.ndarray] = None                 # [dumps x n_bins] raw contact counts (noisefloor)
     mi: Optional[Dict[str, np.ndarray]] = None        # multi-invasions (aggregate.multi_invasions)
     missing: Tuple[str, ...] = ()
     error: Optional[str] = None
@@ -157,7 +157,7 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
                     missing.append(suf or f"dlc_raw:{d}")
                     continue
                 with np.load(io.BytesIO(b)) as npz:
-                    raw[d] = npz["arr"]   # [n_cells x timepoints], per-cell DLC counts
+                    raw[d] = npz["arr"]   # [n_cells x n_dumps], per-cell DLC counts
             data.dlc_raw = raw
 
         data.missing = tuple(missing)

@@ -11,22 +11,20 @@ unnoticed. Options such as `drop` are written exactly as below.
 | Key | Value | Unit | Role |
 |---|---|---|---|
 | `n_hours` | 8 | **hours** | simulated duration |
-| `dt` | 2 | **seconds** | time step |
-| `capture_every_min` | 2 | **minutes** | interval between two recorded points |
+| `dt` | 2 | **seconds** | time step of the model |
+| `dump_every` | 120 | **seconds** | interval between two points of a curve |
 
-Decimals are allowed. The program then rounds to whole numbers:
+`dt` computes, `dump_every` records:
 
-1. `capture_every_min` is rounded to a whole number of steps `dt`;
-2. `n_hours` is rounded to a whole number of recorded intervals.
+| What | Precision |
+|---|---|
+| the tables: one row per D-loop with all its times, the counts and first times of each cell | `dt` |
+| the curves: DLC, DLE, paired bp, contacts per bin, 4C, mobility, occupancy | one point every `dump_every`, from 0 to `n_hours` included: 241 points here |
 
-| `n_hours` | `dt` | `capture_every_min` | Really recorded every | Really simulated |
-|---|---|---|---|---|
-| 8 | 2 | 2 | 2 min (60 steps) | 8 h |
-| 8 | 2 | 0.5 | 0.5 min (15 steps) | 8 h |
-| 8 | 2 | 2.05 | 2.03 min (61 steps) | 7.998 h |
-| 1.5 | 2 | 4 | 4 min (120 steps) | 1.467 h |
+A shorter `dump_every` gives finer curves and larger files; the model and the tables do not change.
 
-The values really used are printed at the start of a run (`Time grid`).
+Nothing is rounded: `dump_every` must be a multiple of `dt`, and `n_hours` a multiple of
+`dump_every`. Any other value is refused.
 
 ## Units
 
@@ -141,13 +139,22 @@ Only in `config/scan/`.
 | `format` | pdf | – | file format: pdf, png or svg |
 | `traj: n` | 5 | cells | cells drawn one by one |
 | `crosslinkers` | 250, 500, 1000, 2000 | bp | mean distance between crosslinks, one DLC curve each |
-| `dlc_smoothing` | 1 | records | moving average on the DLC; 1 = none |
-| `step_4c_hour` | 2, 4, 6, 8 | h | times of the 4C profiles, for an 8-h simulation |
-| `step_4c_smoothing` | 4 | records | records averaged on each side of these times |
-| `bin_size_4c` | 1000 | bp | bin size of the 4C profiles |
-| `convolution_4c` | 4 | bins | moving average along the genome |
+| `smoothing_dlc` | 0 | s | smoothing of the DLC figures |
+| `smoothing_ratio` | 240 | s | smoothing of the ratios between donors; may be left out, 0 then |
+| `hours_4c` | 2, 4, 6, 8 | h | times of the 4C profiles |
+| `smoothing_4c` | 480 | s | the contacts are averaged around each of these times |
+| `convolution_4c` | 10000 | bp | smoothing of the 4C profiles along the genome |
+| `bin_size_4c` | 1000 | bp | the 4C profiles are given per this many bp |
 | `donor_ratios` | LEU2_1/LEU2_2 | – | pairs of donors to compare |
 | `position_reference` | LEU2_2 | – | donor the others are compared to |
+
+**Smoothing.** The rule is the same everywhere, `sherpa calibrate --smoothing-dlc` included: a window
+centred on each point, whose width is given **on each side**, in s or in bp. 0 is no smoothing.
+`smoothing_4c: 480` averages from 8 min before to 8 min after. The window is cut at the ends of the
+curve and of the chromosomes. It is an average, but for `smoothing_ratio`, a median, which ignores
+the isolated peaks of a ratio. A width must be a multiple of `dump_every`, or of the bin size.
+
+`smoothing_dlc` and `smoothing_ratio` only change the figures: the saved curves are never smoothed.
 
 The figures to draw are named in two lists. `[]` draws none.
 

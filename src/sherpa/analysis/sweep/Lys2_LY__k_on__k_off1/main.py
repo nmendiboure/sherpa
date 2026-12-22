@@ -119,7 +119,7 @@ def report(df, ref):
     pk = {}
     for lv in sorted(df[X].dropna().unique()):
         s = df[np.isclose(df[X], lv)].sort_values(Y)
-        v = s.set_index(Y)["lys2_dloops_per_cell"].rolling(3, center=True, min_periods=1).median()
+        v = FG.C.smooth_levels(s.set_index(Y)["lys2_dloops_per_cell"])
         if v.notna().any():
             pk[float(lv)] = float(v.idxmax())
     if pk:
@@ -249,7 +249,7 @@ def main():
 
     rows = ecdf_rows(batch, ref)
     if rows:
-        made.append(FG.fig_first_passage(rows, out, args.format, dt_s=batch.dt_seconds))
+        made.append(FG.fig_first_passage(rows, out, args.format, n_hours=batch.n_hours))
     print(f"[kon] {len([m for m in made if m])} figures -> {out}")
 
 

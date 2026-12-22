@@ -51,6 +51,7 @@ Results: `<batch>/calib-<NAME>/`, one folder per stage.
 | `--dlc`, `--dle` | measured DLC, measured DLE |
 | `--4c2h`, `--4c4h` | measured 4C at 2 h and 4 h |
 | `--sem` | use the standard error instead of the standard deviation |
+| `--smoothing-dlc S` | smooth each simulated DLC first, over S seconds on each side; 0 by default |
 | `--stages figures --recompute` | redraw the figures only |
 
 A curve measured once (the CAN1 curves) has no error bar: it can be drawn, not fitted alone.

@@ -70,9 +70,8 @@ def _timecourse(batch, spec, outdir, fmt, sm):
         series[level] = np.where(tot > 0, trans / np.maximum(tot, 1), np.nan)
     if not series:
         return []
-    capture_min = float(batch.params["capture_every_min"].iloc[0])
-    SM.timecourse_rows(sm, spec, series, capture_min)
-    return [FG.fig_trans_timecourse(series, spec, outdir, fmt, capture_min=capture_min,
+    SM.timecourse_rows(sm, spec, series, batch.dump_every)
+    return [FG.fig_trans_timecourse(series, spec, outdir, fmt, n_hours=batch.n_hours,
                                     hours_4c=(2, 4, 6, 8))]
 
 
@@ -124,7 +123,7 @@ def _study_figures(name, batch, outdir, args):
         curves[level] = {event: ecdf[f"{batch.donor}_{event}"]
                          for event in ("t_1st_association", "t_1st_dext")}
     if curves:
-        made.append(FG.fig_ecdf(curves, spec, outdir, fmt, dt_s=batch.dt_seconds))
+        made.append(FG.fig_ecdf(curves, spec, outdir, fmt, n_hours=batch.n_hours))
 
     if not args.no_heavy:
         sims = _slice(batch, X, 5, y, ref)

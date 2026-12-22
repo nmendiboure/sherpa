@@ -55,11 +55,10 @@ class CellSimulation:
 
         self.seed = cell_seed(self.params["seed_zero"], uid, cell_id)
         self.grid = kn.build_time_grid(self.params)
-        n_steps, capture = self.grid.n_timepoints, self.grid.capture_every
-        self.tracker = Tracker(cell_id=cell_id, n_steps=n_steps, capture=capture,
-                               bins=genome.bins_names, donors=[d.name for d in donors],
+        self.tracker = Tracker(cell_id=cell_id, grid=self.grid, bins=genome.bins_names,
+                               donors=[d.name for d in donors],
                                intra_bins_id=genome.intra_bins_idx, dsb_bin_id=filament.dsb_bin_id)
-        self.occupancy = Occupancy(n_steps, capture, filament.size, filament.name)
+        self.occupancy = Occupancy(self.grid, filament.size, filament.name)
 
     def run(self) -> None:
         """Run the cell. An error or a warning says which cell it comes from."""
@@ -104,7 +103,7 @@ class CellSimulation:
         return bridge.to_params(
             filament.rates,
             ksize=filament.ksize, spacing=int(filament.kmer_spacing), mm_gap=int(p["mm_gap_rad51"]),
-            n_steps=grid.n_timepoints, capture=grid.capture_every,
+            n_steps=grid.n_steps, steps_per_dump=grid.steps_per_dump,
             tau_cut=grid.minutes_to_steps(p["tau_cut"]),
             resected=float(p["v_resec"]) * grid.dt_minutes,
             rdh54_mean=filament.size * filament.rates.rdh54_per_kb / 1000.0,
@@ -119,8 +118,7 @@ class CellSimulation:
         """The figures of this cell alone, those named in `plots: traj: list:` of the yaml."""
         wanted, plots_dir, plot_format = (self.plots["traj"]["list"], self.directories["plots"],
                                           self.plots["format"])
-        name, n_steps, n_hours = (self.filament.name, self.grid.n_timepoints,
-                                  float(self.grid.n_hours))
+        name, n_hours = self.filament.name, self.grid.n_hours
         curves = self.tracker.trajectories()
         highest = {"n_bp_total": self.filament.size, "n_bp_ontarget": self.filament.size,
                    "n_bp_offtarget": self.filament.size, "mobility": len(self.genome.bins_names)}
@@ -128,8 +126,8 @@ class CellSimulation:
             if attr in highest:
                 cell_plots.plot_trajectories(
                     mat=curves[attr], attr=attr, filament_name=name, y_max=highest[attr],
-                    x_max=n_steps, n_hours=n_hours, cell_id=self.cell_id, outdir=plots_dir,
-                    plot_format=plot_format)
+                    dump_every=self.grid.dump_every, n_hours=n_hours, cell_id=self.cell_id,
+                    outdir=plots_dir, plot_format=plot_format)
 
         occupancy_npz = join(self.directories["occup"],
                              f"{name}_occupancy_matrix_cell_{self.cell_id}.npz")
@@ -141,5 +139,4 @@ class CellSimulation:
             contact_plots.plot_bins_heatmap(
                 mat=self.tracker.bins_contacts_all, attr=f"bins_contacts_cell_{self.cell_id}",
                 bins=self.genome.bins_names, filament_name=name, plots_dir=plots_dir,
-                capture_every=self.grid.capture_every, timepoints=n_steps, n_hours=n_hours,
-                plot_format=plot_format)
+                n_hours=n_hours, plot_format=plot_format)

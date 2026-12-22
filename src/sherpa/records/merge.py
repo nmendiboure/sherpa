@@ -20,7 +20,7 @@ import yaml
 from sherpa.records.layout import find_batches, is_uid, list_simulations
 
 # the batches must agree on these columns of parameters_space.tsv
-SAME_IN_ALL = ("n_timepoints", "ksize", "binning", "seed_zero")
+SAME_IN_ALL = ("n_hours", "dt", "dump_every", "ksize", "binning", "seed_zero")
 
 
 def _read_table(path: str) -> pd.DataFrame:
@@ -45,7 +45,7 @@ def _check_same(configs: list[dict], plans: list[pd.DataFrame]) -> dict:
     values = {
         "filament": {c["filament"]["name"] for c in configs},
         "donors": {",".join(d["name"] for d in c["donors"]) for c in configs},
-        **{key: {int(v) for plan in plans for v in plan[key].unique()} for key in SAME_IN_ALL},
+        **{key: {v for plan in plans for v in plan[key].unique().tolist()} for key in SAME_IN_ALL},
     }
     for key, found in values.items():
         if len(found) > 1:

@@ -34,15 +34,15 @@ def _ratio(num, den):
     return num / den if den > 0 else np.nan
 
 
-def mobility_row(sim: Simulation, donor: str, step_min: float) -> dict[str, float]:
+def mobility_row(sim: Simulation, donor: str) -> dict[str, float]:
     """How the filament moves in a simulation, and what comes out of it. A cell ends at its first
     extension (Tracker.summarize): a fraction of time is one of the search, not of the 8 h."""
     def total(name):
         return np.nansum(sim.stat(name))
 
     n_cells = float(sim.stats.shape[1])
-    lifetime = total("n_time_intra") + total("n_time_inter")       # steps, summed over the cells
-    away = lifetime - total("n_time_at_dsb")
+    lifetime = (total("time_intra") + total("time_inter")) / 60       # min, summed over the cells
+    away = lifetime - total("time_at_dsb") / 60
     # The filament starts confined and alternates out and back, so one CYCLE, a jump1 out plus
     # the jump2 back, costs two moves (a trailing unfinished one costs one).
     n_cycles = np.ceil(np.nan_to_num(sim.stat("n_moves")) / 2.0)
@@ -51,27 +51,27 @@ def mobility_row(sim: Simulation, donor: str, step_min: float) -> dict[str, floa
     return {
         # mobility: what the three knobs actually produce
         "f_away": _ratio(away, lifetime),
-        "trans_contact_frac": _ratio(total("n_contacts_inter"), total("n_contacts")),
+        "trans_contact_frac": _ratio(total("nt_in_contact_inter"), total("nt_in_contact")),
         "n_cycles": float(np.median(n_cycles)),
         # a RATE, not a count: a cell that extends a D-loop at 60 min cannot have made 20 jumps,
         # so the raw count reads as "less mobile" exactly where mobility worked best.
-        "moves_per_h": _ratio(total("n_moves"), lifetime * step_min / 60.0),
-        "away_min": (away / n_cells) * step_min,                    # per cell, away from the DSB bin
+        "moves_per_h": _ratio(total("n_moves"), lifetime / 60),
+        "away_min": away / n_cells,                                 # per cell, away from the DSB bin
         # MEASURED mean excursion, NOT 1/kjump2: the trace stops at the first extension, so the
         # excursion in progress is truncated and the mean saturates where the nominal one
         # keeps growing -- 133 min measured against 1000 min nominal at kjump2 = 0.001.
         # Figures that mean the nominal one must compute 1/kjump2 and label it "nominal".
-        "dwell_min": _ratio(away, cycles) * step_min,
+        "dwell_min": _ratio(away, cycles),
         # MEASURED cycle time = 1/kjump1 + 1/kjump2, read off the trace rather than the
         # rates: kjump1 is gated by tau_open and so is not the constant the formula wants,
         # and the crop at the first extension shortens the observation window.
-        "cycle_min": _ratio(lifetime * step_min, cycles),
+        "cycle_min": _ratio(lifetime, cycles),
         # outcome
         "n_dloops_per_cell": total("n_dloops") / n_cells,
         "ontarget_per_cell": ontarget / n_cells,
         "offtarget_per_cell": offtarget / n_cells,
         "fidelity": _ratio(ontarget, ontarget + offtarget),
-        **first_passages(sim.ecdf, donor, step_min),
+        **first_passages(sim, donor),
     }
 
 

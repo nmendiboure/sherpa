@@ -18,7 +18,7 @@ def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     """{param: sorted distinct levels} for the parameters that ACTUALLY vary.
 
     The single source of truth for "what varies", delegating to
-    design.detect_changing_params -- which excludes uid / n_cells / capture_every
+    design.detect_changing_params -- which excludes uid / n_cells / dump_every
     AND the RNG seed (seed_zero). Use this everywhere instead of an inline
     ``ignore = {...}`` comprehension, so no sensitivity / ABC / Pareto step can
     ever mistake the seed for a tunable parameter.
@@ -46,8 +46,8 @@ def _merged_sim_dirs(batch_dir: Path) -> Dict[str, str]:
     return sim_dirs
 
 
-def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List[str], int, int]:
-    """Return (sim_dirs{uid->dir}, df_params, filament, donors, n_cells, n_timepoints)."""
+def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List[str], int]:
+    """Return (sim_dirs{uid->dir}, df_params, filament, donors, n_cells)."""
     batch_dir = Path(batch_dir).expanduser().resolve()
     if (batch_dir / "manifest.tsv").is_file():
         sim_dirs = _merged_sim_dirs(batch_dir)
@@ -64,5 +64,4 @@ def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List
     filament = cfg["filament"]["name"]
     donors = [d["name"] for d in cfg.get("donors", [])]
     n_cells = int(df_params["n_cells"].iloc[0]) if ("n_cells" in df_params.columns and len(df_params)) else 0
-    n_tp = int(df_params["n_timepoints"].iloc[0]) if ("n_timepoints" in df_params.columns and len(df_params)) else 0
-    return sim_dirs, df_params, filament, donors, n_cells, n_tp
+    return sim_dirs, df_params, filament, donors, n_cells

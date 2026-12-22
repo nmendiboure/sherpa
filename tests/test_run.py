@@ -26,16 +26,8 @@ import sherpa.cli as main
 GOLDEN = join(os.path.dirname(__file__), "golden", "tiny_run.json")
 AVERAGES = join(os.path.dirname(__file__), "golden", "python_averages.json")
 
-AGGR_PLOTS = {
-    "crosslinkers": [250, 500, 1000, 2000],
-    "dlc_smoothing": 1,
-    "step_4c_hour": [1, 2],
-    "step_4c_smoothing": 4,
-    "convolution_4c": 4,
-    "bin_size_4c": 1_000,
-    "list": ["dlc_aggregated", "dloops_sizes_hist", "dloops_period_hist", "ecdf",
-             "fraction_bp_total", "bins_contacts_aggregated"],
-}
+AGGR_PLOTS = ["dlc_aggregated", "dloops_sizes_hist", "dloops_period_hist", "ecdf",
+              "fraction_bp_total", "bins_contacts_aggregated", "4c_profiles"]
 
 
 def sherpa(monkeypatch, *argv):
@@ -110,7 +102,7 @@ def test_run_writes_a_batch(monkeypatch, tiny_genome, make_config, tmp_path):
     # the contacts are saved without their zeros
     with np.load(glob.glob(join(sim, "records", "trajectories", "*_cell_0.npz"))[0]) as traj:
         nt = traj["bins_contacts_nt"]
-        assert (nt > 0).all() and nt.sum() == summary["n_contacts"]
+        assert (nt > 0).all() and round(nt.sum() / 60, 3) == summary["nt_in_contact"]   # 60 dumps after 0
 
 
 def test_sequential_run_prunes_aggregated_records(monkeypatch, tiny_genome, make_config, tmp_path):
@@ -160,10 +152,64 @@ def test_contacts_on_the_broken_chromosome(monkeypatch, tiny_genome, make_config
 
 
 @pytest.mark.parametrize("change, message", [({"k_onn": 1.0}, "unknown: k_onn"),
+                                             ({"dump_every": 45}, "dump_every .* not a multiple"),
+                                             ({"n_hours": 1.99}, "n_hours .* not a multiple"),
                                              ({"frags_on_move": "Keep"}, "frags_on_move must be")])
 def test_a_wrong_yaml_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         run(monkeypatch, tiny_genome, make_config(**change), tmp_path / "out")
+
+
+@pytest.mark.parametrize("change, message", [({"dlc_smoothing": 1}, "unknown: dlc_smoothing"),
+                                             ({"smoothing_4c": 100}, "smoothing_4c .* not a multiple"),
+                                             ({"convolution_4c": 4}, "convolution_4c .* not a multiple"),
+                                             ({"hours_4c": [1, 3]}, "hours_4c")])
+def test_wrong_plots_are_refused(monkeypatch, tiny_genome, make_config, tmp_path, change, message):
+    """Before the first cell, not once everything is simulated."""
+    import yaml
+    config = make_config()
+    with open(config) as fh:
+        conf = yaml.safe_load(fh)
+    conf["plots"]["aggr"] |= change
+    with open(config, "w") as fh:
+        yaml.safe_dump(conf, fh)
+    with pytest.raises(ValueError, match=message):
+        run(monkeypatch, tiny_genome, config, tmp_path / "out")
+
+
+def test_dump_every_only_changes_the_curves(monkeypatch, tiny_genome, make_config, tmp_path):
+    """The tables are exact to a step dt; a curve recorded less often is the same curve."""
+    fine, coarse = (sim_dirs(run(monkeypatch, tiny_genome, make_config(f"{s}.yaml", dump_every=s),
+                                 tmp_path / str(s), "-A"))[0] for s in (2, 120))
+    assert basename(fine) == basename(coarse)
+    records = join("records", "aggregated", "TINY_")
+    dloops, stats = (tuple(pd.read_csv(join(sim, records + name), sep="\t") for sim in (fine, coarse))
+                     for name in ("dloops.tsv.gz", "summary_stats.tsv.gz"))
+    pd.testing.assert_frame_equal(*dloops)
+    known = ~stats[0].iloc[:, 0].str.startswith("nt_in_contact")      # an average of the dumps
+    pd.testing.assert_frame_equal(stats[0][known], stats[1][known])
+    for name in ("ecdf_aggr", "frac_bp_aggr", "DONOR_dlc_crosslinked_aggr", "bins_aggr", "mi_aggr"):
+        with np.load(join(fine, f"{records}{name}.npz")) as a, \
+                np.load(join(coarse, f"{records}{name}.npz")) as b:
+            for key in a.files:
+                np.testing.assert_array_equal(a[key][::60] if a[key].ndim else a[key], b[key], key)
+
+
+def test_the_curves_agree_with_the_table_of_dloops(monkeypatch, tiny_genome, make_config, tmp_path):
+    """At each dump, the nt in D-loops of a cell are those of its D-loops present at this time."""
+    (sim,) = sim_dirs(run(monkeypatch, tiny_genome, make_config(n_cells=20), tmp_path / "out", "-K"))
+    dumps, seen = np.arange(61) * 120, 0
+    for path in glob.glob(join(sim, "records", "statistics", "*_dloops_cell_*.npz")):
+        traj = path.replace("statistics", "trajectories").replace("_dloops_", "_track_traj_")
+        with np.load(path) as d, np.load(traj) as t:
+            on_donor = d["type"] == "DONOR"
+            here = (d["t_creation"][:, None] <= dumps) & (dumps < (d["t_creation"] + d["period"])[:, None])
+            nt = (here * (d["size"] * on_donor)[:, None]).sum(axis=0)
+            never_left = np.maximum(d["t_disruption"], d["t_dext"]) == -1
+            if not never_left.any():
+                np.testing.assert_array_equal(t["DONOR_DLC"], nt)
+                seen += nt.any()
+    assert seen > 3
 
 
 def test_totals_of_the_cells(monkeypatch, tiny_genome, make_config, tmp_path):
@@ -342,15 +388,16 @@ def summaries(batch) -> pd.DataFrame:
                 n = len(z[curve])
                 row |= {f"{curve} half": z[curve][n // 2], f"{curve} end": z[curve][-1]}
         rows.append(row)
-    # "" and inf: the event never happened, count it as later than any other
-    return pd.DataFrame(rows).replace({"": 1e4, np.inf: 1e4}).select_dtypes("number").astype(float)
+    # "" and inf: the event never happened, count it as later than any other (2 h is 7,200 s)
+    cells = pd.DataFrame(rows).drop(columns="donor_1st_dext").replace({"": 2e4, np.inf: 2e4})
+    return cells.astype(float)
 
 
 @pytest.mark.parametrize("on_move", ["drop anchor", "keep keep", "drop drop"])
 def test_averages_match_the_python_engine(monkeypatch, tiny_genome, make_config, tmp_path, on_move):
-    """The law of the model, whatever the order of the random draws. The averages of the Python
-    engine (branch dev) are in AVERAGES; docs/development.md says how to compute them again. The
-    seeds are fixed, so this test always gives the same answer."""
+    """The law of the model, whatever the order of the random draws. AVERAGES holds those of the
+    Python engine, the one of sherpa 1 (docs/development.md). The seeds are fixed, so this test
+    always gives the same answer."""
     update = bool(os.environ.get("SHERPA_UPDATE_AVERAGES"))
     n_ref, n_cells = 4000, 1000
     frags, dloops = on_move.split()
@@ -468,7 +515,7 @@ def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path
     config = make_config()
     with open(config) as fh:
         conf = yaml.safe_load(fh)
-    conf["plots"]["aggr"] = AGGR_PLOTS
+    conf["plots"]["aggr"]["list"] = AGGR_PLOTS
     with open(config, "w") as fh:
         yaml.safe_dump(conf, fh)
 
@@ -485,7 +532,7 @@ def test_figures_drawn_together_are_the_same(monkeypatch, tiny_genome, make_conf
     config = make_config()
     with open(config) as fh:
         conf = yaml.safe_load(fh)
-    conf["plots"] |= {"format": "pdf", "aggr": AGGR_PLOTS}
+    conf["plots"]["format"], conf["plots"]["aggr"]["list"] = "pdf", AGGR_PLOTS
     with open(config, "w") as fh:
         yaml.safe_dump(conf, fh)
     drawn = []

@@ -15,12 +15,14 @@ import sherpa.plots.simulation.occupancy as occupancy_plots
 import sherpa.plots.simulation.ratios as ratio_plots
 import sherpa.records.position as position
 from sherpa.plots.parallel import Figures
+from sherpa.smoothing import smooth
 
 
 def _add_dlc(figures: Figures, meta: dict, res, common: dict) -> None:
     for donor in meta["donor_names"]:
         for curve, crosslinker in zip(res.dlc[donor], meta["crosslinkers"]):
-            figures.add(occupancy_plots.plot_aggregated_dlc, arr=curve, donor=donor,
+            figures.add(occupancy_plots.plot_aggregated_dlc,
+                        arr=smooth(curve, meta["smoothing_dlc"]), donor=donor,
                         crosslinker=crosslinker, n_cells=meta["n_cells"], n_hours=meta["n_hours"],
                         **common)
 
@@ -51,6 +53,7 @@ def _add_ratios(figures: Figures, meta: dict, res, common: dict) -> None:
             if f"inter_donors_{kind.lower()}" in meta["plots_list"]:
                 figures.add(ratio_plots.plot_inter_donors_ratio, arr1=curve(d1), arr2=curve(d2),
                             donor1=d1, donor2=d2, agg_type=kind, auto_orient=auto_orient,
+                            each_side=meta["smoothing_ratio"], dump_every=meta["dump_every"],
                             n_hours=meta["n_hours"], n_cells=meta["n_cells"], **common)
 
 
@@ -80,12 +83,11 @@ def _add_contacts(figures: Figures, meta: dict, res, plot_format: str) -> None:
         if attr in wanted:
             figures.add(contact_plots.plot_bins_heatmap, mat=mat, attr=attr,
                         bins=meta["bins_names"], filament_name=meta["filament_name"],
-                        plots_dir=meta["plots_dir"], capture_every=meta["capture_every"],
-                        timepoints=meta["timepoints"], n_hours=meta["n_hours"],
+                        plots_dir=meta["plots_dir"], n_hours=meta["n_hours"],
                         log_scale=log_scale, plot_format=plot_format)
     if "4c_profiles" in wanted:
         figures.add(contact_plots.plot_4c_profiles, profiles_arr=res.profiles_4c,
-                    intra_ratio_arr=res.intra_ratio_4c, hours=meta["step_4c_hour"],
+                    intra_ratio_arr=res.intra_ratio_4c, hours=meta["hours_4c"],
                     bins=meta["bins_names"], filament_name=meta["filament_name"],
                     n_cells=meta["n_cells"], outdir=meta["plots_dir"], plot_format=plot_format,
                     show_points=False)
@@ -94,12 +96,12 @@ def _add_contacts(figures: Figures, meta: dict, res, plot_format: str) -> None:
 def _add_dloops(figures: Figures, meta: dict, res, plot_format: str) -> None:
     wanted = meta["plots_list"]
     bins = res.dloops["bin"]
-    sizes, periods = (res.dloops[c].to_numpy(dtype=np.uint32) for c in ("size", "period"))
+    sizes = res.dloops["size"].to_numpy(dtype=np.uint32)
     common = dict(filament_name=meta["filament_name"], n_cells=meta["n_cells"],
                   plots_dir=meta["plots_dir"], plot_format=plot_format)
     if "dloops_period_hist" in wanted:
-        figures.add(dloop_plots.plot_period_histogram, mat=periods, unit="minutes",
-                    n_timepoints=meta["timepoints"], n_hours=meta["n_hours"], **common)
+        figures.add(dloop_plots.plot_period_histogram, unit="minutes",
+                    mat=res.dloops["period"].to_numpy(dtype=float) / 60, **common)
     if "dloops_sizes_hist" in wanted:
         figures.add(dloop_plots.plot_size_histograms, sizes=sizes, bins=bins, unit="bp",
                     donor_bins=meta["donors_bins"], donor_names=meta["donor_names"], **common)
@@ -127,7 +129,7 @@ def draw_figures(meta: dict, res, plot_format: str, kmerus_path: str | None = No
     # effect of the donor position (Lee 2016), one key per figure
     position_plots = [k for k in wanted if k in position.PLOTS]
     if position_plots:
-        figures.add(position.run, meta=meta, ecdf_dict=res.ecdf, kmerus_path=kmerus_path,
+        figures.add(position.run, meta=meta, stats=res.stats, kmerus_path=kmerus_path,
                     aggr_dir=meta["aggr_dir"], plot_format=plot_format, plots=position_plots)
     _add_ratios(figures, meta, res, common)
     _add_paired_fractions(figures, meta, res, common)

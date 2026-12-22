@@ -164,7 +164,7 @@ def test_calibrate():
     a = parse("calibrate", ["-b", "batch", "-N", "DLC_JS", "--dlc", "dlc.tsv", "-w", "1"])
     assert (a["batch"], a["name"], a["dlc"], a["dle"], a["workers"]) == \
         ("batch", "DLC_JS", "dlc.tsv", None, 1)
-    assert a["stages"] == "all" and a["dlc_smoothing_k"] is None and not a["sem"]
+    assert a["stages"] == "all" and a["smoothing_dlc"] is None and not a["sem"]
     assert parse("calibrate", ["-b", "b", "-N", "N", "--4c2h", "x.tsv"])["exp_4c_2h"] == "x.tsv"
 
 

@@ -20,9 +20,15 @@ import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 from sherpa.model.engine.bridge import to_inputs
-
+from sherpa.records.aggregate import plot_windows
 
 PLOT_FORMATS = ("pdf", "png", "svg", "jpeg", "tiff", "eps")
+# The keys of `plots: traj:` and `plots: aggr:`, then those that may be left out
+PLOT_KEYS = {
+    "traj": (("n", "list"), ()),
+    "aggr": (("crosslinkers", "smoothing_dlc", "hours_4c", "smoothing_4c", "convolution_4c",
+              "bin_size_4c", "list"), ("smoothing_ratio", "donor_ratios", "position_reference")),
+}
 
 
 class Inputs(NamedTuple):
@@ -60,14 +66,20 @@ def _override_n_cells(yaml_data: dict, cells: int, batch_yaml: str) -> None:
     _log("INFO", f"--cells: {cells} cells per simulation instead of the yaml's")
 
 
-def _check_keys(yaml_data: dict) -> None:
-    """Every parameter is given, none is unknown: a misspelt one would be ignored."""
-    given, known = set(yaml_data["parameters"]), set(design.PARAM_TYPES) - set(design.COMPUTED_PARAMS)
-    problems = [f"{what}: {', '.join(sorted(keys))}"
-                for what, keys in (("missing", known - given), ("unknown", given - known)) if keys]
+def _compare_keys(section: str, given, required, optional=()) -> None:
+    """Every key is given, none is unknown: a misspelt one would be ignored."""
+    problems = [f"{what}: {', '.join(sorted(keys))}" for what, keys in
+                (("missing", set(required) - set(given)),
+                 ("unknown", set(given) - set(required) - set(optional))) if keys]
     if problems:
-        raise ValueError(f"parameters of the yaml, {'; '.join(problems)}. "
+        raise ValueError(f"{section} of the yaml, {'; '.join(problems)}. "
                          f"They are all described in docs/parameters.md.")
+
+
+def _check_keys(yaml_data: dict) -> None:
+    _compare_keys("parameters", yaml_data["parameters"], design.PARAM_TYPES)
+    for section, (required, optional) in PLOT_KEYS.items():
+        _compare_keys(f"plots: {section}", yaml_data["plots"][section], required, optional)
     if yaml_data["plots"]["format"] not in PLOT_FORMATS:
         raise ValueError(f"plots: format: must be one of {', '.join(PLOT_FORMATS)}, "
                          f"got {yaml_data['plots']['format']!r}")
@@ -86,20 +98,6 @@ def _check_moves(params: dict) -> None:
             "survive a jump that the D-loops, more stable, do not. Keep the D-loops "
             "too, or drop the fragments. (In a grid or a scan, such sets are skipped.)"
         )
-
-
-def _set_time_grid(params: dict) -> kn.TimeGrid:
-    """Write the number of steps and the recording stride among the parameters: the tables,
-    the aggregation and the figures read them there."""
-    grid = kn.build_time_grid(params)
-    params["n_timepoints"] = grid.n_timepoints
-    params["capture_every"] = grid.capture_every
-    params["capture_every_min"] = grid.capture_every * grid.dt_minutes
-    _log("INFO", f"Time grid -> n_hours={grid.n_hours} (eff={grid.effective_n_hours:.4f}), "
-                 f"dt={grid.dt_seconds}s ({grid.dt_minutes:.4f} min), "
-                 f"n_timepoints={grid.n_timepoints}, capture_every={grid.capture_every} steps "
-                 f"(= {params['capture_every_min']:.2f} min)")
-    return grid
 
 
 def _extremes(value) -> tuple[float, float]:
@@ -182,12 +180,15 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
     params = yaml_data["parameters"]
     _check_keys(yaml_data)
     _check_moves(params)
-    grid = _set_time_grid(params)
+    grid = kn.build_time_grid(params)
+    _log("INFO", f"{grid.n_hours} h: {grid.n_steps} steps of {grid.dt} s, "
+                 f"{grid.n_dumps} dumps every {grid.dump_every} s")
     _check_rates(params, grid)
     _check_onset(params, len(yaml_data["filament"]["sequence"]))
 
     kmerus = km.Kmerus(kmerus_path)
     _log("INFO", f"K-mers of {kmerus.ksize} nt, bins of {kmerus.bin_size} bp")
+    plot_windows(yaml_data["plots"]["aggr"], grid, kmerus.bin_size)
     genome = _load_genome(fasta, kmerus)
     filament = _make_filament(yaml_data, kmerus, genome)
     genome.set_intra_bins(filament.dsb_bin_id)
