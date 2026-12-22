@@ -1,34 +1,36 @@
-"""The compiled engine against the Python one: same events, same state after each of them.
+"""The bricks of the engine: the filament event by event, the pools, the cache.
 
-No random draw is involved: the test decides which event happens, and both engines apply it.
+The state of the filament is checked against a naive computation, from the sequences alone.
 """
 
 import os
+import pickle
 import random
 import shutil
 import subprocess
 import sys
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from numba import njit
+from numba import njit, typeof
+from numba.core import config as numba_config
 
 import sherpa.model.engine.dloop as dl
 import sherpa.model.engine.fragment as fr
 import sherpa.model.engine.pool as pl
 import sherpa.model.engine.sites as st
-import sherpa.model.joints as jt
 import sherpa.model.kinetics as kn
-import sherpa.model.tracker as tr
 from conftest import PARAMETERS
-from sherpa.model.engine import bridge, compiler
+from sherpa.model.engine import bridge, compiler, loop
 from sherpa.model.engine.genome import Sequences
 from sherpa.model.engine.pairs import Pairs
-from sherpa.model.filament import Filament
-from sherpa.model.indexset import IndexedSet
+from sherpa.model.engine.params import Params
+from sherpa.model.rates import Rates
+from test_run import fingerprint, run, sim_dirs
 
 KSIZE, SPACING, MM_GAP, SIZE = 8, 1, 4, 400
+FROM_RATES = ("frag_fates", "p_frag_max", "koff2", "s_mm", "k_clip", "k_dext", "dt", "l_commit",
+              "l_flap", "rdh54_blocks")
 
 
 # --- The events, compiled -------------------------------------------------------------------
@@ -65,7 +67,6 @@ def clip(dloops, params, i, t):
     dl.clip(dloops.rows[i], params, t)
 
 
-
 # --- A filament and donors that diverge from it -----------------------------------------------
 
 def world(seed, divergence, rdh54_blocks):
@@ -95,125 +96,192 @@ def world(seed, divergence, rdh54_blocks):
              for pos in range(len(chroms[c][strand]) - KSIZE + 1)
              if chroms[c][strand][pos:pos + KSIZE] == filament[s:s + KSIZE].encode()]
 
-    flt = Filament("f", filament, KSIZE, SPACING, 10, 1)
-    rates = {k: PARAMETERS[k] for k in ("k_off1", "k_dloop", "koff1_adj", "l_commit", "rdh54_per_kb",
-                                        "k_off2", "k_dext", "k_clip", "l_flap", "l_ref", "l_half", "s_mm")}
-    flt.bind_dataset_params(**rates, rdh54_blocks_elongation=rdh54_blocks,
-                            time_grid=kn.build_time_grid(PARAMETERS))
+    names = ("k_off1", "k_dloop", "koff1_adj", "l_commit", "rdh54_per_kb", "k_off2", "k_dext",
+             "k_clip", "l_flap", "l_ref", "l_half", "s_mm")
+    rates = Rates(ksize=KSIZE, size=SIZE, rdh54_blocks_elongation=rdh54_blocks,
+                  time_grid=kn.build_time_grid(PARAMETERS), **{k: PARAMETERS[k] for k in names})
     columns = [np.array(x) for x in list(zip(*pairs))[:4]]
     table = Pairs(columns[0].astype(np.uint16), columns[1].astype(np.int32),
                   columns[2].astype(np.int16), columns[3].astype(np.int8), np.zeros(1, np.int64))
-    return rng, flt, SimpleNamespace(chr_sequences_bytes=chroms), seqs, table, pairs
+    return rng, rates, seqs, table, pairs
 
 
-def bind_python(flt, pair, t):
-    """Filament.kmer_sampling for a chosen pair."""
-    s, pos, _, donor, chr_, strand = pair
-    f = jt.Fragment(uid=s, creation_time=t)
-    f.start, f.end, f.size = s, s + KSIZE - 1, KSIZE
-    f.donor_chr, f.donor_strand, f.donor_id = chr_, strand, donor
-    f.donor_start, f.donor_end = pos, pos + KSIZE - 1
-    flt._add_fragment(f)
-    flt._extending.add(s)
-    flt.rates.set_fragment_fates(f)
-    flt.sites.fill(f.start, f.end)
+def mismatches(seqs, seq, shift, first, last):
+    """The mismatches of the filament with its donor from nt `first` to `last`, None where the
+    donor ends. `shift`: place on the donor - place on the filament."""
+    start, size = seqs.offset[seq]
+    return [seqs.filament[q] != seqs.bases[start + q + shift] if 0 <= q + shift < size else None
+            for q in range(first, last + 1)]
 
 
-def assert_same_state(flt, fragments, dloops, sites):
-    assert sites.covers.tolist() == flt.sites.counts
-    assert (sites.n_free[0], sites.front[0]) == (flt.sites.n_open, flt.sites.front)
-    live = set(fragments.live.keys[:fragments.live.n[0]].tolist())
-    assert live == set(flt.fragments)
-    assert set(fragments.growing.keys[:fragments.growing.n[0]].tolist()) == flt._extending
+def reach(seqs, seq, shift, q, step, limit):
+    """Pair from nt q on, one nt at a time (step +1 or -1), up to `limit`: the last nt paired."""
+    previous = None
+    while q != limit + step:
+        (mm,) = mismatches(seqs, seq, shift, q, q)
+        if mm is None or (mm and previous is not None and abs(q - previous) <= MM_GAP):
+            break
+        previous = q if mm else previous
+        q += step
+    return q - step
+
+
+def check(fragments, dloops, sites, seqs, rates, rdh54, front, blocks):
+    """The whole state after the growth, computed again from the place and the donor of each
+    joint."""
     # a table made by compiled code comes back without `row.field`: the view restores it
     rows = fragments.rows.view(fr.FRAGMENT)
-    for s, a in flt.fragments.items():
-        b = rows[s]
-        assert (a.creation_time, a.end, a.n_mismatches, a.donor_start, a.donor_id) == (
-            b.t0, b.end, b.n_mm, b.donor_start, b.donor)
-        assert (a.p_off, a.p_any) == (b.p_off, b.p_any)
-        if a.wall_end >= 0:
-            assert (a.wall_end, a.edge_position) == (b.wall, b.blocker)
-    assert set(dloops.live.keys[:dloops.live.n[0]].tolist()) == set(flt.dloops)
-    for i, a in flt.dloops.items():
-        b = dloops.rows[i]
-        assert (a.creation_time, a.start, a.end, a.n_mismatches, a.tail_3p, a.needs_clip) == (
-            b.t0, b.start, b.end, b.n_mm, b.tail_3p, bool(b.needs_clip))
-        assert (a.p_off, a.p_any) == pytest.approx((b.p_off, b.p_any), rel=1e-12)
-    starts = set(flt.fragments) | {d.start for d in flt.dloops.values()}
-    assert set(np.flatnonzero(sites.starts).tolist()) == starts
+    live = fragments.live.keys[:fragments.live.n[0]].tolist()
+    growing = set(fragments.growing.keys[:fragments.growing.n[0]].tolist())
+    joints = [(s, int(rows[s].end)) for s in live]
+    joints += [(int(d.start), int(d.end)) for d in alive(dloops)]
+    joints.sort()
+    assert all(a[1] < b[0] for a, b in zip(joints, joints[1:]))         # no overlap
+    starts = [a for a, _ in joints]
+    assert np.flatnonzero(sites.starts).tolist() == starts
+
+    covers = [sum(a - KSIZE + 1 - SPACING <= i <= b + SPACING for a, b in joints) + (i < front)
+              for i in range(SIZE - KSIZE + 1)]
+    assert sites.covers.tolist() == covers
+    assert (sites.n_free[0], sites.front[0]) == (covers.count(0), front)
+
+    for s in live:
+        f = rows[s]
+        shift = f.donor_start - s
+        limit = min([r - 1 for r in rdh54 if blocks and r > s + KSIZE - 1] + [SIZE - 1])
+        wall = reach(seqs, f.seq, shift, s + KSIZE, 1, limit)
+        assert f.wall == wall
+        assert f.end == min([wall] + [a - 1 for a in starts if a > s])
+        assert (s in growing) == (f.end < wall) == (f.blocker >= 0)
+        assert f.n_mm == sum(mismatches(seqs, f.seq, shift, s, f.end))
+        assert (f.p_off, f.p_any) == tuple(rates.frag_fates[f.end - s + 1 - f.n_mm])
+
+
+def alive(dloops):
+    return [dloops.rows[i] for i in dloops.live.keys[:dloops.live.n[0]].tolist()]
+
+
+def check_new_dloop(d, f, s, others, seqs, params, rates, rdh54, front):
+    """D-loop d, just formed by fragment f that started at s."""
+    shift = f["donor_start"] - s
+    first = max([front] + [r + 1 for r in rdh54 if r <= f["end"]]
+                + [o.end + 1 for o in others if o.end < s])
+    assert (d.start, d.end) == (reach(seqs, d.seq, shift, f["end"], -1, first), f["end"])
+    assert d.n_mm == sum(mismatches(seqs, d.seq, shift, d.start, d.end))
+    assert d.tail_3p == SIZE - 1 - reach(seqs, d.seq, shift, d.end + 1, 1, SIZE - 1)
+    assert d.needs_clip == (d.tail_3p >= rates.l_flap)
+    assert d.end - d.start + 1 - d.n_mm >= rates.l_commit
+
+
+def check_fates(d, rates):
+    """koff2 against the next step, kclip or kdext."""
+    koff2 = rates.koff2[d.end - d.start + 1 - d.n_mm] * rates.s_mm ** d.n_mm
+    p_off, p_next = rates.time_grid.competing_rates_to_probs(
+        koff2, rates.k_clip if d.needs_clip else rates.k_dext)
+    assert (d.p_off, d.p_any) == pytest.approx((p_off, p_off + p_next), rel=1e-12)
 
 
 @pytest.mark.parametrize("divergence, rdh54_blocks", [(0.0, True), (0.05, True), (0.15, False)])
-def test_same_history_same_state(divergence, rdh54_blocks):
-    """Cells lived event by event in both engines."""
-    seen = dict.fromkeys(("blocked", "dloop", "clip", "reversal", "swept", "mismatch"), 0)
+def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
+    """Cells lived event by event. The test decides what happens: no random draw in the engine."""
+    seen = dict.fromkeys(("blocked", "dloop", "refused", "clip", "reversal", "swept", "mismatch"), 0)
     for seed in range(12):
-        rng, template, genome, seqs, table, pairs = world(seed, divergence, rdh54_blocks)
-        params = bridge.to_params(template.rates, KSIZE, SPACING, MM_GAP)
-        flt = template.spawn_replicate()
-        tracker = tr.Tracker(0, "f", SIZE, 1000, 1, [], ["A", "B"], [], 0)
-        flt._rdh54 = sorted(rng.randrange(SIZE) for _ in range(rng.choice((0, 2, 5))))
-        rdh54 = np.array(flt._rdh54, np.int64)
+        rng, rates, seqs, table, pairs = world(seed, divergence, rdh54_blocks)
+        cell_level = {name: kind() for name, kind in Params.__annotations__.items()
+                      if name not in FROM_RATES}
+        params = bridge.to_params(rates, **{
+            **cell_level, "ksize": KSIZE, "spacing": SPACING, "mm_gap": MM_GAP})
+        rdh54 = np.array(sorted(rng.randrange(SIZE) for _ in range(rng.choice((0, 2, 5)))), np.int64)
         front = rng.choice((0, 150, SIZE))
-        flt.resection_front = front
-        flt.update_open_sites_full()
         fragments, dloops, sites = new_cell(SIZE, front, np.zeros(200, dl.DLOOP), params)
+        rows = fragments.rows.view(fr.FRAGMENT)
+
+        def live():
+            return sorted(fragments.live.keys[:fragments.live.n[0]].tolist())
 
         for t in range(1, 80):
-            front -= rng.randrange(20)
-            flt.advance_resection(front)
+            front = max(front - rng.randrange(20), 0)
             st.advance_front(sites, front)
 
             for _ in range(3):                                          # kon
                 pair = rng.randrange(len(pairs))
-                if flt.sites.counts[pairs[pair][0]] == 0:
-                    bind_python(flt, pairs[pair], t)
+                if sites.covers[pairs[pair][0]] == 0:
                     fr.bind(fragments, sites, table, params, pair, 0, t)
 
-            flt.extend_to_walls(genome, tracker, t, MM_GAP)             # growth
-            grow_all(fragments, sites, seqs, params, rdh54)
-            seen["blocked"] += any(f.edge_position >= 0 for f in flt.fragments.values())
-            seen["mismatch"] += any(f.n_mismatches for f in flt.fragments.values())
-            assert_same_state(flt, fragments, dloops, sites)
+            grow_all(fragments, sites, seqs, params, rdh54)             # growth
+            seen["blocked"] += any(rows[s].blocker >= 0 for s in live())
+            seen["mismatch"] += any(rows[s].n_mm for s in live())
+            check(fragments, dloops, sites, seqs, rates, rdh54, front, rdh54_blocks)
 
-            if flt.fragments and rng.random() < 0.4:                    # kdloop
-                s, before = rng.choice(sorted(flt.fragments)), len(flt.fragments)
-                n = len(tracker.dloops)
-                flt.dloop_formation(s, t, tracker, genome, MM_GAP)
+            if live() and rng.random() < 0.4:                           # kdloop
+                s, before = rng.choice(live()), len(live())
+                f, others = {k: int(rows[s][k]) for k in ("end", "donor_start")}, alive(dloops)
+                n = dloops.n[0]
                 form(fragments, dloops, sites, seqs, params, rdh54, s, t)
-                seen["dloop"] += len(tracker.dloops) - n
-                seen["swept"] += before - len(flt.fragments) > 1
+                if dloops.n[0] > n:
+                    d = dloops.rows[n]
+                    check_new_dloop(d, f, s, others, seqs, params, rates, rdh54, front)
+                    assert not [x for x in live() if x <= d.end and rows[x].end >= d.start]
+                    seen["dloop"] += 1
+                    seen["swept"] += before - len(live()) > 1
+                else:
+                    assert len(live()) == before
+                    seen["refused"] += 1
 
-            if flt.fragments and rng.random() < 0.5:                    # koff1
-                s = rng.choice(sorted(flt.fragments))
-                flt.fragment_disruption([s], t, tracker)
-                fr.unbind(fragments, sites, params, s)
+            if live() and rng.random() < 0.5:                           # koff1
+                fr.unbind(fragments, sites, params, rng.choice(live()))
 
-            for i in sorted(flt.dloops):                                # kclip, koff2
-                if flt.dloops[i].needs_clip and rng.random() < 0.2:
-                    flt.dloop_clip(i, t, tracker)
+            for i in sorted(dloops.live.keys[:dloops.live.n[0]].tolist()):   # kclip, koff2
+                if dloops.rows[i].needs_clip and rng.random() < 0.2:
                     clip(dloops, params, i, t)
+                    assert (dloops.rows[i].needs_clip, dloops.rows[i].t_clip) == (0, t)
                     seen["clip"] += 1
+                check_fates(dloops.rows[i], rates)
                 if rng.random() < 0.2:
-                    flt.dloop_disruption(i, t, tracker)
                     dl.dissolve(dloops, sites, params, i)
                     seen["reversal"] += 1
-            assert_same_state(flt, fragments, dloops, sites)
 
     # a test that never met an event proves nothing about it
     assert all(n > 0 for event, n in seen.items() if event != "mismatch" or divergence), seen
 
 
+# --- A whole cell ---------------------------------------------------------------------------------
+
+def test_a_full_table_of_dloops_changes_nothing(monkeypatch, tiny_genome, make_config, tmp_path):
+    """The cell starts again with more room and the same seed. And run_cell was compiled once:
+    warm_up announced the right types, or every worker would compile it again."""
+    config = make_config(n_cells=3)
+    batches = {}
+    for rows in (256, 1):
+        monkeypatch.setattr(bridge, "DLOOP_ROWS", rows)
+        batches[rows] = run(monkeypatch, tiny_genome, config, tmp_path / str(rows), "-K")
+    a, b = ([fingerprint(d) for d in sim_dirs(batches[rows])] for rows in (256, 1))
+    assert a == b
+    if not numba_config.DISABLE_JIT:
+        assert len(loop.run_cell.signatures) == 1
+
+
+def test_a_worker_that_is_not_forked_does_not_compile_again(monkeypatch, tiny_genome, make_config,
+                                                            tmp_path):
+    """macOS: the inputs go through pickle. For numba a read-only array is another type, and
+    pickle loses this status."""
+    seen, warm_up = [], bridge.warm_up
+    monkeypatch.setattr(bridge, "warm_up", lambda inputs: (seen.append(inputs), warm_up(inputs)))
+    run(monkeypatch, tiny_genome, make_config(n_cells=1), tmp_path / "out")
+    (inputs,) = seen
+    assert typeof(pickle.loads(pickle.dumps(inputs))) == typeof(inputs)
+
+
 # --- Pool --------------------------------------------------------------------------------------
 
-def test_pool_behaves_like_indexedset():
-    rng, pool, reference = random.Random(0), pl.new_pool(50), IndexedSet()
+def test_pool_behaves_like_a_set():
+    rng, pool, reference = random.Random(0), pl.new_pool(50), set()
     for _ in range(2_000):
         key, adding = rng.randrange(50), rng.random() < 0.5
         (pl.add if adding else pl.discard)(pool, key)
         (reference.add if adding else reference.discard)(key)
-        assert pool.keys[:pool.n[0]].tolist() == list(reference)
+        members = pool.keys[:pool.n[0]].tolist()
+        assert len(members) == len(reference) and set(members) == reference
         assert pl.contains(pool, key) == (key in reference)
     pl.clear(pool)
     assert pool.n[0] == 0 and (pool.where == -1).all()

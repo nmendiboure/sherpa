@@ -15,10 +15,10 @@
 
 | To change… | Open |
 |---|---|
-| what an event does | `model/filament.py` |
-| the order of the events | `model/simulation.py` |
+| what an event does | `model/engine/events.py` |
+| the order of the events | `model/engine/loop.py` |
 | a rate formula | `model/rates.py` |
-| where a fragment or a D-loop stops | `model/homology.py` |
+| where a fragment or a D-loop stops | `model/engine/homology.py` |
 | time steps and rounding, DLC capture | `model/kinetics.py` |
 | what a cell records | `model/tracker.py` |
 | the sequences and bins, the donors | `model/genome.py`, `model/donor.py` |
@@ -29,16 +29,20 @@
 To understand the model, read in this order:
 
 1. [model.md](model.md): the steps of one cell;
-2. `_run` in `model/simulation.py`: the loop over time;
-3. `model/filament.py`: the events, in the order of the steps of model.md.
+2. `model/engine/loop.py`: the loop over time;
+3. `model/engine/events.py`: the events, in the order of the steps of model.md.
 
 In the other files, the small functions come first and the main one last.
 
 ## The compiled engine
 
-`model/engine/` is the numba version of the model, being built step by step. The simulations still
-run on the Python engine; `tests/test_engine.py` checks that both reach the same state after each
-event. `model/engine/__init__.py` says what each file holds.
+The cells run in `model/engine/`, compiled by numba. `model/engine/__init__.py` says what each file
+holds. The first run after a change of the engine compiles it (about 15 s); the next ones read it
+from the disk. The log gives the signature of the code that made the cells:
+
+```
+[ORC] :: [INFO ] : Engine: code 9569a3f8b3c61901, ready in 0.1 s
+```
 
 Three rules:
 
@@ -51,13 +55,13 @@ Three rules:
 To put breakpoints in it, turn the compilation off:
 
 ```bash
-NUMBA_DISABLE_JIT=1 python -m pytest tests/test_engine.py -k history
+NUMBA_DISABLE_JIT=1 python -m pytest tests/test_engine.py -k every_event
 ```
 
 To find an index out of an array:
 
 ```bash
-NUMBA_BOUNDSCHECK=1 python -m pytest tests/test_engine.py -k history
+NUMBA_BOUNDSCHECK=1 python -m pytest tests/test_engine.py -k every_event
 ```
 
 ## Adding a parameter
@@ -93,3 +97,22 @@ update it:
 ```bash
 SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py
 ```
+
+### The Python engine
+
+The model was first written in plain Python. That engine is on the branch `dev`, about 10 times
+slower. The same seed gives another cell in each engine, only the averages are the same.
+
+Its averages on a small simulation (4,000 cells) are in `tests/golden/python_averages.json`, and
+a test compares the engine with them. To compute them again, with the code of `dev`:
+
+```bash
+git worktree add ../sherpa-dev dev
+```
+
+```bash
+SHERPA_UPDATE_AVERAGES=1 PYTHONPATH=../sherpa-dev/src python -m pytest tests/test_run.py -k averages
+```
+
+After a change of the model that `dev` does not have, these averages are wrong. Run the same command
+without `PYTHONPATH`: the engine becomes its own reference.

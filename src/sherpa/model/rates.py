@@ -2,8 +2,8 @@
 
 Built once per parameter set (Filament.bind_dataset_params) and shared by every cell of it.
 k_X are the YAML rates (1/min); the stability of a paired tract enters through koff1(n) and
-koff2(L, m), tabulated here by matched length so that a fragment or a D-loop only re-reads
-one row when it grows:
+koff2(L, m), tabulated here by matched length, so that a fragment or a D-loop only reads one
+row (engine/fragment.py and engine/dloop.py, set_fates):
 
     koff1(n)    = k_off1 * koff1_adj**min(n, n(l_commit))      vs  k_dloop
     koff2(L, m) = k_off2 * 2**(-(L - l_ref) / l_half) * s_mm**m   vs  k_dext (or k_clip first)
@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import math
 
-import sherpa.model.joints as jt
+import numpy as np
+
 import sherpa.model.kinetics as kn
 
 # Rad51 monomer footprint on ssDNA (nt): the stability unit of koff1 and koff2.
@@ -33,7 +34,7 @@ class Rates:
 
     frag_fates[L]   (p_off, p_any) of a fragment of matched length L: u < p_off is koff1,
                     p_off <= u < p_any is kdloop (only from l_commit on)
-    p_frag_max      the largest p_any: the candidate rate of Filament.draw_frag_fates
+    p_frag_max      the largest p_any: see engine/events.py, draw_fragment_fates
     koff2[L]        koff2 (1/min) of a clean joint of matched length L
     """
 
@@ -93,7 +94,9 @@ class Rates:
         l_ref is only the length k_off2 refers to: moving l_ref is the same as
         rescaling k_off2, so vary one of the two. kdext is flat, one exponential
         at k_dext; with k_off2 = k_dext, a joint of l_ref nt extends with
-        probability 1/2.
+        probability 1/2. The assembly before synthesis (Rad51 off the 3' end, RFC/PCNA,
+        Pol delta) could be several steps in a row, but DLC and DLE do not constrain
+        their number: the model keeps one.
 
         k_clip is the clipping of the 3' flap of an internal joint (tail_3p >=
         l_flap) by Rad1-Rad10, the step that must precede its kdext.
@@ -167,10 +170,10 @@ class Rates:
             else:
                 p_off, p_dloop = time_grid.competing_rates_to_probs(koff1_n, k_dloop)
                 fates.append((p_off, p_off + p_dloop))
-        self.frag_fates: tuple[tuple[float, float], ...] = tuple(fates)
+        self.frag_fates: np.ndarray = np.array(fates)
         self.p_frag_max: float = max(p_any for _, p_any in fates)
-        self.koff2: tuple[float, ...] = tuple(
-            k_off2 * 2.0 ** (-(L - l_ref) / l_half) for L in range(size + 1)
+        self.koff2: np.ndarray = np.array(
+            [k_off2 * 2.0 ** (-(L - l_ref) / l_half) for L in range(size + 1)]
         )
         self.k_dext: float = k_dext
         self.k_clip: float = k_clip
@@ -180,27 +183,3 @@ class Rates:
         self.rdh54_per_kb: float = rdh54_per_kb
         self.rdh54_blocks_elongation: bool = bool(rdh54_blocks_elongation)
         self.s_mm: float = s_mm
-
-    def set_fragment_fates(self, fragment: jt.Fragment) -> None:
-        """The fragment's (p_off, p_any), from its MATCHED length: an isolated tolerated
-        mismatch does not count as stabilizing duplex (Danilowicz/Prentiss energetics).
-        Filament.extend_to_walls inlines it."""
-        fragment.p_off, fragment.p_any = self.frag_fates[fragment.size - fragment.n_mismatches]
-
-    def set_dloop_fates(self, dloop: jt.Dloop) -> None:
-        """Per-step probabilities of the two fates of a nascent joint: koff2 or its forward
-        step. Set at its creation, and again after a clip (its size and mismatches never
-        change, only the forward step does).
-
-        koff2 is read from the clean-joint table, then raised by S per tolerated mismatch
-        (heteroduplex rejection). The forward step is kclip while the joint still
-        needs_clip, kdext otherwise. The two compete exactly:
-        p_off + p_fwd = 1 - exp(-(koff2 + k_fwd) dt)."""
-        m = dloop.n_mismatches
-        koff2 = self.koff2[dloop.size - m]
-        if m:
-            koff2 *= self.s_mm ** m
-        k_fwd = self.k_clip if dloop.needs_clip else self.k_dext
-        p_off, p_fwd = self.time_grid.competing_rates_to_probs(koff2, k_fwd)
-        dloop.p_off = p_off
-        dloop.p_any = p_off + p_fwd

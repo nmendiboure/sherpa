@@ -17,6 +17,8 @@ from sherpa.model.engine.compiler import allocates, inline, struct
 from sherpa.model.engine.genome import facing
 from sherpa.model.engine.homology import first_homologous, tail_3p
 
+STAY, REVERSE, ADVANCE = 0, 1, 2      # the fates of a D-loop during one step
+
 DLOOP = struct(
     # its history, in steps; -1 = did not happen
     ("t_fragment", np.int32),    # birth of the fragment it comes from
@@ -34,7 +36,8 @@ DLOOP = struct(
     ("seq", np.int32),
     ("bin", np.int32),
     ("donor", np.int32),         # donor id, -1 = off-target
-    # its fate at each step, for a draw u:
+    ("fate", np.int32),          # drawn at each step: STAY, REVERSE or ADVANCE
+    # how it is drawn, for a draw u:
     ("p_off", np.float64),       # u < p_off            it reverses (koff2)
     ("p_any", np.float64),       # p_off <= u < p_any   next step: kclip if needs_clip, else kdext
 )
@@ -99,7 +102,7 @@ def invade(dloops, sites, seqs, params, s, f, start, n_mm, t):
     d = dloops.rows[i]
     d.t_fragment, d.t0, d.t_off, d.t_clip, d.t_dext = f.t0, t, -1, -1, -1
     d.start, d.end, d.n_mm = start, f.end, n_mm
-    d.seq, d.bin, d.donor = f.seq, f.bin, f.donor
+    d.seq, d.bin, d.donor, d.fate = f.seq, f.bin, f.donor, STAY
     d.tail_3p = tail_3p(seqs, params, s, f.end, f.seq, f.donor_start)
     d.needs_clip = d.tail_3p >= params.l_flap
     set_fates(d, params)

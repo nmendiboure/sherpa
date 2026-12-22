@@ -23,6 +23,7 @@ import pytest
 import sherpa.cli as main
 
 GOLDEN = join(os.path.dirname(__file__), "golden", "tiny_run.json")
+AVERAGES = join(os.path.dirname(__file__), "golden", "python_averages.json")
 
 AGGR_PLOTS = {
     "crosslinkers": [250, 500, 1000, 2000],
@@ -224,6 +225,52 @@ def test_run_matches_golden(monkeypatch, tiny_genome, make_config, tmp_path):
     assert not changed, f"records differ from the golden run: {changed}"
 
 
+def summaries(batch) -> pd.DataFrame:
+    """One row per cell: its counts and times, and its curves at half and at the end of the run."""
+    rows = []
+    for path in glob.glob(join(batch, "*", "records", "statistics", "*_stats_cell_*.json")):
+        with open(path, encoding="utf-8") as fh:
+            row = json.load(fh)["summary"]
+        traj = path.replace("statistics", "trajectories").replace("_stats_", "_track_traj_")
+        with np.load(traj.replace(".json", ".npz")) as z:
+            for curve in ("n_fragments", "n_bp_total", "n_bp_ontarget", "DONOR_DLC"):
+                n = len(z[curve])
+                row |= {f"{curve} half": z[curve][n // 2], f"{curve} end": z[curve][-1]}
+        rows.append(row)
+    # "" and inf: the event never happened, count it as later than any other
+    return pd.DataFrame(rows).replace({"": 1e4, np.inf: 1e4}).select_dtypes("number").astype(float)
+
+
+@pytest.mark.parametrize("on_move", ["drop anchor", "keep keep", "drop drop"])
+def test_averages_match_the_python_engine(monkeypatch, tiny_genome, make_config, tmp_path, on_move):
+    """The law of the model, whatever the order of the random draws. The averages of the Python
+    engine (branch dev) are in AVERAGES; docs/development.md says how to compute them again. The
+    seeds are fixed, so this test always gives the same answer."""
+    update = bool(os.environ.get("SHERPA_UPDATE_AVERAGES"))
+    n_ref, n_cells = 4000, 1000
+    frags, dloops = on_move.split()
+    config = make_config(n_cells=n_ref if update else n_cells, frags_on_move=frags, dloops_on_move=dloops)
+    cells = summaries(run(monkeypatch, tiny_genome, config, tmp_path / "out", "-K", "-w", "4"))
+    got = {name: [x.mean(), x.var()] for name, x in cells.items()}
+    with open(AVERAGES, encoding="utf-8") as fh:
+        reference = json.load(fh)
+    if update:
+        reference[on_move] = got
+        with open(AVERAGES, "w", encoding="utf-8") as fh:
+            json.dump(reference, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+        pytest.skip(f"averages rewritten: {AVERAGES}")
+
+    assert got.keys() == reference[on_move].keys()
+    z = {}
+    for name, (mean, var) in got.items():
+        ref_mean, ref_var = reference[on_move][name]
+        error = np.sqrt(var / n_cells + ref_var / n_ref)
+        z[name] = abs(mean - ref_mean) / error if mean != ref_mean else 0.0
+    assert len(z) > 25                       # it did compare something
+    assert max(z.values()) < 4, sorted(z.items(), key=lambda kv: -kv[1])[:5]
+
+
 def test_factorial_sweep_runs_every_point(monkeypatch, tiny_genome, make_config, tmp_path):
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
     batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid")
@@ -418,7 +465,8 @@ def test_a_killed_worker_fails_its_simulations_and_the_run_goes_on(monkeypatch, 
     """A worker killed (out of memory): the pool is restarted, the simulations it held fail,
     the job ends with status 1 instead of hanging, and what was not running is still run."""
     crash(monkeypatch, lambda cell, p: cell == 0 and float(p["k_on"]) == 0.6, how="kill")
-    config = make_config(k_on=[0.6, 0.8, 1.0, 1.2, 1.4, 1.6], n_cells=2)
+    # far more cells than the queue holds ahead (8): some must still wait when the death is seen
+    config = make_config(k_on=[round(0.6 + 0.1 * i, 1) for i in range(16)], n_cells=2)
     with pytest.raises(SystemExit) as exit_:
         run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid",
             "-A", "-w", "2")

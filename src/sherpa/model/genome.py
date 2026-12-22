@@ -23,7 +23,7 @@ class Genome:
         "bins_names",
         "bins_to_idx",
         "blacklist_bins_idx",
-        # The same sequences as {chr: {strand: bytes}}: for kmerize and the Python engine,
+        # The same sequences as {chr: {strand: bytes}}: for kmerize,
         # which reads bases one by one, faster from bytes than from an array.
         "chr_sequences_bytes",
         "chr_sizes",
@@ -68,14 +68,14 @@ class Genome:
                 parts.append(seq)
                 offset.append((start, len(seq)))
                 start += len(seq)
-        self.bases: np.ndarray = np.frombuffer(b"".join(parts), dtype=np.uint8)
+        self.bases: np.ndarray = np.frombuffer(bytearray().join(parts), dtype=np.uint8)
         self.offset: np.ndarray = np.array(offset, dtype=np.int64)
 
     def set_intra_bins(self, dsb_bin_idx: int) -> None:
         """Find the intra bins: every bin of the broken chromosome, however far from the DSB.
 
         This is the sshic convention (Dumont 2024), used to MEASURE contacts only: the filament
-        is confined to the DSB bin itself (Simu._run).
+        is confined to the DSB bin itself (engine/events.py, jump).
         """
         # One process reuses this genome for every cell.
         if dsb_bin_idx == self._dsb_bin_idx:

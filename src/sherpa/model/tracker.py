@@ -27,18 +27,14 @@ def savez_fast(path: str, **arrays) -> None:
 
 
 class Tracker(object):
-    """Tracker class.
+    """What one cell leaves: its counts, curves, contacts and D-loops.
 
-    Storage layout (per-step deltas during the hot loop, plain Python lists:
-    a scalar += on a list costs ~6x less than on an ndarray, and they take
-    ~1e7 of them per run):
+    engine/bridge.fill_tracker writes them, the curves as the change at each step (int16):
       - n_bp_total, n_bp_offtarget, n_bp_ontarget, n_fragments : [tp]
-      - donor_n_bp_total, donor_DLC                                 : [n_donors][tp]
+      - donor_n_bp_total, donor_DLC                            : [n_donors, tp]
 
-    After summarize() these attributes are replaced with their int16 deltas
-    cumsum'd / cropped into uint16 ndarrays, and save_traj_npz exports them under their legacy
-    string keys (n_bp_total, {donor}_n_bp_total, {donor}_DLC, ...) to keep
-    downstream consumers (aggregate.py, ecdf.py, etc.) untouched.
+    summarize() adds them up (uint16) and crops them where the search stopped; save_traj_npz
+    writes them under the keys that aggregate.py, ecdf.py, ... read (n_bp_total, {donor}_DLC, ...).
     """
 
     __slots__ = (
@@ -54,19 +50,18 @@ class Tracker(object):
         "dsb_bin_id",
         "counter",
         "mobility",
-        # Hot-path scalar trajectories (1-D, length tp).
+        # Trajectories (1-D, length tp).
         "n_bp_total",
         "n_bp_offtarget",
         "n_bp_ontarget",
         "n_fragments",
-        # Hot-path per-donor trajectories (2-D, (n_donors, tp)).
+        # Per-donor trajectories (2-D, (n_donors, tp)).
         "donor_n_bp_total",
         "donor_DLC",
         # Per-capture contact heatmaps.
         "bins_contacts_all",
         "bins_contacts_dloops",
-        # D-loop event records (kept dict-shaped during the hot loop for O(1)
-        # uid lookup/mutation; exported columnar by save_dloops_npz, sparse).
+        # D-loop event records, {number: record}; exported columnar by save_dloops_npz.
         "dloops",
         # First extension in the cell (yield, fidelity and the first-passage
         # times all read it), every extension as
@@ -142,15 +137,14 @@ class Tracker(object):
 
         self.mobility: NDArray[uint16] = np.zeros(tp, dtype=uint16)
 
-        ### TRAJECTORIES (raw per-step deltas; replaced by cumsums in summarize)
-        self.n_bp_total      : list[int] = [0] * tp
-        self.n_bp_offtarget: list[int] = [0] * tp
-        self.n_bp_ontarget : list[int] = [0] * tp
-        self.n_fragments     : list[int] = [0] * tp
-
+        ### TRAJECTORIES (change at each step, then cumsums after summarize)
         n_donors = len(donors)
-        self.donor_n_bp_total: list[list[int]] = [[0] * tp for _ in range(n_donors)]
-        self.donor_DLC       : list[list[int]] = [[0] * tp for _ in range(n_donors)]
+        self.n_bp_total      : NDArray = np.zeros(tp, dtype=int16)
+        self.n_bp_offtarget  : NDArray = np.zeros(tp, dtype=int16)
+        self.n_bp_ontarget   : NDArray = np.zeros(tp, dtype=int16)
+        self.n_fragments     : NDArray = np.zeros(tp, dtype=int16)
+        self.donor_n_bp_total: NDArray = np.zeros((n_donors, tp), dtype=int16)
+        self.donor_DLC       : NDArray = np.zeros((n_donors, tp), dtype=int16)
 
         ### CONTACTS HEATMAPS
         self.bins_contacts_all   : NDArray = np.zeros((tp // capture, len(bins)), dtype=uint16)
@@ -164,60 +158,6 @@ class Tracker(object):
         self.extensions: list[tuple[int, int]] = []
         self.t_stop: int                = -1
         self.summary: dict[str, Any]    = {}
-
-    # ------------------------------------------------------------------
-    # Hot-path delta helpers
-    # ------------------------------------------------------------------
-    # These collapse the previous 7-line "if donor != H: ..." blocks that
-    # were inlined at every event call-site in Filament. Counter increments
-    # are intentionally NOT folded in — the counters are bumped only when
-    # the random check actually succeeds, which is event-specific logic.
-
-    def add_fragment(self, t: int, donor_id: int, size: int) -> None:
-        """Register a newly bound fragment (kon)."""
-        self.n_fragments[t] += 1
-        self.n_bp_total[t]  += size
-        if donor_id >= 0:
-            self.donor_n_bp_total[donor_id][t] += size
-            self.n_bp_ontarget[t]            += size
-        else:
-            self.n_bp_offtarget[t]           += size
-
-    def remove_fragment(self, t: int, donor_id: int, size: int) -> None:
-        """Unregister a fragment (koff1 / reset / dloop-formation cleanup)."""
-        self.n_fragments[t] -= 1
-        self.n_bp_total[t]  -= size
-        if donor_id >= 0:
-            self.donor_n_bp_total[donor_id][t] -= size
-            self.n_bp_ontarget[t]            -= size
-        else:
-            self.n_bp_offtarget[t]           -= size
-
-    def add_bp(self, t: int, donor_id: int, delta: int) -> None:
-        """Add `delta` bp to an existing fragment (extension)."""
-        if delta <= 0:
-            return
-        self.n_bp_total[t] += delta
-        if donor_id >= 0:
-            self.donor_n_bp_total[donor_id][t] += delta
-            self.n_bp_ontarget[t]            += delta
-        else:
-            self.n_bp_offtarget[t]           += delta
-
-    def add_dloop(self, t: int, donor_id: int, size: int) -> None:
-        """Record D-loop formation. Does NOT touch n_bp_ontarget (legacy
-        semantics: that field aggregates fragments only)."""
-        self.n_bp_total[t] += size
-        if donor_id >= 0:
-            self.donor_n_bp_total[donor_id][t] += size
-            self.donor_DLC[donor_id][t]        += size
-
-    def remove_dloop(self, t: int, donor_id: int, size: int) -> None:
-        """Record D-loop disruption (koff2 / reset). Symmetric to add_dloop."""
-        self.n_bp_total[t] -= size
-        if donor_id >= 0:
-            self.donor_n_bp_total[donor_id][t] -= size
-            self.donor_DLC[donor_id][t]        -= size
 
     def donor_name_of(self, donor_id: int) -> str:
         """Map donor_id back to its string name. Boundary helper for the
@@ -247,16 +187,13 @@ class Tracker(object):
         # CUMSUM OF TRAJ
         #################
 
-        # Back to the int16 deltas of the ndarray layout: same cumsum, and an
-        # out-of-range delta now raises instead of wrapping silently.
-        n_donors = len(donors)
-        delta_donor_n_bp_total = np.array(self.donor_n_bp_total, dtype=int16).reshape(n_donors, tp)
-        delta_donor_DLC        = np.array(self.donor_DLC,        dtype=int16).reshape(n_donors, tp)
+        delta_donor_n_bp_total = self.donor_n_bp_total
+        delta_donor_DLC        = self.donor_DLC
 
-        cumu_n_bp_total       = np.cumsum(np.array(self.n_bp_total,       dtype=int16), dtype=uint16)
-        cumu_n_bp_offtarget = np.cumsum(np.array(self.n_bp_offtarget, dtype=int16), dtype=uint16)
-        cumu_n_bp_ontarget  = np.cumsum(np.array(self.n_bp_ontarget,  dtype=int16), dtype=uint16)
-        cumu_n_fragments      = np.cumsum(np.array(self.n_fragments,      dtype=int16), dtype=uint16)
+        cumu_n_bp_total     = np.cumsum(self.n_bp_total,     dtype=uint16)
+        cumu_n_bp_offtarget = np.cumsum(self.n_bp_offtarget, dtype=uint16)
+        cumu_n_bp_ontarget  = np.cumsum(self.n_bp_ontarget,  dtype=uint16)
+        cumu_n_fragments    = np.cumsum(self.n_fragments,    dtype=uint16)
 
         # axis=1 cumsum per donor row
         if delta_donor_n_bp_total.size > 0:
@@ -349,7 +286,7 @@ class Tracker(object):
         donors_t_1st_dloop: dict[str, float] = {d: float("inf") for d in donors}
 
         # Invariant guard: every extension leaves exactly one extended D-loop
-        # record; dext() writes both. Counted in the single pass below.
+        # record (bridge.fill_tracker). Counted in the single pass below.
         n_dext_records = 0
 
         # Cap for still-active D-loops: if the search stopped, close them at
@@ -578,8 +515,8 @@ class Tracker(object):
     )
 
     def dloops_to_arrays(self) -> dict[str, NDArray]:
-        """Columnar view of `self.dloops` (dict[uid -> dict], written during
-        the hot loop by Filament), ready for `np.savez_compressed`. Call after
+        """Columnar view of `self.dloops` (dict[number -> dict], written by
+        engine/bridge.fill_tracker), ready for `np.savez_compressed`. Call after
         `summarize()`, which resolves the `period == -1` "still active at cell
         end" sentinel into a real value for every D-loop.
 

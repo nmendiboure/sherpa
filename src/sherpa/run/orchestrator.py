@@ -32,6 +32,8 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 import sherpa.model.donor as dn
+import sherpa.model.engine.bridge as bridge
+import sherpa.model.engine.compiler as compiler
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
@@ -141,6 +143,7 @@ class SimulationsOrchestrator:
             if not os.path.exists(extract_path):
                 arc.write_extract_script(extract_path)
 
+        self._prepare_engine()
         self._schedule()
 
         if self._failed_uids:
@@ -150,6 +153,14 @@ class SimulationsOrchestrator:
                           f"command again to redo only them.")
         _log("DONE", f"[{_now()}] All simulations completed in {time.time() - start:.2f} s")
         return self._failed_uids
+
+    def _prepare_engine(self) -> None:
+        """Compile the engine here, once: the workers, forked later, inherit it. The signature
+        in the log tells which code made these cells."""
+        start = time.time()
+        bridge.warm_up(self.filament.engine_inputs)
+        _log("INFO", f"Engine: code {compiler.signature()}, "
+                     f"ready in {time.time() - start:.1f} s")
 
     # ----------------------------------------------------------------------
     # The queue (main process)

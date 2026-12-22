@@ -17,6 +17,7 @@ import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 from sherpa.design import _coherent
+from sherpa.model.engine.bridge import to_inputs
 
 
 def _require(path: str) -> None:
@@ -226,8 +227,6 @@ def prepare_simulation_data(args):
         sequence=flt_sequence,
         ksize=ksize,
         kmer_spacing=kmer_spacing,
-        n_timepoints=n_timepoints,
-        capture_every=capture_every,
     )
 
     filament.setup_shared_data(
@@ -236,13 +235,13 @@ def prepare_simulation_data(args):
         dsb_bin_id=dsb_bin_idx,
         hic_epsilon=hic_epsilon
     )
-    filament.freeze_shared_arrays()
 
     # Creating donor(s)
     donors: list[dn.Donor] = [dn.make_donor(i, conf, genome, ksize)
                               for i, conf in enumerate(yaml_data["donors"])]
     # Which donor each (site, locus) pair lands in, read once for the whole run
     filament.bind_donors(donors, genome.bins_names)
+    filament.engine_inputs = to_inputs(filament, genome)
 
     print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, ksize, binning, path_to_batch, path_to_tmpdir

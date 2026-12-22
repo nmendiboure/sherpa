@@ -1,6 +1,6 @@
 """A set of numbers from 0 to capacity - 1: who is alive.
 
-Same trick as indexset.IndexedSet: add, discard, look up and pick at random all cost O(1).
+Add, discard, look up and pick at random all cost O(1).
 
     keys    [5, 20, 7, ...]     the members, side by side; only the first n[0] count
     where   where[20] = 1       the place of each number in `keys`, -1 if absent

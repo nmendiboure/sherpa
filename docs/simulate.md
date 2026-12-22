@@ -75,7 +75,7 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 ### Cores
 
 Cells are independent, so they run in parallel: one cell per core. By default `sherpa` uses every
-physical core. The reference run (6,000 cells) takes about 3 min on 14 cores.
+physical core. The reference run (6,000 cells) takes about 45 s on 8 cores.
 
 ## 3. Run on a cluster
 

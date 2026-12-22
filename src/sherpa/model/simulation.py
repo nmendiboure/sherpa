@@ -2,7 +2,6 @@
 """
 
 import os
-import random
 import warnings
 from datetime import datetime
 from os.path import join
@@ -13,17 +12,14 @@ import yaml
 
 import sherpa.design as design
 import sherpa.model.donor as dn
+import sherpa.model.engine.bridge as bridge
+import sherpa.model.engine.params as pm
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 import sherpa.model.tracker as tr
 import sherpa.plots.cell as cell_plots
 import sherpa.plots.simulation.contacts as contact_plots
-
-
-# np.random.binomial, looked up once: the same function (a method of numpy's global
-# RandomState, the one np.random.seed seeds), without two module lookups per call.
-_binomial = np.random.binomial
 
 
 def _as_bool(value, name: str) -> bool:
@@ -64,6 +60,7 @@ class Simu:
         "genome",
         "filament",
         "tracker",
+        "occupancy",       # state of each nt of the filament, at each snapshot
         "donors",
 
         # ------------------------------------------------------------------
@@ -99,10 +96,10 @@ class Simu:
         #   k_X       rate of an event (1/min), dt-independent: a YAML parameter
         #   koff1(n), koff2(L, m)  rates derived from them per fragment / D-loop
         #   p_X       per-step Bernoulli probability 1 - exp(-k dt), built in
-        #             _build (here) or Rates.set_dloop_fates (p_off, p_any)
+        #             _build (here), Rates or engine/dloop.py (p_off, p_any)
         #   See docs/parameters.md.
         #   (Rad51 elongation has no rate: a fragment jumps to its wall the step
-        #   after it forms, Filament.extend_to_walls)
+        #   after it forms, engine/events.py grow_fragments)
         # ------------------------------------------------------------------
         "k_on",        # 1/min   k-mer association              -> p_on
         "k_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
@@ -112,10 +109,10 @@ class Simu:
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
         "k_off2",      # 1/min   D-loop reversal at l_ref nt     -> koff2 per D-loop
-                       #         (Rates.set_dloop_fates)
+                       #         (engine/dloop.py, set_fates)
         "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
         "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
-                       #         (tail_3p >= l_flap; per D-loop, in Rates.set_dloop_fates)
+                       #         (tail_3p >= l_flap)
         "k_stop",      # 1/min   search stop after the first extension -> p_stop (0 = never)
         "p_on",
         "p_stop",
@@ -124,7 +121,7 @@ class Simu:
         #   k_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
         #                 the genome. NOT constant: the confinement opens as the
         #                 Rad51 filament grows (see tau_open), so this one is a
-        #                 per-step array built in _run, not a scalar.
+        #                 computed at each step (engine/events.py, p_jump1).
         #   k_jump2    -> p_jump2 = P(return | outside). Destination: any bin of
         #                 the cis window (filament compaction). Constant.
         "k_jump1_max",
@@ -140,7 +137,7 @@ class Simu:
         # end at v_resec, so the whole filament is ssDNA at t_cut + size/v_resec.
         "tau_cut",
         "v_resec",
-        # What a jump does to what the filament holds (Filament.shed):
+        # What a jump does to what the filament holds (engine/events.py, jump):
         #   frags_on_move   drop: the fragments (synapses) dissociate; keep: they
         #                   stay paired on their donor
         #   dloops_on_move  drop: the D-loops dissociate (booked as koff2); keep:
@@ -190,7 +187,7 @@ class Simu:
         # Core objects
         # ------------------------------------------------------------------
         self.genome: gn.Genome = genome
-        self.filament: fl.Filament = filament.spawn_replicate()
+        self.filament: fl.Filament = filament
         self.tracker: tr.Tracker = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
 
@@ -284,19 +281,15 @@ class Simu:
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
-            self.seed = parameters["force_seed"]
+            self.seed = int(parameters["force_seed"])
         else:
             seed0 = int(parameters["seed_zero"])
             uid_int = design.uid_to_seed_int(self.uid)
             # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
             # statistically independent streams even for adjacent (uid, cell_id).
-            # MT19937 backs np.random / random, so the scalar hot-path draws are
-            # unchanged.
+            # The engine seeds itself with it (engine/loop.py).
             ss = np.random.SeedSequence([seed0, uid_int, int(self.cell_id)])
             self.seed = int(ss.generate_state(1, dtype=np.uint32)[0])
-
-        np.random.seed(self.seed)
-        random.seed(self.seed)
 
     def _build(self, dataset: dict) -> None:
         # ------------------------------------------------------------------
@@ -322,9 +315,8 @@ class Simu:
         # ------------------------------------------------------------------
         self.p_on    = self.time_grid.rate_to_prob(self.k_on)
         self.p_stop  = self.time_grid.rate_to_prob(self.k_stop)
-        # No p_jump1 scalar: k_jump1 is time-dependent (tau_open) and its
-        # clock starts at the cell's own cut time, so its per-step probability
-        # is a per-cell array built in _run.
+        # No p_jump1 scalar: k_jump1 is time-dependent (tau_open) and its clock
+        # starts at the cell's own cut time (engine/events.py, p_jump1).
         self.p_jump2 = self.time_grid.rate_to_prob(self.k_jump2)
         # koff1 vs kdloop are per fragment and koff2 vs kdext per D-loop:
         # Filament.bind_dataset_params builds both tables.
@@ -356,6 +348,13 @@ class Simu:
             dsb_bin_id=self.filament.dsb_bin_id,
         )
 
+        self.occupancy = tr.Occupancy(
+            n_tp=self.n_timepoints,
+            capture=self.capture_every,
+            flt_size=self.filament.size,
+            flt_name=self.filament.name,
+        )
+
         # ------------------------------------------------------------------
         # Traceability files
         # ------------------------------------------------------------------
@@ -378,33 +377,6 @@ class Simu:
         if not os.path.exists(bins_file):
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
-
-    def _draw_onset(self) -> tuple[float, int]:
-        """Draw this cell's HO cut time and derive its filament onset, in steps.
-
-        Returns (t_cut, t_start). Everything is in step units; the TimeGrid does
-        the conversion so both rescale automatically when dt changes.
-
-            t_cut   ~ Exp(tau_cut)     the only stochastic step
-            t_start = first step at or after the cut
-
-        The filament does not wait for the whole tract to be resected: the 3'
-        end is ssDNA from the cut on, and the resection front exposes the rest.
-        Waiting for the full tract delayed a 2 kb filament by 31 min against
-        8 min for a 500 bp one, a penalty on long homology the cell does not pay.
-        """
-        tau_steps = self.time_grid.minutes_to_steps(self.tau_cut)
-        t_cut     = float(np.random.exponential(scale=tau_steps))
-        t_start   = min(int(np.ceil(t_cut)), self.n_timepoints)
-        return t_cut, t_start
-
-    def _resection_front_at(self, steps_since_cut: float) -> int:
-        """Exo1 exposes v_resec nt/min from the 3' end (index size-1, the DSB)
-        toward the 5' end (index 0): front = size - floor(v_resec * (t - t_cut)),
-        floored at 0 once the whole tract is ssDNA. The run loop inlines this
-        same expression; this is the readable copy, used once at onset."""
-        exposed = int(self.v_resec * self.time_grid.dt_minutes * steps_since_cut)
-        return max(self.filament.size - exposed, 0)
 
     def run(self):
         """
@@ -450,200 +422,40 @@ class Simu:
             return result
 
     def _run(self):
-        """main function to run the simulation"""
-        if self.verbose:
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            print(
-                f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | WORKER: {self.worker:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
-            )
-
-        # Filament onset: there is no filament before it, so no contact of any
-        # kind -- cis included. HO cut (stochastic), then the resection front
-        # exposes the tract from its 3' end (deterministic).
-        t_cut, t_start = self._draw_onset()
-        t_end = self.n_timepoints
-
-        n_steps          = t_end - t_start
-        self.filament.resection_front = self._resection_front_at(t_start - t_cut)
-        self.filament.place_rdh54()
-
-        self.tracker.mobility[:t_start] = self.filament.current_bin_id
-        self.filament.update_open_sites_full()
-
-        r_move_array     = np.random.rand(n_steps).tolist()
-        n_bins           = len(self.bins_names)
-        bins_parsed: list[tuple[int, int]] = [
-            (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
-            for b in self.bins_names
-        ]
-
-        # jump1 leaves the DSB bin for ANY bin of the genome (it may land back
-        # on it: one bin out of ~12000).
-        # jump2 returns to the DSB bin, from wherever it is.
-        blacklist_set    = set(self.genome.blacklist_bins_idx)
-        valid_any_bins   = np.array(
-            list(set(range(n_bins)) - blacklist_set),
-            dtype=np.uint32,
-        )
-
-        # Read one element per step: as lists, since indexing a list is several
-        # times cheaper than boxing a numpy scalar (same values, exactly).
-        any_choices = np.random.choice(valid_any_bins, size=n_steps).tolist()
-
-        # --- The confinement to the DSB bin, and how it opens ---------------
-        # Resection runs past the modelled tract into non-homologous flank:
-        # useless as a probe (no k-mer of it matches a donor, hence not
-        # simulated), but its LENGTH licenses the trans search -- Dumont 2024,
-        # "long-range resection drives this transition from local to genome-wide
-        # search". Hence a Hill on L_npf = v_resec * (t - t_cut), linear in t so
-        # never materialised: tau_open IS L_open / v_resec.
-
-        # The hardcoded n_hill exponent 2 is a shape assumption;
-        # 1 peaks at t=0 and never confines.
-
-        n_hill   = 2
-        x        = np.arange(t_start, t_end, dtype=np.float64) - t_cut
-        tau_o    = self.time_grid.minutes_to_steps(self.tau_open)
-        gate     = (x ** n_hill) / (tau_o ** n_hill + x * x)
-        p_jump1_t = (-np.expm1(-(self.k_jump1_max * gate) * self.time_grid.dt_minutes)).tolist()
-
-        # Initial viewpoint = DSB bin (confined).
-        dsb_bin_id = self.filament.dsb_bin_id
-        self.filament.move(dsb_bin_id, force=True)
-
-        # Hot-loop local bindings: each `self.attr` lookup costs one dict probe.
-        filament         = self.filament
-        tracker          = self.tracker
-        tracker_mobility = tracker.mobility
-        genome           = self.genome
-        p_jump2          = self.p_jump2
-        shed_frags       = self.frags_on_move == "drop"
-        anchor           = self.dloops_on_move == "anchor"
-        shed_dloops      = self.dloops_on_move == "drop"
-        do_shed          = shed_frags or shed_dloops
-        mismatch_gap     = self.mm_gap_rad51
-        capture_every    = self.capture_every
-        n_kon_trials     = filament.n_kon_trials
-        draw_frag_fates  = filament.draw_frag_fates
-        draw_dloop_fates = filament.draw_dloop_fates
-        p_on             = self.p_on
-        extend_all       = filament.extend_to_walls
-        kon              = filament.kmer_sampling
-        koff1            = filament.fragment_disruption
-        # The site map, not the Filament wrappers: two calls fewer per step.
-        # update_open_sites_full rebuilds it in place, so the binding holds.
-        sites            = filament.sites
-        advance_resec    = sites.advance_resection
-        resec_per_step   = self.v_resec * self.time_grid.dt_minutes   # nt exposed per step
-        fil_size         = filament.size
-
-        # The search stops a Geometric(p_stop) number of steps after the FIRST
-        # extension: Srs2, recruited by PCNA, strips Rad51 upstream of the
-        # extended joint (Mendiboure 2026). Nothing is left 3' of it (terminal
-        # joint, or internal one already clipped), so that ends the search. Until
-        # then the filament keeps its fragments and D-loops where it is, and
-        # further extensions are recorded; they do not redraw the delay (it is
-        # memoryless, a redraw would not change its law).
-        # k_stop = 0: no post-extension inactivation (one of the srs2 defects).
-        p_stop           = self.p_stop
-        t_stop           = t_end
-
-        for idx, t in enumerate(range(t_start, t_end)):
-            # --- Resection front: open the sites exposed since last step ---
-            # First, so this step's kon and extensions see the new ssDNA.
-            # Same expression as _resection_front_at, inlined: no per-cell array.
-            if sites.front > 0:
-                advance_resec(fil_size - int(resec_per_step * (t - t_cut)))
-
-            # Telegraph, running from filament onset (t_start). Leaving the DSB
-            # bin is gated by p_jump1_t (the NPF has to grow first); returning is
-            # not. The confined time fraction is therefore
-            # k_jump2/(k_jump1(t)+k_jump2), a time-dependent OUTPUT. It is NOT
-            # the intra contact fraction: an unconfined filament still lands on
-            # the broken chromosome now and then, and those contacts are intra.
-            # An anchored filament does not jump: its D-loops hold it in place
-            # until the last one is gone (the draw is still consumed, so the
-            # random stream does not depend on how long it stayed anchored).
-            r_move = r_move_array[idx]
-            if anchor and filament.dloops:
-                pass
-            elif filament.current_bin_id == dsb_bin_id:
-                if r_move < p_jump1_t[idx]:
-                    filament.move(any_choices[idx])
-                    if do_shed:
-                        filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
-            else:
-                if r_move < p_jump2:
-                    filament.move(dsb_bin_id)
-                    if do_shed:
-                        filament.shed(t=t, tracker=tracker, frags=shed_frags, dloops=shed_dloops)
-
-            tracker_mobility[t] = filament.current_bin_id
-
-            # --- Rad51 elongation ---
-            # Every fragment formed last step jumps to its wall, and every one
-            # whose blocking neighbour left resumes. Must run BEFORE
-            # sampling the events: it refreshes each grown fragment's p_off / p_any,
-            # so koff1 and kdloop see this step's lengths.
-            extend_all(genome, tracker, t, mismatch_gap)
-
-            # --- sample events ---
-            # Each entity gets at most one fate per step, drawn on the
-            # start-of-step pools: kon on the free k-mer sites, koff1 / kdloop
-            # per fragment, koff2 / kclip / kdext per D-loop.
-            n_free = n_kon_trials()
-            n_kon = int(_binomial(n_free, p_on)) if (p_on > 0.0 and n_free > 0) else 0
-            koff1_uids, kdloop_uids = draw_frag_fates()
-            if filament.dloops:
-                koff2_uids, kclip_uids, kdext_uids = draw_dloop_fates()
-            else:
-                koff2_uids = kclip_uids = kdext_uids = ()
-
-            # --- apply events in a FIXED order ---
-            # No shuffle: one uniform per entity settles its fate, so the
-            # koff1/kdloop and koff2/kdext lists are disjoint by construction.
-
-            # kon first: new microhomologies nucleate on the start-of-step open
-            # sites the n_kon count was drawn from.
-            if n_kon:  # kon -- k-mer association
-                kon(n_kon, t, bins_parsed, tracker)
-
-            # kdloop before koff1: its 5' sweep can consume fragments also picked
-            # for koff1 this step; applying it first lets the koff1 liveness guard
-            # skip them (a fragment absorbed into a D-loop cannot also dissociate).
-            for uid in kdloop_uids:  # kdloop -- D-loop formation on a large fragment
-                filament.dloop_formation(
-                    uid,
-                    t=t,
-                    tracker=tracker,
-                    genome=genome,
-                    mismatch_gap=mismatch_gap,
-                )
-
-            if koff1_uids:  # koff1 -- fragment dissociation
-                koff1(koff1_uids, t, tracker)
-
-            for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
-                filament.dloop_disruption(uid, t=t, tracker=tracker)
-
-            for uid in kclip_uids:  # kclip -- 3' flap clipped, the joint can now extend
-                filament.dloop_clip(uid, t=t, tracker=tracker)
-
-            for uid in kdext_uids:  # kdext -- extension, the joint leaves the filament
-                first = filament.dext(uid, t=t, tracker=tracker) and tracker.counter["n_kdext"] == 1
-                if first and p_stop > 0.0:
-                    t_stop = t + int(np.random.geometric(p_stop))
-
-            if t % capture_every == 0:
-                time_record = t // capture_every
-                filament.update_records(t=time_record, tracker=tracker)
-
-            if t >= t_stop:
-                tracker.t_stop = t
-                break
-
+        """One cell: simulate it, save its records, draw its figures if asked."""
+        self._log("START")
+        bridge.simulate(self.seed, self.filament.engine_inputs, self.engine_params(),
+                        self.tracker, self.occupancy, self.genome)
         self.tracker.summarize()
+        npz_traj_path = self._save_records()
+        if self.plot and len(self.plot_types) > 0:
+            self._plot_cell(npz_traj_path)
+        self._log("END")
+
+    def _log(self, tag: str) -> None:
+        if self.verbose:
+            now = datetime.now().strftime("%Y-%m-%d-%H:%M:%S")
+            print(f"[SIM] :: [{tag:<5}] : {self.uid:>12} | SEED: {self.seed:>12} | "
+                  f"WORKER: {self.worker:>3} | CELL {self.cell_id:>5} | {now}", flush=True)
+
+    def engine_params(self) -> pm.Params:
+        """This parameter set, as the compiled engine reads it."""
+        grid = self.time_grid
+        return bridge.to_params(
+            self.filament.rates,
+            ksize=self.ksize, spacing=int(self.filament.kmer_spacing), mm_gap=self.mm_gap_rad51,
+            n_steps=self.n_timepoints, capture=self.capture_every,
+            tau_cut=grid.minutes_to_steps(self.tau_cut),
+            resected=self.v_resec * grid.dt_minutes,
+            rdh54_mean=self.filament.size * self.filament.rates.rdh54_per_kb / 1000.0,
+            p_on=self.p_on, p_stop=self.p_stop,
+            dsb_bin=self.filament.dsb_bin_id, k_jump1_max=self.k_jump1_max,
+            tau_open=grid.minutes_to_steps(self.tau_open), p_jump2=self.p_jump2,
+            drop_frags=self.frags_on_move == "drop", drop_dloops=self.dloops_on_move == "drop",
+            anchor=self.dloops_on_move == "anchor")
+
+    def _save_records(self) -> str:
+        """Write the records of the cell. Returns the path of its trajectories."""
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
@@ -656,73 +468,68 @@ class Simu:
         self.tracker.save_traj_npz(npz_traj_path)
         self.tracker.save_stats_json(json_stat_path)
         self.tracker.save_dloops_npz(npz_dloops_path)
+        return npz_traj_path
 
-        if self.plot and len(self.plot_types) > 0:
-            # individual trajectory plot
-            npz_traj = np.load(npz_traj_path, allow_pickle=True)
-            _possible_plots: List[str] = [
-                "n_bp_total",
-                "n_bp_ontarget",
-                "n_bp_offtarget",
-                "mobility",
-            ]
+    def _plot_cell(self, npz_traj_path: str) -> None:
+        """The figures of this cell alone."""
+        # individual trajectory plot
+        npz_traj = np.load(npz_traj_path, allow_pickle=True)
+        _possible_plots: List[str] = [
+            "n_bp_total",
+            "n_bp_ontarget",
+            "n_bp_offtarget",
+            "mobility",
+        ]
 
-            for attr in self.plot_types:
-                if attr not in _possible_plots:
-                    continue
-                if attr == "mobility":
-                    y_max = n_bins
-                elif 'n_bp' in attr:
-                    y_max = self.filament.size
-                else:
-                    y_max = None
+        for attr in self.plot_types:
+            if attr not in _possible_plots:
+                continue
+            if attr == "mobility":
+                y_max = len(self.bins_names)
+            elif 'n_bp' in attr:
+                y_max = self.filament.size
+            else:
+                y_max = None
 
-                cell_plots.plot_trajectories(
-                    mat             =   npz_traj[attr],
-                    attr            =   attr,
-                    filament_name   =   self.filament.name,
-                    y_max           =   y_max,
-                    x_max           =   self.n_timepoints,
-                    n_hours         =   self.n_hours,
-                    cell_id         =   self.cell_id,
-                    outdir          =   self.plots_dir,
-                    plot_format     =   self.plot_format,
-                )
-
-            # occupancy matrix
-            occu_npz_path = join(
-                self.occup_dir,
-                f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
-            )
-            self.filament.occupancy.save(
-                c_id                =   self.cell_id,
-                path                =   occu_npz_path,
+            cell_plots.plot_trajectories(
+                mat             =   npz_traj[attr],
+                attr            =   attr,
+                filament_name   =   self.filament.name,
+                y_max           =   y_max,
+                x_max           =   self.n_timepoints,
+                n_hours         =   self.n_hours,
+                cell_id         =   self.cell_id,
+                outdir          =   self.plots_dir,
+                plot_format     =   self.plot_format,
             )
 
-            if "occupancy_states_cell" in self.plot_types:
-                cell_plots.plot_occupancy(
-                    occupancy_npz   = occu_npz_path,
-                    outdir          =   self.plots_dir,
-                    n_hours         =   self.n_hours,
-                    plot_format     =   self.plot_format
-                )
+        # occupancy matrix
+        occu_npz_path = join(
+            self.occup_dir,
+            f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
+        )
+        self.occupancy.save(
+            c_id                =   self.cell_id,
+            path                =   occu_npz_path,
+        )
 
-            if "bins_contacts_cell" in self.plot_types:
-                contact_plots.plot_bins_heatmap(
-                    mat             =   npz_traj["bins_contacts"],
-                    attr            =   f"bins_contacts_cell_{self.cell_id}",
-                    bins            =   self.genome.bins_names,
-                    filament_name   =   self.filament.name,
-                    plots_dir       =   self.plots_dir,
-                    capture_every   =   self.capture_every,
-                    timepoints      =   self.n_timepoints,
-                    n_hours         =   self.n_hours,
-                    plot_format     =   self.plot_format,
-                )
+        if "occupancy_states_cell" in self.plot_types:
+            cell_plots.plot_occupancy(
+                occupancy_npz   = occu_npz_path,
+                outdir          =   self.plots_dir,
+                n_hours         =   self.n_hours,
+                plot_format     =   self.plot_format
+            )
 
-        if self.verbose:
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            print(
-                f"[SIM] :: [END  ] : {self.uid:>12} | SEED: {self.seed:>12} | WORKER: {self.worker:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
+        if "bins_contacts_cell" in self.plot_types:
+            contact_plots.plot_bins_heatmap(
+                mat             =   npz_traj["bins_contacts"],
+                attr            =   f"bins_contacts_cell_{self.cell_id}",
+                bins            =   self.genome.bins_names,
+                filament_name   =   self.filament.name,
+                plots_dir       =   self.plots_dir,
+                capture_every   =   self.capture_every,
+                timepoints      =   self.n_timepoints,
+                n_hours         =   self.n_hours,
+                plot_format     =   self.plot_format,
             )

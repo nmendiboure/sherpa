@@ -24,11 +24,11 @@ def test_k_off2_is_the_rate_at_l_ref_and_halves_every_l_half():
 
 
 def test_k_dext_does_not_change_koff2():
-    assert rates(k_dext=0.02).koff2 == rates(k_dext=0.2).koff2
+    assert (rates(k_dext=0.02).koff2 == rates(k_dext=0.2).koff2).all()
 
 
 def test_k_off2_scales_every_length_alike():
-    assert rates(k_off2=0.1).koff2 == pytest.approx([x / 2 for x in rates(k_off2=0.2).koff2])
+    assert rates(k_off2=0.1).koff2 == pytest.approx(rates(k_off2=0.2).koff2 / 2)
 
 
 def test_one_of_the_two_rates_may_be_zero():

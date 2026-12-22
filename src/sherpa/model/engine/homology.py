@@ -1,7 +1,7 @@
 """How far a joint can pair with its donor.
 
 One rule everywhere, Rad51's: an isolated mismatch is tolerated, a second one within `mm_gap` nt
-of the previous ends the homology. Same results as sherpa/model/homology.py.
+of the previous ends the homology.
 """
 
 import numpy as np
