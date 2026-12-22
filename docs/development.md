@@ -105,11 +105,27 @@ pip install -e ".[test]"
 python -m pytest
 ```
 
+They run on a tiny genome made on the spot. `conftest.py` makes it, `helpers.py` reads what a run has
+written.
+
+| File of `tests/` | What it checks |
+|---|---|
+| `test_run.py` | what `sherpa run` writes, its options, the yamls it refuses |
+| `test_results.py` | the numbers: stored result, Python engine, clock |
+| `test_workers.py` | the same results whatever the workers |
+| `test_failures.py` | a cell that fails, a worker killed, a run started again |
+| `test_study.py` | jobs, archives, merge, importance |
+| `test_figures.py` | the figures of a simulation |
+| `test_engine.py` | the engine, event by event |
+| `test_cli.py` | what each command receives |
+| `test_configs.py` | the yamls of `config/` |
+| the others | the module of the same name |
+
 One test compares a small simulation with a stored result. After a deliberate change of the model,
 update it:
 
 ```bash
-SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_run.py
+SHERPA_UPDATE_GOLDEN=1 python -m pytest tests/test_results.py -k stored
 ```
 
 ### The Python engine
@@ -122,5 +138,5 @@ units of sherpa 2, and a test compares the engine with them. After a change of t
 wrong: this command makes the engine its own reference.
 
 ```bash
-SHERPA_UPDATE_AVERAGES=1 python -m pytest tests/test_run.py -k averages
+SHERPA_UPDATE_AVERAGES=1 python -m pytest tests/test_results.py -k averages
 ```

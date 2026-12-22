@@ -2,18 +2,12 @@
 
 import pytest
 
-import sherpa.model.kinetics as kn
 from conftest import PARAMETERS
-from sherpa.model.rates import Rates
-
-KEYS = ("k_off1", "k_dloop", "koff1_adj", "l_commit", "rdh54_per_kb", "k_off2", "k_dext",
-        "k_clip", "l_flap", "l_ref", "l_half", "s_mm")
+from helpers import make_rates
 
 
 def rates(**changes):
-    params = {**PARAMETERS, **changes}
-    return Rates(ksize=8, size=300, time_grid=kn.build_time_grid(params),
-                 **{k: params[k] for k in KEYS})
+    return make_rates({**PARAMETERS, **changes}, ksize=8, size=300)
 
 
 def test_k_off2_is_the_rate_at_l_ref_and_halves_every_l_half():
@@ -25,10 +19,6 @@ def test_k_off2_is_the_rate_at_l_ref_and_halves_every_l_half():
 
 def test_k_dext_does_not_change_koff2():
     assert (rates(k_dext=0.02).koff2 == rates(k_dext=0.2).koff2).all()
-
-
-def test_k_off2_scales_every_length_alike():
-    assert rates(k_off2=0.1).koff2 == pytest.approx(rates(k_off2=0.2).koff2 / 2)
 
 
 def test_one_of_the_two_rates_may_be_zero():

@@ -272,17 +272,6 @@ def _check_sobol_block(n_points: int, first: int = 0) -> None:
                          f"{n_points} (got {first})")
 
 
-def _u_to_index(u: float, m: int) -> int:
-    """Map u in [0, 1) to an index in [0, m-1] without bias."""
-    # QMC sample is in [0,1), but be defensive
-    if u <= 0.0:
-        return 0
-    if u >= 1.0:
-        u = np.nextafter(1.0, 0.0)
-    idx = int(u * m)
-    return min(max(idx, 0), m - 1)
-
-
 def _print_levels(sets: list[dict], keys) -> None:
     """How many sets each value of each parameter got: about the same number."""
     if not sets:
@@ -355,7 +344,7 @@ def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Op
     design = _Design(data, fixed)
     sets = []
     for point in sampler.random(n_points):
-        new = design.make({k: grid[_u_to_index(float(u), len(grid))]
+        new = design.make({k: grid[min(int(u * len(grid)), len(grid) - 1)]
                            for u, (k, grid) in zip(point, grids.items())})
         if new is not None:
             sets.append(new)

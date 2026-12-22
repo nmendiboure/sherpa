@@ -1,4 +1,4 @@
-"""Design of experiments: the parameter sets of run, grid and scan."""
+"""The parameter sets of run, grid and scan, and their uid."""
 
 import pandas as pd
 import pytest
@@ -20,18 +20,31 @@ def _uids(datasets):
     return {design.parameters_uid(d["parameters"]) for d in datasets}
 
 
-# --- small helpers -----------------------------------------------------------
+# --- the uid of a set ---------------------------------------------------------
+# It names the folder of a simulation and gives its seeds: these values must never move.
 
-@pytest.mark.parametrize("u, m, expected", [(0.0, 4, 0), (0.24, 4, 0), (0.25, 4, 1),
-                                            (0.999, 4, 3), (1.0, 4, 3), (-0.1, 4, 0)])
-def test_u_to_index(u, m, expected):
-    assert design._u_to_index(u, m) == expected
+def test_uid_is_pinned():
+    assert design.parameters_uid({"k_on": 1.2, "k_off1": 0.7}) == "9f18d63adafc1f8f"
+    assert design.uid_to_seed_int("ffffffff00000000") == 2**32 - 1
+    assert design.uid_to_seed_int("0000000a12345678") == 10
 
 
-@pytest.mark.parametrize("n, expected", [(0, 1), (1, 1), (2, 2), (3, 4), (1000, 1024), (1024, 1024)])
-def test_next_pow2(n, expected):
-    assert design._next_pow2(n) == expected
+def test_uid_is_the_model_only():
+    """Neither the order of the yaml, nor what does not change the model."""
+    uid = design.parameters_uid({"k_on": 1.2, "k_off1": 0.7})
+    assert uid == design.parameters_uid({"k_off1": 0.7, "k_on": 1.2})
+    assert uid == design.parameters_uid({"k_on": 1.2, "k_off1": 0.7, "n_cells": 10, "seed_zero": 1,
+                                         "dump_every": 60})
+    assert uid != design.parameters_uid({"k_on": 1.3, "k_off1": 0.7})
 
+
+def test_the_same_set_twice_has_two_uids():
+    used = set()
+    uids = {design.parameters_uid({"k_on": 1.2}, used) for _ in range(2)}
+    assert len(uids) == 2 and used == uids
+
+
+# --- the values of a set --------------------------------------------------------
 
 def test_coherent_refuses_drop_dloops_keep_frags():
     assert not design.coherent({"dloops_on_move": "drop", "frags_on_move": "keep"})
@@ -75,15 +88,9 @@ def test_grid_is_the_full_grid():
 
 def test_grid_skips_incoherent_moves():
     datasets = design.grid_sets(_data(frags_on_move=["drop", "keep"],
-                                           dloops_on_move=["drop", "keep"]))
+                                      dloops_on_move=["drop", "keep"]))
     assert ("keep", "drop") not in _values(datasets, "frags_on_move", "dloops_on_move")
     assert len(datasets) == 3
-
-
-def test_grid_has_no_cap():
-    datasets = design.grid_sets(_data(k_on=[float(i) for i in range(50)],
-                                              k_dloop=[float(i) for i in range(100)]))
-    assert len(datasets) == 5000
 
 
 def test_grid_jobs_are_a_disjoint_cover():

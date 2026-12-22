@@ -1,4 +1,10 @@
-"""Shared fixtures: a tiny synthetic genome, its kmerus and a run configuration.
+"""What the tests share: a tiny genome, its yaml, and `sherpa run` on them.
+
+    tiny_genome     the fasta, the kmerus and the filament
+    make_config     make_config(k_on=2) -> the path of a yaml
+    run             run(config, "-A") -> the folder of the batch
+
+helpers.py reads what a run has written.
 
 Everything is built in a temporary directory from fixed seeds, so the tests need
 neither resources/ archives nor cooler: three random chromosomes of 30 kb, a
@@ -16,6 +22,7 @@ import yaml
 
 import sherpa.kmerization as km
 import sherpa.model.genome as gn
+from helpers import sherpa
 
 KSIZE = 8
 BIN_SIZE = 5_000
@@ -24,6 +31,8 @@ N_CHR = 3
 DONOR_CHR, DONOR_START = 2, 10_000
 DSB_POS = "1:15000"
 FILAMENT_SIZE = 300
+DONOR = {"name": "DONOR", "chr": DONOR_CHR, "strand": 0,
+         "start": DONOR_START, "end": DONOR_START + FILAMENT_SIZE}
 
 PARAMETERS = {
     "n_hours": 2, "dt": 2, "dump_every": 120,
@@ -100,26 +109,35 @@ def tiny_genome(tmp_path_factory):
     return {"fasta": fasta, "kmerus": kmerus, "filament": filament, "chroms": chroms}
 
 
-def write_config(path, filament, **overrides):
-    """A run YAML for the tiny genome; `overrides` replace entries of PARAMETERS."""
-    params = {**PARAMETERS, **overrides}
-    config = {
-        "parameters": params,
-        "plots": {"format": "png", "traj": {"n": 0, "list": []}, "aggr": AGGR},
-        "filament": {"name": "TINY", "sequence": filament, "dsb_pos": DSB_POS},
-        "donors": [{
-            "name": "DONOR", "chr": DONOR_CHR, "strand": 0,
-            "start": DONOR_START, "end": DONOR_START + FILAMENT_SIZE,
-        }],
-    }
-    with open(path, "w", encoding="utf-8") as fh:
-        yaml.safe_dump(config, fh, sort_keys=False)
-    return str(path)
+@pytest.fixture
+def make_config(tmp_path, tiny_genome):
+    """make_config(k_on=2, plots={"list": ["ecdf"]}) -> the path of a yaml for the tiny genome.
+
+    without: a parameter to leave out. plots: keys of `plots: aggr:`. The parameters come last."""
+    def _make(name="run.yaml", *, without=None, plots=None, plot_format="png", donors=None,
+              scan=None, **parameters):
+        params = {**PARAMETERS, **parameters}
+        params.pop(without, None)
+        config = {
+            "parameters": params,
+            "plots": {"format": plot_format, "traj": {"n": 0, "list": []},
+                      "aggr": {**AGGR, **(plots or {})}},
+            "filament": {"name": "TINY", "sequence": tiny_genome["filament"], "dsb_pos": DSB_POS},
+            "donors": donors or [DONOR],
+        }
+        if scan:
+            config["scan"] = scan
+        path = tmp_path / name
+        path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        return path
+    return _make
 
 
 @pytest.fixture
-def make_config(tmp_path, tiny_genome):
-    """Factory: make_config(**overrides) -> path of a run YAML."""
-    def _make(name="run.yaml", **overrides):
-        return write_config(tmp_path / name, tiny_genome["filament"], **overrides)
-    return _make
+def run(tmp_path, tiny_genome):
+    """run(config, "-A", command="grid", out="a") -> the folder of the batch, a/batch."""
+    def _run(config, *options, command="run", out="out"):
+        sherpa(command, "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"], "-y", config,
+               "-o", tmp_path / out, "-N", "batch", *options)
+        return tmp_path / out / "batch"
+    return _run

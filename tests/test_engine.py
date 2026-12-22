@@ -19,14 +19,12 @@ import sherpa.model.engine.dloop as dl
 import sherpa.model.engine.fragment as fr
 import sherpa.model.engine.pool as pl
 import sherpa.model.engine.sites as st
-import sherpa.model.kinetics as kn
 from conftest import PARAMETERS
+from helpers import fingerprint, make_rates, simulations
 from sherpa.model.engine import bridge, compiler, loop
 from sherpa.model.engine.genome import Sequences
 from sherpa.model.engine.pairs import Pairs
 from sherpa.model.engine.params import Params
-from sherpa.model.rates import Rates
-from test_run import fingerprint, run, sim_dirs
 
 KSIZE, SPACING, MM_GAP, SIZE = 8, 1, 4, 400
 FROM_RATES = ("frag_fates", "p_frag_max", "koff2", "s_mm", "k_clip", "k_dext", "dt", "l_commit",
@@ -96,10 +94,7 @@ def world(seed, divergence, rdh54_blocks):
              for pos in range(len(chroms[c][strand]) - KSIZE + 1)
              if chroms[c][strand][pos:pos + KSIZE] == filament[s:s + KSIZE].encode()]
 
-    names = ("k_off1", "k_dloop", "koff1_adj", "l_commit", "rdh54_per_kb", "k_off2", "k_dext",
-             "k_clip", "l_flap", "l_ref", "l_half", "s_mm")
-    rates = Rates(ksize=KSIZE, size=SIZE, rdh54_blocks_elongation=rdh54_blocks,
-                  time_grid=kn.build_time_grid(PARAMETERS), **{k: PARAMETERS[k] for k in names})
+    rates = make_rates({**PARAMETERS, "rdh54_blocks_elongation": rdh54_blocks}, ksize=KSIZE, size=SIZE)
     columns = [np.array(x) for x in list(zip(*pairs))[:4]]
     table = Pairs(columns[0].astype(np.uint16), columns[1].astype(np.int32),
                   columns[2].astype(np.int16), columns[3].astype(np.int8), np.zeros(1, np.int64))
@@ -247,28 +242,26 @@ def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
 
 # --- A whole cell ---------------------------------------------------------------------------------
 
-def test_a_full_table_of_dloops_changes_nothing(monkeypatch, tiny_genome, make_config, tmp_path):
+def test_a_full_table_of_dloops_changes_nothing(monkeypatch, run, make_config):
     """The cell starts again with more room and the same seed. And run_cell was compiled once:
     warm_up announced the right types, or every worker would compile it again."""
-    config = make_config(n_cells=3)
-    batches = {}
+    results = []
     for rows in (256, 1):
         monkeypatch.setattr(bridge, "DLOOP_ROWS", rows)
-        batches[rows] = run(monkeypatch, tiny_genome, config, tmp_path / str(rows), "-K")
-    a, b = ([fingerprint(d) for d in sim_dirs(batches[rows])] for rows in (256, 1))
-    assert a == b
+        sim, = simulations(run(make_config(), "-K", "-w", 1, out=f"rows{rows}"))
+        results.append(fingerprint(sim))
+    assert results[0] == results[1]
     if not numba_config.DISABLE_JIT:
         assert len(loop.run_cell.signatures) == 1
 
 
-def test_a_worker_that_is_not_forked_does_not_compile_again(monkeypatch, tiny_genome, make_config,
-                                                            tmp_path):
+def test_a_worker_that_is_not_forked_does_not_compile_again(monkeypatch, run, make_config):
     """macOS: the inputs go through pickle. For numba a read-only array is another type, and
     pickle loses this status."""
     seen, warm_up = [], bridge.warm_up
     monkeypatch.setattr(bridge, "warm_up", lambda inputs: (seen.append(inputs), warm_up(inputs)))
-    run(monkeypatch, tiny_genome, make_config(n_cells=1), tmp_path / "out")
-    (inputs,) = seen
+    run(make_config(n_cells=1))
+    inputs, = seen
     assert typeof(pickle.loads(pickle.dumps(inputs))) == typeof(inputs)
 
 
@@ -329,7 +322,7 @@ def test_the_cache_follows_a_change_in_an_imported_file(tmp_path):
     (package / "loop.py").write_text(LOOP)
     shutil.copy(compiler.__file__, package)
 
-    def run(value):
+    def call(value):
         """What run_cell returns, and whether it was read back from the disk."""
         (package / "events.py").write_text(EVENTS.format(value))
         env = {**os.environ, "PYTHONPATH": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"}
@@ -338,10 +331,10 @@ def test_the_cache_follows_a_change_in_an_imported_file(tmp_path):
                              check=True).stdout
         return tuple(int(x) for x in out.split())
 
-    assert run(1) == (1, 0)
-    assert run(1) == (1, 1)         # same code: read back
-    assert run(200) == (200, 0)     # kon changed: compiled again
-    assert run(1) == (1, 1)         # back to the first version: its folder is still there
+    assert call(1) == (1, 0)
+    assert call(1) == (1, 1)         # same code: read back
+    assert call(200) == (200, 0)     # kon changed: compiled again
+    assert call(1) == (1, 1)         # back to the first version: its folder is still there
 
 
 def test_bounds_checking_has_its_own_signature(monkeypatch):
