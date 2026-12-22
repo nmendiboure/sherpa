@@ -13,6 +13,7 @@ import yaml
 
 import sherpa.design as dsg
 from sherpa.design import code_categories
+from sherpa.records.config import FREE, differences, read_config
 
 # The four observables, in the order every table and every figure uses them.
 CHANNELS = ("dlc", "dle", "4c2h", "4c4h")
@@ -88,15 +89,9 @@ def _thresholds(manifest: dict) -> Dict[str, float]:
 def _donor(batch_dir: Path, cfg_donor: Optional[str]) -> str:
     if cfg_donor:
         return str(cfg_donor)
-    cfg_path = batch_dir / "config.yaml"
-    if not cfg_path.is_file():
-        cands = sorted(batch_dir.glob("*.yaml"))
-        if not cands:
-            raise FileNotFoundError(f"{batch_dir}: no config.yaml to read the donor from")
-        cfg_path = cands[0]
-    donors = yaml.safe_load(cfg_path.read_text(encoding="utf-8")).get("donors", [])
+    donors = read_config(batch_dir)["donors"]
     if not donors:
-        raise ValueError(f"{cfg_path}: no donors declared")
+        raise ValueError(f"{batch_dir}: no donors declared")
     return str(donors[0]["name"])
 
 
@@ -187,7 +182,8 @@ def _check_comparable(views: Sequence[BatchView]) -> None:
     chromosomes), so a mismatch means one batch was scored against a different curve -- its
     distances are simply not the same quantity.
 
-    SOFT (warns): n_cells. It enters sigma through the sim's own binomial noise
+    SOFT (warns): the filament, the donors, the bins... that differ, since a comparison may be made
+    to see their effect. And n_cells. It enters sigma through the sim's own binomial noise
     (score.sigma), so two batches run with different n_cells have slightly different chi^2
     denominators. The term is small next to the reported replicate spread, and both are clipped
     by the same weight band, so the distances stay comparable -- but the reader is told, and the
@@ -210,6 +206,10 @@ def _check_comparable(views: Sequence[BatchView]) -> None:
                 f"scored against different experimental curves, so their chi^2 are not comparable")
         if v.donor != ref.donor:
             raise ValueError(f"{v.label} scored donor {v.donor}, {ref.label} scored {ref.donor}")
+        other = differences(read_config(ref.path), read_config(v.path), (*FREE, "parameters"))
+        if other:
+            log("WARN", "CMP", f"{ref.label} and {v.label} were not simulated in the same way: "
+                               + "; ".join(f"{key}: {change}" for key, change in other.items()))
     n_cells = {v.label: v.n_cells for v in views}
     if len(set(n_cells.values())) > 1:
         log("WARN", "CMP", f"n_cells differs across batches {n_cells}: the sim-noise term of "

@@ -72,7 +72,8 @@ sherpa combine -o outputs/combine -N L_LY_JS -c outputs/scan/Lys2_L/calib-DLC_JS
 ```
 
 Calibrate each construct first. `combine` keeps the parameter sets accepted by all of them. It
-works on the yamls of `config/scan/`, which simulate the same sets.
+works on the yamls of `config/scan/`, which simulate the same sets. If too few sets are common, it
+names the fixed parameters that differ.
 
 ## Figures of a grid
 

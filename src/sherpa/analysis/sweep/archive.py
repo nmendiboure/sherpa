@@ -16,7 +16,7 @@ import pandas as pd
 from sherpa.analysis.io.batch import changing_params
 from sherpa.design import code_categories
 from sherpa.records.layout import find_batches, list_simulations
-from sherpa.records.merge import read_yaml
+from sherpa.records.config import check_mergeable
 
 EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 
@@ -94,7 +94,7 @@ def open_batch(folder) -> Batch:
     params = pd.concat([code_categories(pd.read_csv(join(b, "parameters_space.tsv"), sep="\t",
                                                     dtype={"uid": str})) for b in batches],
                        ignore_index=True).drop_duplicates(subset="uid")
-    config = read_yaml(batches[0])
+    config = check_mergeable(batches)
     return Batch(params=params,
                  sims={uid: join(b, uid if extracted else uid + ".tar") for b in batches
                        for uid, extracted in list_simulations(b).items()},

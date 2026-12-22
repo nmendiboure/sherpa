@@ -70,15 +70,9 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     censored = not np.isfinite(median_first_h)
 
     # ---- homology length from the filament sequence (the variable of the comparison) ----
-    seq_len = 0
-    for y in sorted(agg.parents[1].glob("*.yaml")):
-        try:
-            s = (yaml.safe_load(open(y, encoding="utf-8")) or {}).get("filament", {}).get("sequence")
-        except Exception:  # noqa: BLE001
-            continue
-        if s:
-            seq_len = len(s)
-            break
+    sim = agg.parents[1]
+    config = yaml.safe_load((sim / f"{sim.name}.yaml").read_text(encoding="utf-8"))
+    seq_len = len(config["filament"]["sequence"])
 
     return {
         "fil": fil,

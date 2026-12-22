@@ -10,17 +10,13 @@ From the yaml to the results, on a laptop or on a cluster.
 | test **every combination** of one or two parameters | `sherpa grid` | `config/grid/` |
 | explore **many parameters** at once | `sherpa scan` | `config/scan/` |
 
-In a grid or a scan, the parameters to vary are written as lists:
+In a grid, you choose the values. In a scan, you give the range, and sherpa places the values
+([parameters.md](parameters.md#scan)):
 
-```yaml
-k_on:   [0.6, 1.2, 2.4]
-k_off1: [0.35, 0.7, 1.4]
-```
-
-| Command | Parameter sets simulated with these two lists |
-|---|---|
-| `grid` | 9: all the combinations |
-| `scan` | `points` of the yaml, spread evenly over the lists |
+| Command | In the yaml | Parameter sets simulated |
+|---|---|---|
+| `grid` | `k_on: [0.6, 1.2, 2.4]`<br>`k_off1: [0.35, 0.7, 1.4]` | 9: all the combinations |
+| `scan` | `k_on: [0.05, 3, log]`<br>`k_off1: [0.04, 3, log]` | `points` of the yaml, spread evenly over the ranges |
 
 A scan covers many parameters with a few thousand sets, where a grid would need billions.
 
@@ -38,10 +34,14 @@ Try a scan quickly, with 16 sets of 50 cells:
 NAME=quick POINTS=16 EXTRA="-n 50" bash bash/run_local.sh config/scan/Lys2_LY.yaml
 ```
 
-Results go to `outputs/<command>/<yaml name>/`, or `outputs/<command>/<NAME>/`. Give a quick try its
-own `NAME`: otherwise the full run would find its sets already finished and skip them.
+Results go to `outputs/<command>/<yaml name>/`, or `outputs/<command>/<NAME>/`.
 
 If a run is interrupted or a set fails, launch the same command again: it runs only what is missing.
+**One folder is one study**: if the yaml, the genome or the bins changed, sherpa stops and says what
+differs. Give the new one, or a quick try, its own `NAME`. Only two things may change:
+
+- `points` and `block` in `scan:`, to extend a study with `block: 1`
+- the figures: `format`, `traj` and `list` in `plots:`
 
 ### The same with `sherpa`
 
@@ -141,6 +141,7 @@ The merged folder is ready for [analysis.md](analysis.md).
 
 ```
 outputs/run/Lys2_LY/
+  config.yaml                 the yaml, and what it was made with: version, genome, map, bins
   parameters_space.tsv        the parameter sets
   completed_datasets.tsv      those that are finished
   <uid>/                      one folder per parameter set
@@ -148,7 +149,18 @@ outputs/run/Lys2_LY/
     records/aggregated/       the numbers behind them
 ```
 
-The `uid` is the identifier of a parameter set: same parameters, same uid.
+The `uid` is the identifier of a parameter set: same parameters, same uid, in any command. It leaves
+out `n_cells`, `seed_zero` and `dump_every`, and does not know the filament, the donors, the genome
+or the bins. These are in `config.yaml`, which sherpa compares before it puts simulations together:
+
+| Command | Must be the same | May differ |
+|---|---|---|
+| the same `NAME` again | everything | `points` and `block`, the figures |
+| `merge` | everything but the parameters of the uid | those parameters |
+| `combine` | version, map, bins, k-mer size, `scan: values` | filament, donors, genome, `n_cells` |
+| `compare` | the donor and the data; it only warns about the rest | |
+
+`config.yaml` can be given to `-y`: with the same genome and kmerus, it gives the same results again.
 
 | File in `records/aggregated/` | Content |
 |---|---|

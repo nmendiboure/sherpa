@@ -4,9 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sherpa"
-version = "2.0.0"
 description = "Stochastic Homology Exploration and Recognition Pathway Analysis"
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "version"]
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -43,4 +42,5 @@ testpaths = ["tests"]
 pythonpath = ["src", "tests"]
 
 [tool.setuptools.dynamic]
+version = {attr = "sherpa.__version__"}
 dependencies = {file = "requirements.txt"}

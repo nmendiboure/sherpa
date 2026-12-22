@@ -119,6 +119,20 @@ Only in `config/scan/`.
 |---|---|---|
 | `points` | 8192 | number of parameter sets, a power of 2 |
 | `block` | 0 | 1 = the next 8192 sets, to extend a finished scan |
+| `values` | 16 | number of values of each parameter that varies |
+
+| A parameter in a scan | Its values |
+|---|---|
+| `k_on: [0.05, 3, log]` | 16 from 0.05 to 3, each 1.31 times the one before: 0.05, 0.0657, 0.0863… |
+| `l_commit: [12, 36, linear]` | 16 from 12 to 36, evenly spaced, rounded to whole numbers |
+| `mm_gap_rad51: [0, 9, linear]` | 10: there is no other whole number |
+| `frags_on_move: [drop, keep]` | 2: a category keeps its list |
+
+Use `log` for what spans orders of magnitude, such as the rates. With a power of 2, every value gets
+the same number of sets: 8192 / 16 = 512. The values drawn are in `parameters_space.tsv`.
+
+**Keep the same `values` and the same ranges** in the scans you want to `combine`: otherwise they have
+almost no set in common.
 
 ## Filament and donors
 

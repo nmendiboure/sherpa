@@ -41,7 +41,7 @@ def test_cells_replaces_the_number_of_the_yaml(run, make_config):
     assert sim.name == simulations(full)[0].name
     assert len(cell_files(sim)) == 2
     assert read_table(short / "parameters_space.tsv")["n_cells"].tolist() == [2]
-    assert "n_cells: 2" in (short / "run.yaml").read_text()
+    assert "n_cells: 2" in (short / "config.yaml").read_text()
 
 
 def test_tmpdir_works_elsewhere_and_brings_back_an_archive(run, make_config, tmp_path):
@@ -64,6 +64,9 @@ def test_a_job_needs_the_name_of_its_study(make_config, tiny_genome, tmp_path):
 @pytest.mark.parametrize("change, message", [
     ({"without": "k_off2"}, "missing: k_off2"),
     ({"k_onn": 1.0}, "unknown: k_onn"),
+    ({"seed_zero": [1, 2]}, "seed_zero: one value"),
+    ({"k_on": [1, 2, "log"]}, "k_on: .* is for `sherpa scan`"),
+    ({"scan": {"points": 8, "values": 16}}, "is the yaml of a scan"),
     ({"frags_on_move": "Keep"}, "frags_on_move must be"),
     ({"dump_every": 45}, "dump_every .* not a multiple"),
     ({"n_hours": 1.99}, "n_hours .* not a multiple"),

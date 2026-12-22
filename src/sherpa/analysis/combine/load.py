@@ -20,6 +20,8 @@ import pandas as pd
 import yaml
 
 import sherpa.analysis.io.batch as io_batch
+from sherpa.design import NOT_IN_UID, PARAM_TYPES
+from sherpa.records.config import check_combinable, read_config
 
 # the observables a calibration can score, in the order every table uses them
 CHANNELS = ("dlc", "dle", "4c2h", "4c4h")
@@ -44,6 +46,7 @@ class CalibView:
     dof: Dict[str, int]
     record: dict                       # its calibration.yaml
     design: pd.DataFrame               # the batch's theta table (uid + parameters)
+    config: dict                       # its config.yaml: filament, donors, made_with
     sim_dirs: Dict[str, str] = field(default_factory=dict)
 
     def tag(self, obs: str) -> str:
@@ -86,7 +89,7 @@ def load_calibration(calib_dir) -> CalibView:
                      filament=str(filament), donor=str(donor), observables=observables,
                      scores=scores[["uid"] + [f"d_{k}" for k in observables]],
                      thresholds={k: thresholds[k] for k in observables}, dof=dof, record=record,
-                     design=design, sim_dirs=sim_dirs)
+                     design=design, config=read_config(batch), sim_dirs=sim_dirs)
 
 
 def _assign_labels(views: List[CalibView], labels) -> None:
@@ -121,10 +124,21 @@ def load_all(calib_dirs: Sequence, labels=None) -> List[CalibView]:
     if len(set(qs.values())) > 1:
         raise ValueError(f"the calibrations use different acceptance quantiles {qs}: their "
                          f"thresholds are not the same test")
+    for v in views[1:]:
+        check_combinable(views[0].config, v.config, f"{views[0].label} and {v.label}")
     for v in views:
         log("INFO", v.label, f"{v.calib.parent.name}/{v.calib.name} · {len(v.scores)} theta · "
                              f"observables {v.observables} · donor {v.donor}")
     return views
+
+
+def _fixed_values_that_differ(views: Sequence[CalibView]) -> str:
+    """Why no uid is common: the parameters that hold one value in a batch and another elsewhere."""
+    levels = {p: [sorted(v.design[p].unique()) for v in views] for p in PARAM_TYPES
+              if p not in NOT_IN_UID and all(p in v.design for v in views)}
+    return ", ".join(f"{p} ({' / '.join(', '.join(map(str, x)) for x in values)})"
+                     for p, values in levels.items()
+                     if any(len(x) == 1 for x in values) and any(x != values[0] for x in values))
 
 
 def join(views: Sequence[CalibView], *, min_common: int
@@ -143,9 +157,9 @@ def join(views: Sequence[CalibView], *, min_common: int
                           for b, ub in list(zip(views, uids))[i + 1:])
         raise ValueError(
             f"only {len(common)} theta are simulated in every batch (need >= {min_common}). "
-            f"Per batch: {sizes}; pairwise: {pairs}. The batches were most likely drawn from "
-            f"different designs (another seed_zero, other grids or fixed values): run every "
-            f"construct from ONE `parameters` block so the same theta are simulated in each")
+            f"Per batch: {sizes}; pairwise: {pairs}. Fixed values that differ: "
+            f"{_fixed_values_that_differ(views) or 'none, so another seed_zero or other lists'}. "
+            f"Run every construct from ONE `parameters` block, so the same theta are in each")
     smallest = min(sizes.values())
     if len(common) < 0.5 * smallest:
         log("WARN", "CMB", f"{len(common)} common theta out of {sizes}: under half of the "

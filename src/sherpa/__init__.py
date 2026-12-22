@@ -11,6 +11,5 @@ Layout:
     kmerization.py  the kmerus a run searches (k-mer index + Hi-C)
 """
 
-import importlib.metadata
-
-__version__ = importlib.metadata.version("sherpa")
+# pyproject.toml reads it here: the version is the one of the code, whatever was last installed.
+__version__ = "2.0.0"

@@ -17,8 +17,8 @@ SRC = Path(__file__).parents[1] / "src"
 def test_the_jobs_of_a_scan(run, make_config, tmp_path):
     """8 points in two jobs, each in its folder: the points 0 to 3 and 4 to 7, no parameter set in
     common. sobol_design.json gives the next block, merge joins the jobs."""
-    fine = [round(0.5 + i / 100, 2) for i in range(100)]              # no two points on one value
-    config = make_config(k_on=fine, k_dloop=fine, n_cells=1, scan={"points": 8, "block": 0})
+    config = make_config(k_on=[0.5, 2, "log"], k_dloop=[0.5, 2, "log"], n_cells=1,
+                         scan={"points": 8, "block": 0, "values": 100})
     for job in ("1/2", "2/2"):
         batch = run(config, "--job", job, command="scan")
     designs = [json.loads((batch / job / "sobol_design.json").read_text()) for job in ("job_1", "job_2")]

@@ -12,8 +12,6 @@ and its parameters do not change.
 
 - **Same seed, other cells.** The random numbers are not drawn in the same order: only the averages
   are the same.
-- **Do not complete an old batch with this version** (same `-o` and `-N`): the `uid` does not change,
-  so old and new cells would be mixed without a warning.
 - The first run compiles the engine (about 15 s), the next ones read it from the disk. The log gives
   the signature of the code.
 - The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
@@ -81,6 +79,31 @@ One option has the same name and the same meaning in every command.
 - `*_mi_aggr.npz`: `mi_cell_steps` becomes `time_in_mi`, in s.
 - The window of `convolution_4c` is centred, and no longer runs over the next chromosome.
 - The saved DLC is never smoothed: `smoothing_dlc` only changes the figure.
+
+### Ranges in the scans
+
+- A scan gives the range of a parameter, not its values: `k_on: [0.05, 3, log]`, or `linear`.
+  `values: 16` in `scan:` says how many, the same for all. Categories keep their list.
+- The six yamls of `config/scan/` have the same bounds as before, with other values in between: their
+  `uid` change. Before, a parameter had 9 to 24 values, which biased the importances by up to 15 %.
+- A list of numbers is refused in a scan, and the yaml of a scan in `run` and `grid`.
+
+### One folder, one study
+
+The `uid` only names the parameters of the model. With the same `-N`, another filament, `n_cells` or
+`seed_zero` was taken for a study already finished, and nothing was simulated.
+
+- **`config.yaml`** in every batch: the yaml, comments kept, and a block `made_with:` (version, genome,
+  Hi-C map, bins, k-mer size). It replaces the copy under the name of the yaml.
+- The same `-N` with anything else changed is **refused**, and the message names what differs. A
+  refused yaml writes nothing. A batch of 1.x cannot be completed.
+- `merge` and `combine` compare the same file: other bins, map or version are refused. `compare` warns.
+- `merge` prefers the copy that is finished when a simulation is in two batches.
+- `scan: block: 1` under the same `-N` keeps the first block in the tables.
+- The `uid` of a set is the same in `run`, `grid` and `scan`, and for `2` or `2.0`. **The `uid` of a
+  `sherpa run` without a list changes**, and so do its random numbers; not those of grids.
+- One value only for `n_cells`, `seed_zero`, `dump_every`, `dt` and `n_hours`: a list is refused.
+- Without `-N`, the folder is `<yaml>_<date>`.
 
 ### Removed
 

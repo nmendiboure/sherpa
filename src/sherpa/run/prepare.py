@@ -6,13 +6,13 @@ instead of in every cell.
 
 import os
 import re
-import shutil
-from os.path import basename, join
+from os.path import basename, exists, join
 from typing import NamedTuple
 
 import numpy as np
 import yaml
 
+import sherpa
 import sherpa.design as design
 import sherpa.kmerization as km
 import sherpa.model.donor as dn
@@ -20,7 +20,9 @@ import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 from sherpa.model.engine.bridge import to_inputs
+from sherpa.model.engine.compiler import signature
 from sherpa.records.aggregate import plot_windows
+from sherpa.records.config import check_resumable, write_config
 
 PLOT_FORMATS = ("pdf", "png", "svg", "jpeg", "tiff", "eps")
 # The keys of `plots: traj:` and `plots: aggr:`, then those that may be left out
@@ -49,21 +51,16 @@ def _log(tag: str, message: str) -> None:
 # ----------------------------------------------------------------------
 # The yaml
 # ----------------------------------------------------------------------
-def _override_n_cells(yaml_data: dict, cells: int, batch_yaml: str) -> None:
-    """--cells: run `cells` cells per simulation instead of the yaml's n_cells. The copy of the
-    yaml in the batch says so too, comments kept. n_cells is not part of the uid."""
+def _set_n_cells(text: str, cells: int) -> str:
+    """--cells: `cells` cells per simulation instead of the yaml's n_cells, comments kept."""
     if cells < 1:
         raise ValueError(f"--cells must be >= 1 (got {cells})")
-    yaml_data["parameters"]["n_cells"] = cells
-    with open(batch_yaml, encoding="utf-8") as fh:
-        text = fh.read()
     text, n = re.subn(r"^(\s*n_cells:\s*)[^#\n]*?(\s*(#.*)?)$", rf"\g<1>{cells}\g<2>", text,
                       count=1, flags=re.M)
     if n == 0:
-        raise ValueError(f"no n_cells line in {batch_yaml}")
-    with open(batch_yaml, "w", encoding="utf-8") as fh:
-        fh.write(text)
+        raise ValueError("no n_cells line in the yaml")
     _log("INFO", f"--cells: {cells} cells per simulation instead of the yaml's")
+    return text
 
 
 def _compare_keys(section: str, given, required, optional=()) -> None:
@@ -83,6 +80,27 @@ def _check_keys(yaml_data: dict) -> None:
     if yaml_data["plots"]["format"] not in PLOT_FORMATS:
         raise ValueError(f"plots: format: must be one of {', '.join(PLOT_FORMATS)}, "
                          f"got {yaml_data['plots']['format']!r}")
+
+
+def _check_single(params: dict) -> None:
+    """The cells of a batch share their clock, their number and their seed."""
+    lists = [k for k in ("n_hours", "dt", *design.NOT_IN_UID) if isinstance(params[k], list)]
+    if lists:
+        raise ValueError(f"{', '.join(lists)}: one value, not a list. For several, run several "
+                         f"batches (-N).")
+
+
+def _scan_ranges(yaml_data: dict) -> dict:
+    """The yaml with the values of each range, if it is the yaml of a scan."""
+    params = yaml_data["parameters"]
+    if "scan" not in yaml_data:
+        ranges = [k for k, v in params.items() if design.is_range(v)]
+        if ranges:
+            raise ValueError(f"{', '.join(ranges)}: [min, max, scale] is for `sherpa scan`, with a "
+                             f"`scan:` block. Elsewhere, write the values.")
+        return yaml_data
+    _compare_keys("scan", yaml_data["scan"], ("values",), ("points", "block"))
+    return {**yaml_data, "parameters": design.scan_values(params, yaml_data["scan"]["values"])}
 
 
 def _check_moves(params: dict) -> None:
@@ -140,9 +158,23 @@ def _check_onset(params: dict, filament_size: int) -> None:
 # ----------------------------------------------------------------------
 # The genome and the filament
 # ----------------------------------------------------------------------
-def _load_genome(fasta: str, kmerus: km.Kmerus) -> gn.Genome:
+def _made_with(fasta: str, kmerus: km.Kmerus) -> dict:
+    """What the command line gives and the yaml does not say."""
+    return {
+        "sherpa": sherpa.__version__,
+        "engine": signature(),
+        "genome": basename(fasta),
+        "genome_sha1": km.sha1_file(fasta),
+        "hic_map": kmerus.meta["mcool"]["file"],
+        "balanced": kmerus.meta["balanced"],
+        "bin_size": kmerus.bin_size,
+        "ksize": kmerus.ksize,
+    }
+
+
+def _load_genome(fasta: str, sha1: str, kmerus: km.Kmerus) -> gn.Genome:
     """The genome, on the bins of the kmerus. The bins without any contact are blacklisted."""
-    if km.sha1_file(fasta) != kmerus.meta["fasta"]["sha1"]:
+    if sha1 != kmerus.meta["fasta"]["sha1"]:
         _log("WARN", f"{fasta} differs from the fasta the kmerus was built on "
                      f"({kmerus.meta['fasta']['file']})")
     no_contact = list(np.where(np.all(kmerus.hic == 0., axis=0))[0])
@@ -168,17 +200,19 @@ def _make_filament(yaml_data: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.
 # ----------------------------------------------------------------------
 def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
                    cells: int | None = None) -> Inputs:
-    """Create the batch folder with its copy of the yaml, check the parameters and build what the
-    cells share. `cells` replaces the yaml's n_cells."""
-    os.makedirs(batch_dir, exist_ok=True)
-    shutil.copy(yaml_path, batch_dir)
+    """Check the yaml, build what the cells share, then create the batch folder with its
+    config.yaml. `cells` replaces the yaml's n_cells."""
     with open(yaml_path, encoding="utf-8") as fh:
-        yaml_data = yaml.safe_load(fh)
+        text = fh.read()
     if cells is not None:
-        _override_n_cells(yaml_data, cells, join(batch_dir, basename(yaml_path)))
+        text = _set_n_cells(text, cells)
+    yaml_data = yaml.safe_load(text)
+    copied_from = yaml_data.pop("made_with", None)          # the yaml is the config.yaml of a batch
 
-    params = yaml_data["parameters"]
     _check_keys(yaml_data)
+    _check_single(yaml_data["parameters"])
+    as_written, yaml_data = yaml_data, _scan_ranges(yaml_data)
+    params = yaml_data["parameters"]
     _check_moves(params)
     grid = kn.build_time_grid(params)
     _log("INFO", f"{grid.n_hours} h: {grid.n_steps} steps of {grid.dt} s, "
@@ -189,7 +223,15 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
     kmerus = km.Kmerus(kmerus_path)
     _log("INFO", f"K-mers of {kmerus.ksize} nt, bins of {kmerus.bin_size} bp")
     plot_windows(yaml_data["plots"]["aggr"], grid, kmerus.bin_size)
-    genome = _load_genome(fasta, kmerus)
+    made_with = _made_with(fasta, kmerus)
+    if copied_from:
+        for key in (k for k in made_with if made_with[k] != copied_from.get(k)):
+            _log("WARN", f"{yaml_path} was made with {key} {copied_from.get(key)}, now "
+                         f"{made_with[key]}: the results may differ")
+    if exists(join(batch_dir, "parameters_space.tsv")):
+        check_resumable(batch_dir, {**as_written, "made_with": made_with})
+
+    genome = _load_genome(fasta, made_with["genome_sha1"], kmerus)
     filament = _make_filament(yaml_data, kmerus, genome)
     genome.set_intra_bins(filament.dsb_bin_id)
     donors = [dn.make_donor(i, conf, genome, kmerus.ksize)
@@ -197,4 +239,7 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
     # which donor each (site, locus) pair lands in, read once for the whole run
     filament.bind_donors(donors, genome.bins_names)
     filament.engine_inputs = to_inputs(filament, genome)
+
+    os.makedirs(batch_dir, exist_ok=True)
+    write_config(batch_dir, text, made_with)
     return Inputs(yaml_data, kmerus_path, genome, filament, donors, batch_dir)

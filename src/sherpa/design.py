@@ -125,34 +125,16 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 # ----------------------------------------------------------------------------
 # The uid of a parameter set
 # ----------------------------------------------------------------------------
-# Not in the uid: they do not change the model.
-_UID_IGNORE_KEYS = {
-    "n_cells",
-    "seed_zero",
-    "dump_every",
-    "ksize",
-    "binning",
-}
+# They do not change the model: a batch has one value of each, checked by records/config.py.
+NOT_IN_UID = ("n_cells", "seed_zero", "dump_every")
 
 
-def get_unique_hashuid(data: dict, used: set | None = None) -> str:
-    """16 hex characters (64 bits) derived from `data`, unique within `used` if it is given.
-    """
-    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items()))
-    uid = hashlib.sha256(data_string.encode()).hexdigest()[:16]
-
-    if used is not None:
-        while uid in used:
-            data_string += "_"
-            uid = hashlib.sha256(data_string.encode()).hexdigest()[:16]
-        used.add(uid)
-    return uid
-
-
-def parameters_uid(params: dict, used: set = None) -> str:
-    """The uid of a parameter set: same model parameters, same uid."""
-    return get_unique_hashuid({k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS},
-                              used=used)
+def parameters_uid(params: dict) -> str:
+    """16 hex characters. Same model parameters, same uid: 22 or 22.0, in any order, for any
+    filament and in any command."""
+    values = {k: _sanitize_param(k, v) for k, v in params.items() if k not in NOT_IN_UID}
+    return hashlib.sha256("".join(sorted(f"{k}:{v}" for k, v in values.items())).encode()
+                          ).hexdigest()[:16]
 
 
 def uid_to_seed_int(uid: str) -> int:
@@ -216,6 +198,50 @@ class _Design:
             return None
         self.uids.add(uid)
         return {**self.data, "parameters": params}
+
+
+# ----------------------------------------------------------------------------
+# The values of a scan
+# ----------------------------------------------------------------------------
+SCALES = ("linear", "log")
+
+
+def is_range(value) -> bool:
+    """[min, max, linear] or [min, max, log]."""
+    return isinstance(value, list) and len(value) == 3 and value[2] in SCALES
+
+
+def range_values(low: float, high: float, scale: str, n: int) -> list[float]:
+    """n values from low to high, both included: equal steps (linear) or equal ratios (log). They
+    are rounded to 3 digits, more if two of them became the same."""
+    spread = np.geomspace if scale == "log" else np.linspace
+    inside = spread(low, high, n)[1:-1]
+    for digits in range(3, 16):
+        values = [float(low), *(float(f"{v:.{digits}g}") for v in inside), float(high)]
+        if len(set(values)) == n:
+            break
+    return values
+
+
+def scan_values(params: dict, n: int) -> dict:
+    """The parameters of a scan, each range replaced by its n values. A whole number has at most
+    one value per integer. A category (text, true or false) keeps its list."""
+    if not isinstance(n, int) or n < 2:
+        raise ValueError(f"scan: values: must be a whole number >= 2 (got {n})")
+    out = dict(params)
+    for key, given in params.items():
+        if not isinstance(given, list) or PARAM_TYPES[key] in (bool, str):
+            continue
+        if not is_range(given):
+            raise ValueError(f"{key}: in a scan, write [min, max, linear] or [min, max, log], "
+                             f"got {given}. For chosen values: `sherpa grid`.")
+        low, high, scale = float(given[0]), float(given[1]), given[2]      # yaml reads 1e-3 as a text
+        if not low < high or (scale == "log" and low <= 0):
+            raise ValueError(f"{key}: {given}: min must be below max, and above 0 in log")
+        out[key] = range_values(low, high, scale, n)
+        if PARAM_TYPES[key] is int:
+            out[key] = sorted({round(v) for v in out[key]})
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -290,7 +316,7 @@ def run_sets(data: dict) -> list[dict]:
     fixed, lists = _split_params(data)
     if not lists:
         return [data]
-    if len({len(v) for k, v in lists.items() if k not in _UID_IGNORE_KEYS}) > 1:
+    if len({len(v) for v in lists.values()}) > 1:
         raise ValueError("`sherpa run` matches the lists one to one: they must have the same length")
     design = _Design(data, fixed)
     sets = [design.make(dict(zip(lists, values))) for values in zip(*lists.values())]
@@ -316,6 +342,8 @@ def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
         if n_total % n_jobs == job - 1:
             sets.append(new)
         n_total += 1
+    if n_jobs > n_total:
+        raise ValueError(f"{n_jobs} jobs for {n_total} combinations: at most {n_total} jobs")
     print(f"[CMD] :: [INFO ] : job {job}/{n_jobs}: {len(sets)} of the {n_total} combinations")
     return sets
 

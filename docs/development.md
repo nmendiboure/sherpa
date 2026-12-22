@@ -28,6 +28,7 @@
 | the figures of a simulation | `records/figures.py`, `plots/` |
 | what is checked in the yaml | `run/prepare.py` |
 | which sets a job runs, which are done | `run/plan.py` |
+| what may differ between simulations put together | `records/config.py` |
 | the names of the files and folders | `records/layout.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
@@ -114,6 +115,7 @@ written.
 | `test_results.py` | the numbers: stored result, Python engine, clock |
 | `test_workers.py` | the same results whatever the workers |
 | `test_failures.py` | a cell that fails, a worker killed, a run started again |
+| `test_identity.py` | the uid, what can be resumed, merged and combined |
 | `test_study.py` | jobs, archives, merge, importance |
 | `test_figures.py` | the figures of a simulation |
 | `test_engine.py` | the engine, event by event |

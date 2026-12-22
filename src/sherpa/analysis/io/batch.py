@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 import pandas as pd
-import yaml
 
 import sherpa.analysis.io.loader as loader
 import sherpa.design as design
 from sherpa.design import code_categories
+from sherpa.records.config import read_config
 
 
 def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:
@@ -52,15 +52,12 @@ def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List
     if (batch_dir / "manifest.tsv").is_file():
         sim_dirs = _merged_sim_dirs(batch_dir)
         df_params = code_categories(pd.read_csv(batch_dir / "completed_datasets.tsv", sep="\t", dtype={"uid": str}))
-        cfg_path = batch_dir / "config.yaml"
     else:
-        params_path, yaml_path, avail = loader.scan_batch_dir(batch_dir)
+        params_path, avail = loader.scan_batch_dir(batch_dir)
         sim_dirs = {u: str(batch_dir / u) for u in avail}
         df_params = code_categories(pd.read_csv(params_path, sep="\t", dtype={"uid": str}))
-        cfg_path = Path(yaml_path)
 
-    with open(cfg_path, encoding="utf-8") as f:
-        cfg = yaml.safe_load(f)
+    cfg = read_config(batch_dir)
     filament = cfg["filament"]["name"]
     donors = [d["name"] for d in cfg.get("donors", [])]
     n_cells = int(df_params["n_cells"].iloc[0]) if ("n_cells" in df_params.columns and len(df_params)) else 0

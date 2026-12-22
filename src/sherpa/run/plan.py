@@ -23,29 +23,28 @@ class Plan(NamedTuple):
     completed_path: str       # completed_datasets.tsv
 
 
-def _completed(path: str, uids: list[str]) -> set[str]:
-    """The uids of the plan that a former run of the same command finished."""
-    if not exists(path):
-        return set()
-    return set(pd.read_csv(path, sep="\t", dtype={"uid": str})["uid"]) & set(uids)
+def _read(path: str) -> pd.DataFrame:
+    return pd.read_csv(path, sep="\t", dtype={"uid": str})
 
 
 def write_plan(batch_dir: str, datasets: list[dict], ksize: int, binning: int) -> Plan:
-    """Name the parameter sets and write the two tables. The same command again on the same
-    batch resumes it: the sets already completed are left out of the plan."""
-    used: set[str] = set()
-    uids = [parameters_uid(d["parameters"], used) for d in datasets]
+    """Name the parameter sets and write the two tables. On a batch that exists, the sets already
+    completed are left out, and the others are added to the tables (another block of a scan)."""
+    uids = [parameters_uid(d["parameters"]) for d in datasets]
     table = pd.DataFrame([{"uid": uid, **d["parameters"], "ksize": ksize, "binning": binning}
                           for uid, d in zip(uids, datasets)])
-    table = table.sort_values(by="uid").reset_index(drop=True)
-    table.to_csv(join(batch_dir, "parameters_space.tsv"), sep="\t", index=False)
-
+    space_path = join(batch_dir, "parameters_space.tsv")
     completed_path = join(batch_dir, "completed_datasets.tsv")
-    done = _completed(completed_path, uids)
+    if exists(space_path):
+        table = pd.concat([_read(space_path), table]).drop_duplicates(subset="uid")
+    table = table.sort_values(by="uid").reset_index(drop=True)
+    table.to_csv(space_path, sep="\t", index=False)
+
+    done = set(uids) & set(_read(completed_path)["uid"]) if exists(completed_path) else set()
     if done:
         print(f"[CMD] :: [INFO ] : resuming {batch_dir}: {len(done)} parameter sets already "
               f"completed, {len(uids) - len(done)} to run", flush=True)
-    else:
+    if not exists(completed_path):
         table.head(0).to_csv(completed_path, sep="\t", index=False)
     left = [i for i, uid in enumerate(uids) if uid not in done]
     return Plan([datasets[i] for i in left], [uids[i] for i in left], table, completed_path)

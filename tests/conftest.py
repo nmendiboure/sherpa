@@ -113,16 +113,18 @@ def tiny_genome(tmp_path_factory):
 def make_config(tmp_path, tiny_genome):
     """make_config(k_on=2, plots={"list": ["ecdf"]}) -> the path of a yaml for the tiny genome.
 
-    without: a parameter to leave out. plots: keys of `plots: aggr:`. The parameters come last."""
+    without: a parameter to leave out. plots, filament: keys to change in `plots: aggr:` and
+    `filament:`. The parameters come last."""
     def _make(name="run.yaml", *, without=None, plots=None, plot_format="png", donors=None,
-              scan=None, **parameters):
+              filament=None, scan=None, **parameters):
         params = {**PARAMETERS, **parameters}
         params.pop(without, None)
         config = {
             "parameters": params,
             "plots": {"format": plot_format, "traj": {"n": 0, "list": []},
                       "aggr": {**AGGR, **(plots or {})}},
-            "filament": {"name": "TINY", "sequence": tiny_genome["filament"], "dsb_pos": DSB_POS},
+            "filament": {"name": "TINY", "sequence": tiny_genome["filament"], "dsb_pos": DSB_POS,
+                         **(filament or {})},
             "donors": donors or [DONOR],
         }
         if scan:

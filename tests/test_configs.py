@@ -38,7 +38,7 @@ def load(path):
 
 
 def swept(path):
-    """{parameter: its values} for the lists of the yaml."""
+    """{parameter: its values, or its range in a scan} for the lists of the yaml."""
     return {k: v for k, v in load(path)["parameters"].items() if isinstance(v, list)}
 
 
@@ -57,6 +57,7 @@ def test_sherpa_accepts_it(path):
     """What `sherpa run` checks before its first cell, with every size of bins in use."""
     data = load(path)
     prepare._check_keys(data)
+    data = prepare._scan_ranges(data)
     prepare._check_moves(data["parameters"])
     for bin_size in (1_000, 5_000, 20_000):
         plot_windows(data["plots"]["aggr"], build_time_grid(data["parameters"]), bin_size)
@@ -99,10 +100,10 @@ def test_only_a_scan_has_a_scan_block(path):
     assert points >= 1 and points & (points - 1) == 0 and block >= 0
 
 
-def test_scans_share_the_same_lists():
+def test_scans_share_the_same_ranges():
     """combine finds the same parameter sets in several scans by their uid."""
-    first, *others = [swept(path) for path in YAMLS if path.parent.name == "scan"]
-    assert all(lists == first for lists in others)
+    first, *others = [(load(path)["scan"], swept(path)) for path in YAMLS if path.parent.name == "scan"]
+    assert all(other == first for other in others)
 
 
 @every_scan

@@ -184,22 +184,17 @@ def load_simulation(uid, batch_dir, filament, donors=None, what=None, strict=Tru
     return _parse_blobs(uid, blobs, smap, requested, donors, strict)
 
 
-def scan_batch_dir(batch_dir) -> Tuple[str, str, List[str]]:
-    """Single (non-merged) extracted batch: locate parameters_space.tsv, the yaml
-    config, and the <uid>/ sim dirs."""
-    params_path = yaml_path = None
+def scan_batch_dir(batch_dir) -> Tuple[str, List[str]]:
+    """Single (non-merged) extracted batch: locate parameters_space.tsv and the <uid>/ sim dirs."""
+    params_path = None
     avail: List[str] = []
     with os.scandir(batch_dir) as it:
         for e in it:
             if e.is_file():
                 if e.name == "parameters_space.tsv":
                     params_path = e.path
-                elif e.name.endswith(".yaml") and yaml_path is None:
-                    yaml_path = e.path
             elif e.is_dir() and re.fullmatch(r"[0-9a-f]+", e.name):
                 avail.append(e.name)
     if not params_path:
         raise FileNotFoundError(f"No parameters_space.tsv in {batch_dir}")
-    if not yaml_path:
-        raise FileNotFoundError(f"No .yaml config in {batch_dir}")
-    return params_path, yaml_path, avail
+    return params_path, avail

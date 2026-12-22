@@ -38,10 +38,16 @@ def test_uid_is_the_model_only():
     assert uid != design.parameters_uid({"k_on": 1.3, "k_off1": 0.7})
 
 
-def test_the_same_set_twice_has_two_uids():
-    used = set()
-    uids = {design.parameters_uid({"k_on": 1.2}, used) for _ in range(2)}
-    assert len(uids) == 2 and used == uids
+def test_uid_reads_a_number_not_its_writing():
+    """Else `sherpa run` and `sherpa grid`, which casts its lists, name the same set differently."""
+    fixed = _data(k_on=1, l_commit=20.0, rdh54_blocks_elongation="true")
+    in_a_grid = _data(k_on=[1.0, 2.0], l_commit=20, rdh54_blocks_elongation=True)
+    assert _uids(design.run_sets(fixed)) == _uids(design.grid_sets(in_a_grid)[:1])
+
+
+def test_grid_refuses_more_jobs_than_combinations():
+    with pytest.raises(ValueError, match="4 jobs for 2 combinations: at most 2"):
+        design.grid_sets(_data(k_on=[1.0, 2.0]), job=1, n_jobs=4)
 
 
 # --- the values of a set --------------------------------------------------------
@@ -99,6 +105,40 @@ def test_grid_jobs_are_a_disjoint_cover():
     jobs = [_uids(design.grid_sets(data, k, 3)) for k in (1, 2, 3)]
     assert set.union(*jobs) == _uids(full)
     assert sum(len(p) for p in jobs) == len(full)
+
+
+# --- the values of a scan ----------------------------------------------------------
+
+def test_a_range_gives_equal_steps_or_equal_ratios():
+    assert design.range_values(0, 3, "linear", 4) == [0, 1, 2, 3]
+    assert design.range_values(0.01, 10, "log", 4) == [0.01, 0.1, 1, 10]
+    assert design.range_values(0.05, 3, "log", 16)[:4] == [0.05, 0.0657, 0.0863, 0.113]
+    assert len(set(design.range_values(100, 100.5, "linear", 16))) == 16      # narrow: more digits
+
+
+def test_scan_values_follow_the_type_of_the_parameter():
+    given = {"k_on": [0.5, 2, "log"], "l_commit": [12, 36, "linear"], "mm_gap_rad51": [0, 9, "linear"],
+             "frags_on_move": ["drop", "keep"], "rdh54_blocks_elongation": [True, False], "k_clip": 0.05}
+    values = design.scan_values(given, 16)
+    assert len(values["k_on"]) == len(values["l_commit"]) == 16
+    assert values["mm_gap_rad51"] == list(range(10))                     # no more integers than that
+    assert all(isinstance(v, int) for v in values["l_commit"])
+    unchanged = ("frags_on_move", "rdh54_blocks_elongation", "k_clip")
+    assert all(values[key] == given[key] for key in unchanged)
+
+
+@pytest.mark.parametrize("given, n, match", [
+    ([0.5, 1, 2], 16, "in a scan, write"),
+    ([0.5, 2], 16, "in a scan, write"),
+    ([0.5, 2, "lin"], 16, "in a scan, write"),
+    ([2, 0.5, "log"], 16, "min must be below max"),
+    ([0, 2, "log"], 16, "above 0 in log"),
+    ([0.5, 2, "log"], 1, "whole number >= 2"),
+    ([0.5, 2, "log"], 16.5, "whole number >= 2"),
+])
+def test_scan_refuses_a_wrong_range(given, n, match):
+    with pytest.raises(ValueError, match=match):
+        design.scan_values({"k_on": given}, n)
 
 
 # --- scan -----------------------------------------------------------------------

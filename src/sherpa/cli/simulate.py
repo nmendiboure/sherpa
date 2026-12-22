@@ -10,6 +10,7 @@ import json
 import os
 from datetime import datetime
 from os.path import join
+from pathlib import Path
 
 import numpy as np
 import yaml
@@ -63,7 +64,8 @@ def _add_execution(p) -> None:
     """Workers and outputs, shared by run, grid and scan."""
     out = p.add_argument_group("execution and outputs")
     out.add_argument("-N", "--name",
-                     help="name of the batch folder in OUTPUT (default: a timestamp)")
+                     help="name of the batch folder in OUTPUT (default: the name of the yaml and "
+                          "the date)")
     out.add_argument("-w", "--workers", type=int, metavar="N",
                      help="number of worker processes (default: one per physical core "
                           "this process may use; 1 runs everything in this process, "
@@ -83,16 +85,20 @@ def _add_execution(p) -> None:
 # ----------------------------------------------------------------------
 # Steps of the commands
 # ----------------------------------------------------------------------
+def _read_yaml(path: str) -> dict:
+    with open(path, encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
+
+
 def _scan_block(args) -> tuple[int, int, int]:
     """(points, block, first point) of a scan, from the `scan:` block of the yaml (points: or -p).
     Checked before anything is written: a wrong number of points or of jobs stops here."""
-    with open(args.yaml, encoding="utf-8") as fh:
-        conf = (yaml.safe_load(fh) or {}).get("scan") or {}
+    conf = _read_yaml(args.yaml).get("scan") or {}
     points = args.points if args.points is not None else conf.get("points")
     block = int(conf.get("block", 0))
     if points is None:
         raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p): add a block "
-                         f"`scan: {{points: 4096, block: 0}}`, points a power of 2")
+                         f"`scan: {{points: 4096, block: 0, values: 16}}`, points a power of 2")
     first, _ = design.sobol_job(int(points), block, *(args.job or (1, 1)))
     return int(points), block, first
 
@@ -169,8 +175,8 @@ class Run(AbstractCommand):
     lists of the same length are matched one to one, so lists of 3 values make 3 sets.
     All the cells form one queue that --workers processes take from: by default one process per
     physical core, and -w 1 runs everything in this process, for a debugger.
-    To draw many parameter sets from the lists of a YAML: `sherpa scan` (Sobol points) or
-    `sherpa grid` (every combination).
+    For every combination of the lists: `sherpa grid`. To spread many sets over ranges:
+    `sherpa scan`.
     """
 
     summary = "run the parameter sets of one YAML, on every core"
@@ -209,12 +215,15 @@ class Run(AbstractCommand):
             raise ValueError(f"--workers must be >= 1 (got {workers})")
         if getattr(args, "job", None) and not args.name:
             raise ValueError("--job needs -N: the jobs of a study share its folder")
+        if args.command != "scan" and "scan" in _read_yaml(args.yaml):
+            raise ValueError(f"{args.yaml} is the yaml of a scan: use `sherpa scan`")
         _check_one_node(args.command, self.job[1])
 
     def prepare(self) -> Inputs:
         """Create the batch folder, OUTPUT/NAME or OUTPUT/NAME/job_K, and load the inputs."""
         args = self.args
-        name = getattr(args, "name", None) or datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+        name = getattr(args, "name", None) or \
+            f"{Path(args.yaml).stem}_{datetime.now():%Y-%m-%d-%H-%M-%S}"
         if getattr(args, "job", None):
             name = join(name, f"job_{self.job[0]}")
         return prepare_inputs(args.yaml, args.fasta, args.kmerus, join(args.output, name),
@@ -252,14 +261,14 @@ class Grid(Run):
 
 class Scan(Run):
     """
-    Explore many parameters at once: spread N parameter sets evenly over the lists of one YAML
-    (Sobol points), n_cells cells each. N is `scan: points:` in the yaml, a power of 2;
+    Explore many parameters at once: spread N parameter sets evenly over the ranges of one YAML,
+    [min, max, log] (Sobol points), n_cells cells each. N is `scan: points:` in the yaml, a power of 2;
     `scan: block: 1` runs the next N sets, to extend a finished scan.
     On a cluster, --job 3/8 runs the third of 8 equal jobs (a power of 2).
-    For every combination of the lists: `sherpa grid`.
+    For every combination of chosen values: `sherpa grid`.
     """
 
-    summary = "explore many parameters: N sets spread over the lists of one YAML (Sobol points)"
+    summary = "explore many parameters: N sets spread over the ranges of one YAML (Sobol points)"
 
     @staticmethod
     def add_arguments(p):
