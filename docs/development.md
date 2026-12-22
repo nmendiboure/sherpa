@@ -21,6 +21,7 @@
 | where a fragment or a D-loop stops | `model/homology.py` |
 | time steps and rounding, DLC capture | `model/kinetics.py` |
 | what a cell records | `model/tracker.py` |
+| the sequences and bins, the donors | `model/genome.py`, `model/donor.py` |
 | DLC, DLE, 4C of a simulation | `records/aggregate.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
@@ -32,6 +33,32 @@ To understand the model, read in this order:
 3. `model/filament.py`: the events, in the order of the steps of model.md.
 
 In the other files, the small functions come first and the main one last.
+
+## The compiled engine
+
+`model/engine/` is the numba version of the model, being built step by step. The simulations still
+run on the Python engine; `tests/test_engine.py` checks that both reach the same state after each
+event. `model/engine/__init__.py` says what each file holds.
+
+Three rules:
+
+- all the numba code stays in `model/engine/`: any change there compiles it again, a change
+  elsewhere would go unnoticed;
+- `@inline` for the small functions, `@allocates` for those that create arrays, `@compiled` for those
+  called from Python (`model/engine/compiler.py`);
+- in a table, set every field at birth: the row still holds the previous fragment.
+
+To put breakpoints in it, turn the compilation off:
+
+```bash
+NUMBA_DISABLE_JIT=1 python -m pytest tests/test_engine.py -k history
+```
+
+To find an index out of an array:
+
+```bash
+NUMBA_BOUNDSCHECK=1 python -m pytest tests/test_engine.py -k history
+```
 
 ## Adding a parameter
 
