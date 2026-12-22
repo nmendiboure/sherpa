@@ -46,8 +46,8 @@ def add_derived(df, n_cells, min_events=200):
     # Fate of one sample (one kon event: ksize nt annealed to a k-mer-identical site). n_koff1
     # and n_dloops are both counts of events over n_kon, so this is a per-sample budget and not
     # a per-cell one. A sample the filament neither releases via koff1 nor matures into a
-    # D-loop is cleared when it changes bin -- Filament.reset drops every bound fragment on
-    # relocation -- plus a small residue still bound when the run ends.
+    # D-loop is cleared when it changes bin (frags_on_move: drop) -- every bound fragment is
+    # lost on relocation -- plus a small residue still bound when the run ends.
     df["released"] = df["release_frac"]
     df["matured"] = df["dloops_per_cell"] / df["probes_per_cell"]
     df["cleared"] = 1.0 - df["released"] - df["matured"]

@@ -48,8 +48,8 @@ def to_pairs(table, genome) -> Pairs:
 def to_params(rates, **others) -> Params:
     """`others`: the fields of Params that do not come from the Rates."""
     return Params(
-        frag_fates=rates.frag_fates, p_frag_max=rates.p_frag_max, koff2=rates.koff2, s_mm=rates.s_mm,
-        k_clip=rates.k_clip, k_dext=rates.k_dext, dt=rates.time_grid.dt_minutes,
+        frag_fates=rates.frag_fates, p_frag_max=rates.p_frag_max, koff2=rates.koff2,
+        s_mm=rates.s_mm, k_clip=rates.k_clip, k_dext=rates.k_dext, dt=rates.time_grid.dt_minutes,
         l_commit=rates.l_commit, l_flap=rates.l_flap, rdh54_blocks=rates.rdh54_blocks_elongation,
         **others)
 

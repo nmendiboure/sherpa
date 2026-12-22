@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### A compiled engine
+
+The cells now run in numba: 1,200 cells of `Lys2_LY` take 4 s instead of 41 s on 8 cores. The model
+and its parameters do not change.
+
+- **Same seed, other cells.** The random numbers are not drawn in the same order: only the averages
+  are the same.
+- **Do not complete an old batch with this version** (same `-o` and `-N`): the `uid` does not change,
+  so old and new cells would be mixed without a warning.
+- The first run compiles the engine (about 15 s), the next ones read it from the disk. The log gives
+  the signature of the code.
+- The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
+
+How it works: [docs/development.md](docs/development.md).
+
+### The Hi-C map
+
 The Hi-C map was shifted, by up to 12 kb after the rDNA: it was built with the fragments of another
 genome than the one the reads were aligned on. `AD265_AD266_S288c_1kb.mcool` replaces it.
 

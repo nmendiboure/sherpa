@@ -39,13 +39,10 @@ class Tracker(object):
 
     __slots__ = (
         "id",
-        "filament_name",
-        "filament_size",
         "timepoints",
         "capture_every",
         "bins",
         "donors",
-        "donor_to_idx",
         "intra_bins_id",
         "dsb_bin_id",
         "counter",
@@ -73,26 +70,9 @@ class Tracker(object):
         "summary",
     )
 
-    @classmethod
-    def default(cls):
-        """Default constructor"""
-        return cls(
-            cell_id=0,
-            fil_name="",
-            fil_size=2000,
-            tp=10000,
-            capture=10,
-            bins=[],
-            donors=[],
-            intra_bins_id=[],
-            dsb_bin_id=-1,
-        )
-
     def __init__(
         self,
         cell_id: int,
-        fil_name: str,
-        fil_size: int,
         tp: int,
         capture: int,
         bins: list[str],
@@ -102,15 +82,10 @@ class Tracker(object):
     ) -> None:
 
         self.id: int                = cell_id
-        self.filament_name: str     = fil_name
-        self.filament_size: int     = fil_size
         self.timepoints: int        = tp
         self.capture_every: int     = capture
         self.bins: list[str]        = bins
         self.donors: list[str]      = donors
-        # donor_to_idx is the inverse map; -1 (off-target "H") is NOT stored
-        # here on purpose — callers branch on `donor_id >= 0` instead.
-        self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
         self.intra_bins_id: list[int] = intra_bins_id
         self.dsb_bin_id: int          = dsb_bin_id
 
@@ -131,9 +106,6 @@ class Tracker(object):
             "n_kext"   : 0,
             "n_kdext"  : 0,
         }
-
-        for d in donors:
-            self.counter[f"{d}_n_dloops"] = 0
 
         self.mobility: NDArray[uint16] = np.zeros(tp, dtype=uint16)
 

@@ -37,7 +37,8 @@ def _as_choice(value, name: str) -> str:
     """A categorical YAML value (design.CATEGORICAL_LEVELS), lower-cased."""
     v = str(value).strip().lower()
     if v not in design.CATEGORICAL_LEVELS[name]:
-        raise ValueError(f"{name} must be one of {list(design.CATEGORICAL_LEVELS[name])}, got {value!r}")
+        raise ValueError(f"{name} must be one of {list(design.CATEGORICAL_LEVELS[name])}, "
+                         f"got {value!r}")
     return v
 
 
@@ -67,7 +68,6 @@ class Simu:
         # Directories / output locations
         # ------------------------------------------------------------------
         "location",
-        "records_dir",
         "trajs_dir",
         "stats_dir",
         "occup_dir",
@@ -87,7 +87,6 @@ class Simu:
 
         # Time discretization
         "time_grid",
-        "dt_seconds",
         "n_hours",
         "n_timepoints",
 
@@ -102,28 +101,19 @@ class Simu:
         #   after it forms, engine/events.py grow_fragments)
         # ------------------------------------------------------------------
         "k_on",        # 1/min   k-mer association              -> p_on
-        "k_off1",      # 1/min   fragment dissociation          -> koff1 per fragment
-        "k_dloop",     # 1/min   nascent D-loop formation       -> kdloop per fragment
-                       #         (both turned into each fragment's p_off and
-                       #         p_any by Filament.bind_dataset_params)
-                       #         (folds Rad54 engagement and the silent
-                       #         competition with Rdh54 into one rate)
-        "k_off2",      # 1/min   D-loop reversal at l_ref nt     -> koff2 per D-loop
-                       #         (engine/dloop.py, set_fates)
-        "k_dext",      # 1/min   D-loop extension, flat; the extended joint leaves the filament
-        "k_clip",      # 1/min   3' flap clipping of an internal D-loop, before kdext
-                       #         (tail_3p >= l_flap)
+                       #         (the other rates, k_off1, k_dloop, k_off2, k_dext and
+                       #         k_clip, are in Filament.rates)
         "k_stop",      # 1/min   search stop after the first extension -> p_stop (0 = never)
         "p_on",
         "p_stop",
 
         # cis/trans telegraph. Two states, two rates:
-        #   k_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
+        #   k_jump1(t) -> P(leave | in the DSB bin). Destination: ANY bin of
         #                 the genome. NOT constant: the confinement opens as the
-        #                 Rad51 filament grows (see tau_open), so this one is a
+        #                 Rad51 filament grows (see tau_open), so this one is
         #                 computed at each step (engine/events.py, p_jump1).
-        #   k_jump2    -> p_jump2 = P(return | outside). Destination: any bin of
-        #                 the cis window (filament compaction). Constant.
+        #   k_jump2    -> p_jump2 = P(return | outside). Destination: the DSB
+        #                 bin (filament compaction). Constant.
         "k_jump1_max",
         "k_jump2",
         "p_jump2",
@@ -157,8 +147,6 @@ class Simu:
         # Donor-related metadata
         # ------------------------------------------------------------------
         "donors_names",
-        "idx_to_donor",
-        "donor_to_idx",
     )
 
     def __init__(
@@ -188,7 +176,6 @@ class Simu:
         # ------------------------------------------------------------------
         self.genome: gn.Genome = genome
         self.filament: fl.Filament = filament
-        self.tracker: tr.Tracker = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
 
         # ------------------------------------------------------------------
@@ -202,7 +189,6 @@ class Simu:
         # Directories / output locations
         # ------------------------------------------------------------------
         self.location: str = directories["simu"]
-        self.records_dir: str = directories["records"]
         self.trajs_dir: str = directories["trajs"]
         self.stats_dir: str = directories["stats"]
         self.occup_dir: str = directories["occup"]
@@ -217,17 +203,11 @@ class Simu:
 
         # --- Time grid: n_hours + dt (s) -> n_timepoints (derived) ----------
         self.time_grid: kn.TimeGrid = kn.build_time_grid(params)
-        self.dt_seconds: float      = self.time_grid.dt_seconds
         self.n_hours: float         = float(self.time_grid.n_hours)
         self.n_timepoints: int      = self.time_grid.n_timepoints
 
         # --- Rates (1/min) ----------------------------------------------------
         self.k_on: float            = float(params["k_on"])
-        self.k_off1: float          = float(params["k_off1"])
-        self.k_dloop: float         = float(params["k_dloop"])
-        self.k_off2: float          = float(params["k_off2"])
-        self.k_dext: float          = float(params["k_dext"])
-        self.k_clip: float          = float(params["k_clip"])
         self.k_stop: float          = float(params["k_stop"])
         self.k_jump1_max: float     = float(params["k_jump1_max"])
         self.k_jump2: float         = float(params["k_jump2"])
@@ -269,8 +249,6 @@ class Simu:
         # Donor-related metadata
         # ------------------------------------------------------------------
         self.donors_names: list[str] = []
-        self.idx_to_donor: dict[int, str] = {}
-        self.donor_to_idx: dict[str, int] = {}
 
         # ------------------------------------------------------------------
         # Final setup
@@ -324,10 +302,7 @@ class Simu:
         # ------------------------------------------------------------------
         # Donor indexing
         # ------------------------------------------------------------------
-        for donor_idx, donor in enumerate(self.donors):
-            self.donors_names.append(donor.name)
-            self.donor_to_idx[donor.name] = donor_idx
-            self.idx_to_donor[donor_idx] = donor.name
+        self.donors_names = [donor.name for donor in self.donors]
 
         # ------------------------------------------------------------------
         # Genome: which bins are on the broken chromosome
@@ -338,8 +313,6 @@ class Simu:
         # ------------------------------------------------------------------
         self.tracker = tr.Tracker(
             cell_id=self.cell_id,
-            fil_name=self.filament.name,
-            fil_size=self.filament.size,
             tp=self.n_timepoints,
             capture=self.capture_every,
             bins=self.bins_names,
