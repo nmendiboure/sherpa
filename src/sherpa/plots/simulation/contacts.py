@@ -23,10 +23,7 @@ def plot_4c_profiles(
     ymin            : float | None = 1e-6,
     ymax            : float | None = 1e-2,
     plot_format     : str = "png",
-    width           : int = 16,
-    height          : int = 12,
-    dpi             : int = 96,
-    show_points     : bool = False
+    show_points     : bool = False,
 ) -> None:
     """
     Plot stacked 4C-like profiles (one panel per time point) sharing the same X axis,
@@ -65,7 +62,7 @@ def plot_4c_profiles(
     x = np.arange(n_bins)
 
     # Figure: 2 columns (profiles + intra ratio)
-    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    fig = plt.figure(figsize=(16, 12), dpi=96)
     gs = fig.add_gridspec(
         nrows=n_panels + 1, ncols=2,
         height_ratios=[1] * n_panels + [0.08],
@@ -288,24 +285,16 @@ def plot_bins_heatmap(
         filament_name: str,
         plots_dir: str,
         n_hours: float,
-        width: int = 16,
-        height: int = 12,
-        sieve: int | float = 0.,
         log_scale: bool = False,
-        color_scale: str = 'viridis',
         plot_format: str = "png",
-        dpi: int = 192
 ) -> None:
 
     # ---- Prepare matrix ----
     mat = mat.astype(np.float64, copy=False)
 
-    # mask low values
-    mat[mat <= sieve] = np.nan
+    mat[mat <= 0] = np.nan            # nothing there: left white
 
     if log_scale:
-        # optional: ensure strictly positive before log
-        mat[mat <= 0] = np.nan
         with np.errstate(invalid="ignore", divide="ignore"):
             z = np.log10(mat)
         colorbar_label = "log10(counts) nts"
@@ -317,7 +306,7 @@ def plot_bins_heatmap(
     n_y, n_bins = z.shape
 
     # ---- Figure layout ----
-    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    fig = plt.figure(figsize=(16, 12), dpi=192)
     gs = fig.add_gridspec(
         nrows=2,
         ncols=2,
@@ -349,14 +338,14 @@ def plot_bins_heatmap(
             extent=heat_extent,
             aspect="auto",
             interpolation="none",
-            cmap=color_scale,
+            cmap="viridis",
             vmin=vmin,
             vmax=vmax,
         )
     else:
         print(
             f"[plot_bins_heatmap] warning: no finite values left for "
-            f"{filament_name=} {attr=} after sieve={sieve} and log_scale={log_scale}"
+            f"{filament_name=} {attr=}"
         )
 
         im = ax_heat.imshow(
@@ -364,7 +353,7 @@ def plot_bins_heatmap(
             extent=heat_extent,
             aspect="auto",
             interpolation="none",
-            cmap=color_scale,
+            cmap="viridis",
             vmin=0.0,
             vmax=1.0,
         )
@@ -445,5 +434,5 @@ def plot_bins_heatmap(
     plt.subplots_adjust(left=0.10, right=0.9, top=0.92, bottom=0.06)
 
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
-    plt.savefig(output_path, format=plot_format, dpi=dpi)
+    plt.savefig(output_path, format=plot_format)
     plt.close(fig)

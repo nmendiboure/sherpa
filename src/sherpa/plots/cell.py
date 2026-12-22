@@ -20,9 +20,6 @@ def plot_occupancy(
     outdir: str,
     n_hours: float,
     plot_format: str = "pdf",
-    width: int = 16,
-    height: int = 11,
-    dpi: int = 192
 ) -> None:
 
     # ---- Load data ----
@@ -71,7 +68,7 @@ def plot_occupancy(
     norm = BoundaryNorm(boundaries, len(cmap_list))
 
     # ---- Plot ----
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(16, 11), dpi=192)
     plt.gca().set_facecolor('white')
 
     ax.imshow(
@@ -115,7 +112,6 @@ def plot_occupancy(
     fig.savefig(
         output_path,
         format=plot_format,
-        dpi=dpi,
         bbox_inches="tight",
         transparent=False,
     )
@@ -132,15 +128,12 @@ def plot_trajectories(
     dump_every      : float,
     n_hours         : float,
     plot_format     : str = "png",
-    width           : int = 14,
-    height          : int = 12,
-    dpi             : int = 96,
 ) -> None:
     """One curve of a cell. The curve of the bins stops with the search: it can be shorter."""
     os.makedirs(outdir, exist_ok=True)
     mat = np.asarray(mat).ravel()
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
     ax.plot(np.arange(mat.size) * dump_every / 3600, mat, lw=2, color="tab:blue",
             label=f"{filament_name} – cell {cell_id}")
     ax.set_title(f"Trajectory: {filament_name} (cell {cell_id})", fontsize=22, pad=20)

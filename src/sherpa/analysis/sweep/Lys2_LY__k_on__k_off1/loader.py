@@ -46,7 +46,7 @@ def sampling_row(sim: Simulation, donor: str) -> dict[str, float]:
         "fidelity": _ratio(ontarget, ontarget + offtarget),
         "lys2_dloops_per_cell": total("LYS2_n_dloops") / n_cells,
         "dloop_size": mean_of_those_with("avg_dloop_size", "n_dloops"),
-        "dloop_stay_min": mean_of_those_with("avg_dloop_stay", "n_dloops") / 60,
+        "dloop_period_min": mean_of_those_with("avg_dloop_period", "n_dloops") / 60,
         "lys2_dloop_size": mean_of_those_with("LYS2_avg_dloop_size", "LYS2_n_dloops"),
         **first_passages(sim, donor),
     }

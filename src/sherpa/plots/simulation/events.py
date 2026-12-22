@@ -19,9 +19,6 @@ def plot_ecdf_events(
     n_hours: float,
     donor: str | None = None,
     plot_format: str = "png",
-    width: int = 14,
-    height: int = 12,
-    dpi: int = 96,
 ) -> None:
     """
     Plot ECDF curves for key event times.
@@ -65,7 +62,7 @@ def plot_ecdf_events(
     if not curves:
         return
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
 
     color_map = {"association": "blue", "dloop": "red", "dext": "green"}
     label_map = {

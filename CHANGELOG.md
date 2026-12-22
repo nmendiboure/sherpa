@@ -72,8 +72,12 @@ One option has the same name and the same meaning in every command.
   `period` is now `t_disruption` or `t_dext` less `t_creation`: one step shorter than before.
 - `*_summary_stats.tsv.gz`: `n_time_intra`, `n_time_inter`, `n_time_at_dsb` become `time_intra`,
   `time_inter`, `time_at_dsb`; `n_contacts*`, a sum over the records, becomes `nt_in_contact*`, a mean.
-  `<donor>_n_bp_total` is removed.
+  `avg_dloop_stay` becomes `avg_dloop_period`, as in the D-loops table. `<donor>_n_bp_total` is removed.
 - `n_moves` counted one move too many in the cells whose search stops.
+- `importance/metrics_table.tsv`: the times are in s, and every scope (`global`, `ontarget`, `offtarget`,
+  `donor__<name>`) has the same metrics. The time from the first D-loop to the first extension of a
+  donor started from the first D-loop on any donor.
+- Tables of the sweeps: `th__*`, the median times, are in hours.
 - `*_mi_aggr.npz`: `mi_cell_steps` becomes `time_in_mi`, in s.
 - The window of `convolution_4c` is centred, and no longer runs over the next chromosome.
 - The saved DLC is never smoothed: `smoothing_dlc` only changes the figure.

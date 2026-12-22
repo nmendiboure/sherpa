@@ -162,7 +162,6 @@ def test_a_wrong_yaml_is_refused(monkeypatch, tiny_genome, make_config, tmp_path
 
 @pytest.mark.parametrize("change, message", [({"dlc_smoothing": 1}, "unknown: dlc_smoothing"),
                                              ({"smoothing_4c": 100}, "smoothing_4c .* not a multiple"),
-                                             ({"convolution_4c": 4}, "convolution_4c .* not a multiple"),
                                              ({"hours_4c": [1, 3]}, "hours_4c")])
 def test_wrong_plots_are_refused(monkeypatch, tiny_genome, make_config, tmp_path, change, message):
     """Before the first cell, not once everything is simulated."""
@@ -175,6 +174,14 @@ def test_wrong_plots_are_refused(monkeypatch, tiny_genome, make_config, tmp_path
         yaml.safe_dump(conf, fh)
     with pytest.raises(ValueError, match=message):
         run(monkeypatch, tiny_genome, config, tmp_path / "out")
+
+
+def test_the_same_yaml_serves_for_several_sizes_of_bins():
+    from conftest import AGGR, PARAMETERS
+    from sherpa.model.kinetics import build_time_grid
+    from sherpa.records.aggregate import plot_windows
+    grid = build_time_grid(PARAMETERS)
+    assert [plot_windows(AGGR, grid, size)["convolution_4c"] for size in (5_000, 10_000, 20_000)] == [2, 1, 0]
 
 
 def test_dump_every_only_changes_the_curves(monkeypatch, tiny_genome, make_config, tmp_path):

@@ -147,7 +147,6 @@ def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
         pd.to_numeric, errors="coerce")
     for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
         d.loc[d[pcol] < min_p, tcol] = np.nan       # a median over a handful of cells is noise
-        d[tcol] = d[tcol] / 60.0
 
     all_levels = np.sort(d[y].dropna().unique())
     sm = C.cmap_mappable(all_levels)
@@ -196,11 +195,10 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
 def fig_tradeoff(df, x, y, outdir, fmt):
     d = df.dropna(subset=["fidelity", "P__t_1st_dext", "th__t_1st_dext"]).copy()
     d = d[d["P__t_1st_dext"] > 0.05]
-    d["t_h"] = d["th__t_1st_dext"] / 60.0
     fig, axes = C.sheet(2, cbars=2)
     norm = LogNorm(d["probes_per_h"].min(), d["probes_per_h"].max())
     for ax, key, ylab, ttl in ((axes[0], "fidelity", C.FIDELITY, "Fidelity"),
-                               (axes[1], "t_h", C.T_EXT.replace(" among", "\namong"), "Speed")):
+                               (axes[1], "th__t_1st_dext", C.T_EXT.replace(" among", "\namong"), "Speed")):
         sc = ax.scatter(d["P__t_1st_dext"], d[key], c=d["probes_per_h"], norm=norm,
                         cmap=C.CMAP, s=9, linewidths=0, alpha=0.85)
         ax.set_xlabel(C.EXTEND)

@@ -25,7 +25,7 @@ def _speed_range(df, x, y, tcol, pcol, log_y, n_levels=9, min_p=0.05):
     d = df.copy()
     d.loc[d[pcol] < min_p, tcol] = np.nan
     lv = C.levels(np.sort(d[y].dropna().unique()), n_levels)
-    v = pd.concat([d[d[y] == l].groupby(x)[tcol].median() for l in lv]).dropna() / 60.0
+    v = pd.concat([d[d[y] == l].groupby(x)[tcol].median() for l in lv]).dropna()
     return (float(v.max()), float(v.min())) if len(v) else (np.nan, np.nan)
 
 
@@ -43,8 +43,8 @@ def grid_rows(sm, spec, df, n_cells):
     # --- exposure ------------------------------------------------------------------------
     add(f"{tag}f_away_min", df["f_away"].min(), "time away / lifetime, min over the grid")
     add(f"{tag}f_away_max", df["f_away"].max(), "same, max")
-    add(f"{tag}trans_floor", df["trans_contact_frac"].min(), "trans contact fraction of an immobile filament")
-    add(f"{tag}trans_max", df["trans_contact_frac"].max(), "trans contact fraction, max over the grid")
+    add(f"{tag}inter_floor", df["inter_contact_frac"].min(), "inter-chromosomal contact fraction of an immobile filament")
+    add(f"{tag}inter_max", df["inter_contact_frac"].max(), "inter-chromosomal contact fraction, max over the grid")
     add(f"{tag}moves_per_h_max", df["moves_per_h"].max(), "move rate, max over the grid")
 
     # --- outcomes ------------------------------------------------------------------------
@@ -59,7 +59,7 @@ def grid_rows(sm, spec, df, n_cells):
     b = df.loc[df["P__t_1st_dext"].idxmax()]
     add(f"{tag}best_yield", b["P__t_1st_dext"], "max P__t_1st_dext")
     add(f"{tag}best_yield_at", f"{x}={b[x]:g}, {y}={b[y]:g}", "where the yield peaks")
-    add(f"{tag}best_yield_thalf_h", b["th__t_1st_dext"] / 60.0, "t1/2 to extend there, hours")
+    add(f"{tag}best_yield_thalf_h", b["th__t_1st_dext"], "t1/2 to extend there, hours")
 
     # --- invasion quality ----------------------------------------------------------------
     d = FG.with_conv(df)
@@ -95,12 +95,12 @@ def grid_rows(sm, spec, df, n_cells):
         # --- yield vs speed --------------------------------------------------------------
         for lv, sub in FG.yield_speed_series(df, spec):
             i_best = sub["P__t_1st_dext"].idxmax()
-            i_fast = sub["t_h"].idxmin()
+            i_fast = sub["th__t_1st_dext"].idxmin()
             add(f"{tag}ys_{lv:g}_best_yield", sub.loc[i_best, "P__t_1st_dext"],
                 f"best yield at {x}={lv:g}")
             add(f"{tag}ys_{lv:g}_best_yield_kjump2", sub.loc[i_best, y], "kjump2 of that point")
-            add(f"{tag}ys_{lv:g}_best_yield_thalf_h", sub.loc[i_best, "t_h"], "t1/2 of that point, hours")
-            add(f"{tag}ys_{lv:g}_fastest_thalf_h", sub.loc[i_fast, "t_h"], f"fastest t1/2 at {x}={lv:g}")
+            add(f"{tag}ys_{lv:g}_best_yield_thalf_h", sub.loc[i_best, "th__t_1st_dext"], "t1/2 of that point, hours")
+            add(f"{tag}ys_{lv:g}_fastest_thalf_h", sub.loc[i_fast, "th__t_1st_dext"], f"fastest t1/2 at {x}={lv:g}")
             add(f"{tag}ys_{lv:g}_fastest_kjump2", sub.loc[i_fast, y], "kjump2 of that point")
             add(f"{tag}ys_{lv:g}_fastest_yield", sub.loc[i_fast, "P__t_1st_dext"], "yield of that point")
 
@@ -113,9 +113,9 @@ def timecourse_rows(sm, spec, series, dump_every):
         end = float(np.nanmean(tr[-max(1, int(30 * 60 / dump_every)):]))
         t90 = (np.flatnonzero(ok)[np.argmax(tr[ok] >= tr[ok][0] + 0.9 * (end - tr[ok][0]))]
                if ok.any() else np.nan)
-        sm.add(f"{tag}trans_at_8h_{spec['y']}_{lv:g}", end,
-               f"trans contact fraction over the last 30 min, {spec['y']}={lv:g}")
-        sm.add(f"{tag}trans_t90_h_{spec['y']}_{lv:g}", float(t90 * dump_every / 3600),
+        sm.add(f"{tag}inter_at_8h_{spec['y']}_{lv:g}", end,
+               f"inter-chromosomal contact fraction over the last 30 min, {spec['y']}={lv:g}")
+        sm.add(f"{tag}inter_t90_h_{spec['y']}_{lv:g}", float(t90 * dump_every / 3600),
                "time at which 90% of the rise is reached, hours")
 
 

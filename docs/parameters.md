@@ -152,7 +152,8 @@ Only in `config/scan/`.
 centred on each point, whose width is given **on each side**, in s or in bp. 0 is no smoothing.
 `smoothing_4c: 480` averages from 8 min before to 8 min after. The window is cut at the ends of the
 curve and of the chromosomes. It is an average, but for `smoothing_ratio`, a median, which ignores
-the isolated peaks of a ratio. A width must be a multiple of `dump_every`, or of the bin size.
+the isolated peaks of a ratio. A width in s must be a multiple of `dump_every`. `convolution_4c` takes
+the whole bins in its width: 2 bins of 5 kb on each side for 10,000 bp, none with bins of 20 kb.
 
 `smoothing_dlc` and `smoothing_ratio` only change the figures: the saved curves are never smoothed.
 

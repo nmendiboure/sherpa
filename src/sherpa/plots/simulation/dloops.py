@@ -17,15 +17,12 @@ def plot_period_histogram(
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
-    width: int = 14,
-    height: int = 12,
-    dpi: int = 96,
 ) -> None:
 
     if mat.size == 0 or not np.isfinite(mat).any():
         return
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
 
     # Histogram logic
     hist, bin_edges = np.histogram(mat, bins=100)
@@ -87,11 +84,8 @@ def plot_bins_histogram(
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
-    width: int = 14,
-    height: int = 12,
-    dpi: int = 96,
 ) -> None:
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
 
     # Categorical bins logic
     counts = _bin_counts(mat)
@@ -131,11 +125,8 @@ def plot_bins_grouped_histogram(
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
-    width: int = 14,
-    height: int = 12,
-    dpi: int = 96,
 ) -> None:
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
 
     # --- Count occurrences of each bin ---
     counts = _bin_counts(mat)
@@ -232,9 +223,6 @@ def plot_size_histograms(
     plots_dir: str,
     n_bins: int = 100,
     plot_format: str = "png",
-    width: int = 14,
-    height: int = 12,
-    dpi: int = 96,
     shared_xlim: bool = True,
 ) -> None:
     """
@@ -300,7 +288,7 @@ def plot_size_histograms(
             print(f"[plot_size_histograms] No valid data for '{label}' — skipping.")
             continue
 
-        fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+        fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
 
         # Histogram
         hist, bin_edges = np.histogram(group_sizes, bins=n_bins)
@@ -360,5 +348,5 @@ def plot_size_histograms(
             plots_dir,
             f"{filament_name}_dloops_size_{suffix}.{plot_format}",
         )
-        plt.savefig(output_path, format=plot_format, dpi=dpi)
+        plt.savefig(output_path, format=plot_format)
         plt.close(fig)

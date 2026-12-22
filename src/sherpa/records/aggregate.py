@@ -91,8 +91,8 @@ def plot_windows(aggr: dict, grid: kn.TimeGrid, bin_size: int) -> dict:
         # points on each side
         **{key: points_each_side(aggr.get(key, 0), grid.dump_every, f"{key} (s), in dumps")
            for key in ("smoothing_dlc", "smoothing_ratio", "smoothing_4c")},
-        "convolution_4c": points_each_side(aggr["convolution_4c"], bin_size,
-                                           "convolution_4c (bp), in bins"),
+        # the same yaml serves for several sizes of bins: the whole bins in this width
+        "convolution_4c": int(aggr["convolution_4c"] // bin_size),
         "hours_4c": hours,
         "dumps_4c": [kn.times_in(h * 3600, grid.dump_every, "hours_4c (in s), in dumps")
                      for h in hours],

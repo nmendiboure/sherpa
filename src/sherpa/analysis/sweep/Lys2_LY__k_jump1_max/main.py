@@ -66,12 +66,12 @@ def _timecourse(batch, spec, outdir, fmt, sm):
     for level, sim in sims.items():
         contacts, layout = read_npz(sim, f"{batch.filament}_bins_aggr.npz")["contacts"], L.read_layout(sim)
         tot = contacts.sum(axis=1)
-        trans = contacts[:, layout["chroms"] != layout["dsb_chrom"]].sum(axis=1)
-        series[level] = np.where(tot > 0, trans / np.maximum(tot, 1), np.nan)
+        inter = contacts[:, layout["chroms"] != layout["dsb_chrom"]].sum(axis=1)
+        series[level] = np.where(tot > 0, inter / np.maximum(tot, 1), np.nan)
     if not series:
         return []
     SM.timecourse_rows(sm, spec, series, batch.dump_every)
-    return [FG.fig_trans_timecourse(series, spec, outdir, fmt, n_hours=batch.n_hours,
+    return [FG.fig_inter_timecourse(series, spec, outdir, fmt, n_hours=batch.n_hours,
                                     hours_4c=(2, 4, 6, 8))]
 
 
@@ -146,7 +146,7 @@ def _parse_args():
                     help="number of worker processes (default: one per physical core)")
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
     ap.add_argument("--no-heavy", action="store_true",
-                    help="skip trans_timecourse / genome_4c (they read the ~5 MB contact arrays)")
+                    help="skip inter_timecourse / genome_4c (they read the ~5 MB contact arrays)")
     ap.add_argument("--ref-x", type=float, default=None,
                     help=f"reference k_jump1,max slice, overrides REF ({REF['k_jump1_max']:g})")
     ap.add_argument("--ref-y", type=float, default=None,

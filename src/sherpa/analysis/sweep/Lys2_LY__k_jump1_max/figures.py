@@ -14,16 +14,16 @@ from sherpa.analysis.sweep import common as C
 from sherpa.smoothing import smooth
 
 # Every ratio names its denominator. "time away" is a share of the cell's lifetime up to
-# D-loop extension, not of the 8 h window (loader). The dwell time in trans is 1/kjump2 by
+# D-loop extension, not of the 8 h window (loader). The time spent away is 1/kjump2 by
 # construction; the measured `dwell_min` is truncated by the stop at D-loop extension and is never
 # drawn.
 LABELS = {
     "f_away": "Fraction time\naway from DSB",
-    "trans_contact_frac": "fraction of trans contacts",
+    "inter_contact_frac": "fraction of inter-chromosomal contacts",
     "moves_per_h": "moves per hour",
     "dwell_nominal": "Mean excursion duration  $1/k_\\mathrm{jump2}$ (min)",
     "dwell_short": "$1/k_\\mathrm{jump2}$ (min)",
-    "jumps_h": "trans jumps per hour",
+    "jumps_h": "jumps to another chromosome per hour",
 }
 
 # the three knobs of the telegraph, in the order they are always listed
@@ -57,10 +57,10 @@ def _heat(ax, df, spec, metric, **kw):
 # =======================================================================================
 def fig_exposure(df, spec, outdir, fmt):
     fig, axes = C.sheet(3)
-    floor = float(np.nanmin(df["trans_contact_frac"]))
-    # the trans fraction never starts at 0: the DSB bin already has trans contacts in the map
+    floor = float(np.nanmin(df["inter_contact_frac"]))
+    # the inter-chromosomal fraction never starts at 0: the DSB bin already has some in the map
     panels = [("f_away", "Fraction of time\naway from DSB", "", dict(vmin=0.0)),
-              ("trans_contact_frac", "Fraction of\ntrans contacts", "", dict(vmin=floor)),
+              ("inter_contact_frac", "Inter-chromosomal\ncontacts", "", dict(vmin=floor)),
               ("moves_per_h", "Move rate", LABELS["moves_per_h"], dict(log_c=True))]
     for ax, (m, ttl, cbl, kw) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, title=ttl, **kw)
@@ -154,7 +154,6 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
         pd.to_numeric, errors="coerce")
     for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
         d.loc[d[pcol] < min_p, tcol] = np.nan     # a median over a handful of cells is noise
-        d[tcol] = d[tcol] / 60.0
 
     all_levels = np.sort(d[y].dropna().unique())
     sm = C.cmap_mappable(all_levels, log=spec["log_y"])
@@ -240,7 +239,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
 # yield_speed -- the fastest end of a kjump2 sweep is not its highest extension fraction
 # =======================================================================================
 def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
-    """[(x level, table sorted by y with t_h and yield)], four kjump1_max references by default."""
+    """[(x level, table sorted by y with th__t_1st_dext and the yield)], four kjump1_max references by default."""
     x, y = spec["x"], spec["y"]
     d = df[[x, y, "P__t_1st_dext", "th__t_1st_dext"]].apply(pd.to_numeric, errors="coerce")
     if x_levels is None:
@@ -248,7 +247,7 @@ def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
     out = []
     for lv in x_levels:
         sub = d[np.isclose(d[x], lv)].sort_values(y)
-        sub = sub[sub["P__t_1st_dext"] > min_p].assign(t_h=lambda s: s["th__t_1st_dext"] / 60.0)
+        sub = sub[sub["P__t_1st_dext"] > min_p]
         if len(sub) >= 3:
             out.append((float(lv), sub))
     return out
@@ -263,7 +262,7 @@ def fig_yield_speed(df, spec, outdir, fmt):
 
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
     for (lv, sub), mk in zip(series, marks):
-        t_h, p = sub["t_h"].to_numpy(), sub["P__t_1st_dext"].to_numpy()
+        t_h, p = sub["th__t_1st_dext"].to_numpy(), sub["P__t_1st_dext"].to_numpy()
         ax.plot(t_h, p, "-", lw=0.9, color="0.8", zorder=1)
         ax.scatter(t_h, p, c=sub[y], norm=sm.norm, cmap=sm.cmap, marker=mk, s=20,
                    linewidths=0.3, edgecolors="white", zorder=3)
@@ -287,10 +286,10 @@ def fig_yield_speed(df, spec, outdir, fmt):
 
 
 # =======================================================================================
-# trans_timecourse / genome_4c -- the spatial signature, resolved in time
+# inter_timecourse / genome_4c -- the spatial signature, resolved in time
 # =======================================================================================
-def fig_trans_timecourse(series, spec, outdir, fmt, *, n_hours, hours_4c=()):
-    """`series` = {level of the second knob: trans fraction per dump}, at a fixed kjump1_max."""
+def fig_inter_timecourse(series, spec, outdir, fmt, *, n_hours, hours_4c=()):
+    """`series` = {level of the second knob: inter-chromosomal fraction per dump}, at a fixed kjump1_max."""
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
     levels = sorted(series)
     for lv, c in zip(levels, C.ladder(levels)):
@@ -299,12 +298,12 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, n_hours, hours_4c=()):
     for h in hours_4c:
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(C.TIME)
-    ax.set_ylabel(_lab("trans_contact_frac"))
+    ax.set_ylabel(_lab("inter_contact_frac"))
     ax.set_title("Inter-chromosomal contact\nfraction over time")
     C.legend(ax, ncol=2, title=held_text(spec.get("fixed")) + "\n\n" + C.label(spec["y"]),
              loc="lower right", frameon=True, framealpha=0.85, edgecolor="none")
     ax.grid(alpha=0.15)
-    return C.save(fig, _out(outdir, "trans_timecourse", spec, fmt))
+    return C.save(fig, _out(outdir, "inter_timecourse", spec, fmt))
 
 
 def fig_genome_4c(profiles, layout, spec, outdir, fmt):
@@ -352,7 +351,7 @@ def search_steps_tables(frames):
 def fig_search_steps(frames, outdir, fmt):
     """Both grids on one pair of axes; colour is the test of each collapse: ordered colour inside
     the cloud means the x variable is not enough. LEFT, reaching LYS2 against the jump rate,
-    coloured by the trans share. RIGHT, the conversion against the trans share, coloured by the
+    coloured by the inter-chromosomal share. RIGHT, the conversion against the inter-chromosomal share, coloured by the
     jump rate. `frames` = [(grid label, table), ...]."""
     fig, axes = C.sheet(2, sharey=True)
     prepared = search_steps_tables(frames)

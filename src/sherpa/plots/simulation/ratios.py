@@ -1,13 +1,16 @@
-"""One donor against another over time: the ratio of their DLC or DLE curves.
-"""
+"""One donor against another over time: the ratio of their DLC or DLE curves."""
 
 from os.path import join
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 
 from sherpa.plots.style import dump_hours, time_axis
 from sherpa.smoothing import smooth
+
+# The axis of a ratio is linear up to this value, logarithmic above
+LINEAR_UP_TO = 50
 
 
 def plot_inter_donors_ratio(
@@ -26,14 +29,7 @@ def plot_inter_donors_ratio(
         each_side: int = 0,                 # rolling median, in points on each side
         min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
         plot_format: str = "png",
-        width: int = 14,
-        height: int = 12,
-        dpi: int = 96,
 ):
-    import math
-
-    import matplotlib.ticker as mticker
-
     # ---- 0. Coerce & validate ----
     arr1 = np.asarray(arr1, dtype=np.float64).ravel()
     arr2 = np.asarray(arr2, dtype=np.float64).ravel()
@@ -105,7 +101,7 @@ def plot_inter_donors_ratio(
     y_lim_hi = y_max + y_margin
 
     # ---- 6. Plot ----
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
     ax.plot(x, arr, color="purple", linewidth=2.0)
 
     smooth_label = f"rolling median (±{each_side * dump_every:g} s)" if each_side else "raw"
@@ -120,37 +116,14 @@ def plot_inter_donors_ratio(
         fontsize=20, labelpad=25,
     )
 
-    # ---- 7. Hybrid Y scale: linear [0–50] then log above ----
-    LINEAR_THRESH = 50
-    ax.set_yscale("symlog", linthresh=LINEAR_THRESH, linscale=1.0, base=10)
+    # ---- 7. Y scale: linear up to 50, logarithmic above ----
+    if y_max > LINEAR_UP_TO:
+        decades = [n * 10 ** e for e in range(2, 10) for n in (1, 2, 5)]
+        ax.set_yscale("symlog", linthresh=LINEAR_UP_TO)
+        ax.set_yticks([t for t in (*range(0, LINEAR_UP_TO + 1, 10), *decades) if y_lim_lo <= t <= y_lim_hi])
+        ax.yaxis.set_minor_locator(mticker.NullLocator())
+        ax.yaxis.set_major_formatter(mticker.StrMethodFormatter("{x:g}"))
     ax.set_ylim(y_lim_lo, y_lim_hi)
-
-    linear_ticks = list(range(0, LINEAR_THRESH + 1, 10))
-
-    log_ticks = []
-    first_decade_exp = math.ceil(math.log10(LINEAR_THRESH + 1))
-    exp = first_decade_exp
-    while True:
-        base_val = 10 ** exp
-        candidates = [base_val, base_val * 2, base_val * 5]
-        added_any = False
-        for v in candidates:
-            if v > y_lim_hi:
-                break
-            log_ticks.append(v)
-            added_any = True
-        if not added_any:
-            break
-        exp += 1
-
-    all_y_ticks = [t for t in linear_ticks + log_ticks
-                   if y_lim_lo <= t <= y_lim_hi]
-
-    ax.yaxis.set_major_locator(mticker.FixedLocator(all_y_ticks))
-    ax.yaxis.set_major_formatter(
-        mticker.FuncFormatter(lambda v, _: f"{int(v):,}".replace(",", " "))
-    )
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
     ax.tick_params(axis="y", labelsize=22)
 
     # ---- 8. Style & save ----
@@ -163,5 +136,5 @@ def plot_inter_donors_ratio(
         f"{agg_type}_{donor1}_vs_{donor2}.{plot_format}"
     )
     plt.tight_layout()
-    plt.savefig(join(outdir, filename), format=plot_format, dpi=dpi, bbox_inches="tight")
+    plt.savefig(join(outdir, filename), format=plot_format, bbox_inches="tight")
     plt.close(fig)

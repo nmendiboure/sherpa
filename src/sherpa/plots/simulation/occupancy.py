@@ -19,10 +19,7 @@ def plot_aggregated_dlc(
     outdir          : str,
     n_hours         : float,
     crosslinker     : int = 1,
-    width           : int = 16,
-    height          : int = 12,
     plot_format     : str = "png",
-    dpi             : int = 96
 ) -> None:
     y = np.asarray(arr, dtype=float).ravel()
     n_dumps = y.size
@@ -31,7 +28,7 @@ def plot_aggregated_dlc(
 
     os.makedirs(outdir, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(16, 12), dpi=96)
 
     ax.plot(dump_hours(y.size, n_hours), y, color="darkgreen", linewidth=2.0, label=donor)
 
@@ -64,7 +61,7 @@ def plot_aggregated_dlc(
     output_path = join(outdir, filename)
 
     plt.tight_layout()
-    plt.savefig(output_path, format=plot_format, dpi=dpi, bbox_inches="tight")
+    plt.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -76,9 +73,6 @@ def plot_aggregated_frac_bp(
         outdir          : str,
         n_hours         : float,
         plot_format     : str = "png",
-        width           : int = 14,
-        height          : int = 12,
-        dpi             : int = 96
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state
@@ -99,7 +93,7 @@ def plot_aggregated_frac_bp(
     if not np.isfinite(y).any() or np.nanmax(y) == 0:
         return
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
 
@@ -147,9 +141,6 @@ def plot_aggr_log10_ontarget_offtarget_frac_bp(
     outdir          : str,
     n_hours         : float,
     plot_format     : str = "png",
-    width           : int = 14,
-    height          : int = 12,
-    dpi             : int = 96,
 ) -> None:
     """
     Plot aggregated on-target (on a donor) vs off-target filament occupancy over time,
@@ -194,7 +185,7 @@ def plot_aggr_log10_ontarget_offtarget_frac_bp(
 
     x = dump_hours(n_dumps, n_hours)
     # ---- Plot ----
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
 

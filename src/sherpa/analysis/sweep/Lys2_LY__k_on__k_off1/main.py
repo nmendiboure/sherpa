@@ -73,13 +73,13 @@ def report(df, ref):
     b = df.loc[df["P__t_1st_dext"].idxmax()]
     print(f"[kon]   best yield {b['P__t_1st_dext']:.2f} at {X}={b[X]:g}, {Y}={b[Y]:g} "
           f"({b['probes_per_h']:.0f} samples/h, fidelity {b['fidelity']:.2f}, "
-          f"t1/2 {b['th__t_1st_dext'] / 60:.1f} h)")
+          f"t1/2 {b['th__t_1st_dext']:.1f} h)")
     r = df[np.isclose(df[X], ref[X]) & np.isclose(df[Y], ref[Y])]
     if len(r):
         r = r.iloc[0]
         print(f"[kon]   reference slice: yield {r['P__t_1st_dext']:.2f}, "
               f"fidelity {r['fidelity']:.2f}, {r['probes_per_h']:.0f} samples/h, "
-              f"t1/2 {r['th__t_1st_dext'] / 60:.1f} h")
+              f"t1/2 {r['th__t_1st_dext']:.1f} h")
 
     for m in ("P__t_1st_dext", "conv", "fidelity"):
         sp = {v: _spread(d, v, m) for v in ("probes_per_h", "affinity", X, Y)}

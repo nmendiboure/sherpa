@@ -23,7 +23,7 @@ def _speed_range(df, x, y, tcol, pcol, n_levels=7, min_p=0.10):
     d.loc[d[pcol] < min_p, tcol] = np.nan
     curves = [C.smooth_levels(d[np.isclose(d[y], lv)].groupby(x)[tcol].median().sort_index())
               for lv in C.levels(np.sort(d[y].dropna().unique()), n_levels)]
-    v = pd.concat(curves).dropna() / 60.0
+    v = pd.concat(curves).dropna()
     return float(v.max()), float(v.min())
 
 
@@ -72,13 +72,13 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
             add("ref_yield", r["P__t_1st_dext"], "P__t_1st_dext at the reference")
             add("ref_fidelity", r["fidelity"], "fidelity at the reference")
             add("ref_samples_per_h", round(float(r["probes_per_h"])), "probes_per_h at the reference")
-            add("ref_thalf_dext_h", r["th__t_1st_dext"] / 60, "t1/2 to extend there, hours")
+            add("ref_thalf_dext_h", r["th__t_1st_dext"], "t1/2 to extend there, hours")
     b = df.loc[df["P__t_1st_dext"].idxmax()]
     add("best_yield", b["P__t_1st_dext"], "max P__t_1st_dext over the grid")
     add("best_yield_at", f"{x}={b[x]:g}, {y}={b[y]:g}", "where the yield peaks")
     add("best_yield_samples_per_h", round(float(b["probes_per_h"])), "probes_per_h there")
     add("best_yield_fidelity", b["fidelity"], "fidelity there")
-    add("best_yield_thalf_h", b["th__t_1st_dext"] / 60, "t1/2 to extend there, hours")
+    add("best_yield_thalf_h", b["th__t_1st_dext"], "t1/2 to extend there, hours")
 
     # --- sampling rate -------------------------------------------------------------------
     top = df[np.isclose(df[x], df[x].max())].groupby(y)["probes_per_h"].median()
@@ -150,8 +150,8 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
                                                   th=("th__t_1st_dext", "median"))
     add("fidelity_lowest_yield_quintile", fq["fid"].iloc[0], "median fidelity, least productive fifth")
     add("fidelity_highest_yield_quintile", fq["fid"].iloc[-1], "median fidelity, most productive fifth")
-    add("thalf_lowest_yield_quintile_h", fq["th"].iloc[0] / 60, "median t1/2 to extend, least productive fifth")
-    add("thalf_highest_yield_quintile_h", fq["th"].iloc[-1] / 60, "same, most productive fifth")
+    add("thalf_lowest_yield_quintile_h", fq["th"].iloc[0], "median t1/2 to extend, least productive fifth")
+    add("thalf_highest_yield_quintile_h", fq["th"].iloc[-1], "same, most productive fifth")
 
     # --- the drawn t1/2 ranges -----------------------------------------------------------
     for tcol, pcol, tag in (("th__t_1st_association", "P__t_1st_association", "reaching"),

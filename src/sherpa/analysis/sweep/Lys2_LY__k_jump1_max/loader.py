@@ -51,7 +51,7 @@ def mobility_row(sim: Simulation, donor: str) -> dict[str, float]:
     return {
         # mobility: what the three knobs actually produce
         "f_away": _ratio(away, lifetime),
-        "trans_contact_frac": _ratio(total("nt_in_contact_inter"), total("nt_in_contact")),
+        "inter_contact_frac": _ratio(total("nt_in_contact_inter"), total("nt_in_contact")),
         "n_cycles": float(np.median(n_cycles)),
         # a RATE, not a count: a cell that extends a D-loop at 60 min cannot have made 20 jumps,
         # so the raw count reads as "less mobile" exactly where mobility worked best.
@@ -90,11 +90,6 @@ def build_study(grids: dict[str, Batch], cache: Path, n_workers: int,
     return tables
 
 
-def read_layout(sim: str) -> dict:
-    """The chromosomes of a simulation, from its bins_meta.yaml."""
-    return chrom_layout(yaml.safe_load(*read_files(sim, "bins_meta.yaml")))
-
-
 def chrom_layout(meta):
     """Chromosome boundaries / midpoints / the DSB and donor bins, from bins_meta.yaml."""
     names = [str(x) for x in meta.get("bins_names", [])]
@@ -108,3 +103,8 @@ def chrom_layout(meta):
     donor_idx = [names.index(b) for b in donor_bins if b in names]
     return dict(names=names, chroms=np.array(chroms), bounds=bounds, order=order, mids=mids,
                 dsb_idx=dsb_idx, dsb_chrom=dsb_chrom, donor_idx=donor_idx)
+
+
+def read_layout(sim: str) -> dict:
+    """The chromosomes of a simulation, from its bins_meta.yaml."""
+    return chrom_layout(yaml.safe_load(*read_files(sim, "bins_meta.yaml")))

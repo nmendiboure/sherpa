@@ -72,7 +72,7 @@ def read_simulation(sim: str, filament: str) -> Simulation:
 
 
 def first_passages(sim: Simulation, donor: str) -> dict[str, float]:
-    """For each event, P__ the fraction of cells that get there and th__ the time (min) at which
+    """For each event, P__ the fraction of cells that get there and th__ the time (h) at which
     half of those are there: a speed, whatever their number. On the donor and, with the prefix
     any_, anywhere."""
     out = {}
@@ -81,7 +81,7 @@ def first_passages(sim: Simulation, donor: str) -> dict[str, float]:
             times = sim.stat(name)
             reached = times[np.isfinite(times)]
             out[f"{prefix}P__{event}"] = len(reached) / len(times)
-            out[f"{prefix}th__{event}"] = np.median(reached) / 60 if len(reached) else np.nan
+            out[f"{prefix}th__{event}"] = np.median(reached) / 3600 if len(reached) else np.nan
     return out
 
 

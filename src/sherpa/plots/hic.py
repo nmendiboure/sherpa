@@ -25,11 +25,7 @@ def plot_hic_map(
         balanced: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
-        width: int = 24,
-        height: int = 18,
-        dpi: int = 300,
-        color_scale: str = DEFAULT_COLOR_SCALE,
-        plot_format: str = "png"
+        plot_format: str = "png",
 ) -> None:
     def _log10_1p(x: np.ndarray) -> np.ndarray:
         return np.log1p(x) / np.log(10)
@@ -87,7 +83,7 @@ def plot_hic_map(
     rgb = np.array([to_rgb(h) for h in x_colors])   # hex → RGB
 
     # ---------- 3) figure + GridSpec ----------
-    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    fig = plt.figure(figsize=(24, 18), dpi=300)
     gs = GridSpec(
         2, 3,
         width_ratios  =[0.03, 0.93, 0.02],  # colorbar + fine
@@ -122,7 +118,7 @@ def plot_hic_map(
 
     # ---------- 6) heatmap carrée ----------
     im = ax_heat.imshow(
-        z, cmap=color_scale,
+        z, cmap=DEFAULT_COLOR_SCALE,
         vmin=vmin_plot,
         vmax=vmax_plot,
         origin='upper',

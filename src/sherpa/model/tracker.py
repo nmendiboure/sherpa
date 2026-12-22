@@ -144,7 +144,7 @@ class Tracker:
         out: dict[str, int | float] = {}
         out |= {f"n_{kind}dloops": int(of.sum()) for kind, of in kinds.items()}
         out |= {f"t_1st_{kind}dloop": earliest(start[of]) for kind, of in kinds.items()}
-        out["avg_dloop_stay"] = average(self.dloops["period"])
+        out["avg_dloop_period"] = average(self.dloops["period"])
         out |= {f"avg_{kind}dloop_size": average(size[of]) for kind, of in kinds.items()}
         for d in self.donors:
             of = where == d
