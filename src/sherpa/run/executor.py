@@ -1,9 +1,10 @@
 """Where the cells of a run are computed: how many worker processes, and the pool they form.
 
-One worker per physical core by default. This code walks the kmerus with random memory
-accesses, and two hyperthreads of one core slow each other down: on a 14-core machine with 6
-hyperthreaded cores, 20 workers ran 25 % slower than 14. Pinning a worker to a core gained
-nothing (the kernel already spreads them), so workers are not pinned.
+One worker per physical core by default; -w sets another number. Two workers per core (two
+hyperthreads) can be faster: with the numba engine, on 8 cores with 2 threads each, 16 workers took
+5.6 s where 8 took 7.0 s. The Python engine lost by it: on 14 cores of which 6 with 2 threads, 20
+workers were 25 % slower than 14. Pinning a worker to a core gained nothing (the kernel already
+spreads them), so workers are not pinned.
 
 The cores counted are those this process may use (its affinity), not the machine's: under
 Slurm they are the job's allocation (--cpus-per-task), on a laptop the whole machine.
