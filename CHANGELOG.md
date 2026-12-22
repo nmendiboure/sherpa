@@ -18,6 +18,8 @@ and its parameters do not change.
   Cells of older versions cannot be aggregated any more.
 - With `-A` and without `-K`, a worker runs its cells in batches of up to 50 and writes one file per
   batch instead of three per cell. A scan takes 30 % less time, the results are the same.
+- The figures of a `run` with one parameter set, and of `sherpa aggregate`, are drawn on every core
+  (on Linux). They do not change.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
 
 How it works: [docs/development.md](docs/development.md).

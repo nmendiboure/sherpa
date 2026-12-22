@@ -19,6 +19,7 @@ import sherpa.plots.simulation.events as event_plots
 import sherpa.plots.simulation.occupancy as occupancy_plots
 import sherpa.plots.simulation.ratios as ratio_plots
 import sherpa.records.position as position
+from sherpa.plots.parallel import Figures
 from sherpa.records.totals import Totals, batch_files, cells_of
 
 
@@ -526,7 +527,8 @@ def _save_and_plot(
         plots_list,
         plot_format,
         log_scale,
-        verbose
+        verbose,
+        n_workers=1,
 ):
     """
     Save aggregated data and generate plots.
@@ -632,6 +634,7 @@ def _save_and_plot(
     if not plots_list:
         return
     os.makedirs(plots_dir, exist_ok=True)
+    figures = Figures()
 
     # DLC aggregated plots
     if "dlc_aggregated" in plots_list:
@@ -642,7 +645,7 @@ def _save_and_plot(
             mat2d = aggr_crosslinked_dlc_dict[donor]
             for ii_xc, xc in enumerate(crosslinkers):
                 mat1d = mat2d[ii_xc]
-                occupancy_plots.plot_aggregated_dlc(
+                figures.add(occupancy_plots.plot_aggregated_dlc,
                     arr             = mat1d,
                     donor           = donor,
                     filament_name   = filament_name,
@@ -656,7 +659,7 @@ def _save_and_plot(
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
         # Global events
-        event_plots.plot_ecdf_events(
+        figures.add(event_plots.plot_ecdf_events,
             ecdf_dict=ecdf_dict,
             filament_name=filament_name,
             outdir=plots_dir,
@@ -667,7 +670,7 @@ def _save_and_plot(
 
         # Per-donor events
         for donor in donor_names:
-            event_plots.plot_ecdf_events(
+            figures.add(event_plots.plot_ecdf_events,
                 ecdf_dict=ecdf_dict,
                 filament_name=filament_name,
                 outdir=plots_dir,
@@ -680,7 +683,7 @@ def _save_and_plot(
     # one key per figure (position_contact, position_reference, ...).
     position_plots = [k for k in plots_list if k in position.PLOTS]
     if position_plots:
-        position.run(
+        figures.add(position.run,
             meta=meta,
             ecdf_dict=ecdf_dict,
             kmerus_path=meta.get("kmerus_path"),
@@ -725,7 +728,7 @@ def _save_and_plot(
             for agg_type, (arr1, arr2) in ratio_sources.items():
                 if agg_type not in ratio_types or arr1 is None or arr2 is None:
                     continue
-                ratio_plots.plot_inter_donors_ratio(
+                figures.add(ratio_plots.plot_inter_donors_ratio,
                     arr1=arr1,
                     arr2=arr2,
                     donor1=d1,
@@ -743,26 +746,26 @@ def _save_and_plot(
     for d in donor_names:
         # On-target only
         if "fraction_bp_donors" in plots_list:
-            occupancy_plots.plot_aggregated_frac_bp(
+            figures.add(occupancy_plots.plot_aggregated_frac_bp,
                 mat=aggr_n_bp_ontarget_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
                 filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
         # On-target (on the donor) + off-target on log scale
         if "log10_ontarget_offtarget_frac_bp" in plots_list:
-            occupancy_plots.plot_aggr_log10_ontarget_offtarget_frac_bp(
+            figures.add(occupancy_plots.plot_aggr_log10_ontarget_offtarget_frac_bp,
                 ontarget_arr=aggr_n_bp_ontarget_dict[d], offtarget_arr=aggr_n_bp_offtarget, filament_name=filament_name,
                 filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
             )
 
     if "fraction_bp_total" in plots_list:
-        occupancy_plots.plot_aggregated_frac_bp(
+        figures.add(occupancy_plots.plot_aggregated_frac_bp,
             mat=aggr_n_bp_total, attr="frac_bp_total", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 
     if "fraction_bp_offtarget" in plots_list:
-        occupancy_plots.plot_aggregated_frac_bp(
+        figures.add(occupancy_plots.plot_aggregated_frac_bp,
             mat=aggr_n_bp_offtarget, attr="frac_bp_offtarget", filament_name=filament_name,
             filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
@@ -777,7 +780,7 @@ def _save_and_plot(
         if attr in plots_list:
             if verbose:
                 print(f"[AGG] :: [INFO ] : Plotting {attr}", flush=True)
-            contact_plots.plot_bins_heatmap(
+            figures.add(contact_plots.plot_bins_heatmap,
                 mat             = mat,
                 attr            = attr,
                 bins            = bins_names,
@@ -794,7 +797,7 @@ def _save_and_plot(
     if "4c_profiles" in plots_list:
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting 4C-like profiles", flush=True)
-        contact_plots.plot_4c_profiles(
+        figures.add(contact_plots.plot_4c_profiles,
             profiles_arr    =   aggr_4c_profiles,
             intra_ratio_arr =   aggr_4c_intra_ratio,
             hours           =   meta["step_4c_hour"],
@@ -808,29 +811,31 @@ def _save_and_plot(
 
     # D-loops histograms
     if "dloops_period_hist" in plots_list:
-        dloop_plots.plot_period_histogram(
+        figures.add(dloop_plots.plot_period_histogram,
             mat=dloops_period, unit="minutes", filament_name=filament_name, n_cells=n_cells,
             plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
         )
 
     if "dloops_sizes_hist" in plots_list:
-        dloop_plots.plot_size_histograms(
+        figures.add(dloop_plots.plot_size_histograms,
             sizes=dloops_sizes, bins=dloops_bins, unit="bp", filament_name=filament_name,
             donor_bins=donors_bins, donor_names=donor_names,
             n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
         )
 
     if "dloops_bins_hist" in plots_list:
-        dloop_plots.plot_bins_histogram(
+        figures.add(dloop_plots.plot_bins_histogram,
             mat=dloops_bins, unit="bp", filament_name=filament_name,
             n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
         )
 
     if "dloops_bins_grouped_hist" in plots_list:
-        dloop_plots.plot_bins_grouped_histogram(
+        figures.add(dloop_plots.plot_bins_grouped_histogram,
             mat=dloops_bins, unit="bp", filament_name=filament_name, n_cells=n_cells,
             donors_bins=donors_bins , plots_dir=plots_dir, plot_format=plot_format
         )
+
+    figures.draw(n_workers)
 
 
 def main(
@@ -839,6 +844,7 @@ def main(
     log_scale   : bool = True,
     verbose     : bool = True,
     kmerus_path : str | None = None,
+    n_workers   : int = 1,
 ) -> None:
     """
     Aggregate individual trajectories and statistics from a simulation run.
@@ -850,6 +856,7 @@ def main(
         plots_list: List of plots to generate
         verbose: Print progress information
         kmerus_path: kmerus the simulation ran on; only the 'position' plot reads it (its Hi-C)
+        n_workers: processes to draw the figures
     """
     uid: str = str(os.path.basename(simu_dir))
     start_time = time.time()
@@ -867,7 +874,8 @@ def main(
         plot_format = plot_format,
         plots_list  = meta["plots_list"],
         log_scale   = log_scale,
-        verbose     = verbose
+        verbose     = verbose,
+        n_workers   = n_workers,
     )
 
     elapsed = time.time() - start_time

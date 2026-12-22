@@ -364,6 +364,8 @@ class SimulationsOrchestrator:
                 plot_format=self.list_datasets[i]["plots"]["format"],
                 verbose=self._verbose,
                 kmerus_path=self._kmerus,
+                # nothing left to run but this: the figures may use every core
+                n_workers=self.n_workers if len(self.list_hash) == 1 else 1,
             )
         self._prune_and_compress(simulation_dir, self._data_dirs(simulation_dir), aggregated)
 

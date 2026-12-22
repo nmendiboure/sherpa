@@ -446,6 +446,39 @@ def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path
     assert glob.glob(join(sim, "plots", "**", "*.png"), recursive=True)
 
 
+def test_figures_drawn_together_are_the_same(monkeypatch, tiny_genome, make_config, tmp_path):
+    """A `run` draws its figures on every core; -w 1 draws them one after the other."""
+    import yaml
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")           # the date matplotlib writes in a PDF
+    config = make_config()
+    with open(config) as fh:
+        conf = yaml.safe_load(fh)
+    conf["plots"] |= {"format": "pdf", "aggr": AGGR_PLOTS}
+    with open(config, "w") as fh:
+        yaml.safe_dump(conf, fh)
+    drawn = []
+    for workers in ("1", "3"):
+        (sim,) = sim_dirs(run(monkeypatch, tiny_genome, config, tmp_path / workers, "-A", "-w", workers))
+        paths = glob.glob(join(sim, "plots", "*.pdf"))
+        drawn.append({basename(path): open(path, "rb").read() for path in paths})
+    assert len(drawn[0]) > 10
+    assert drawn[0] == drawn[1]
+
+
+def test_an_error_in_a_figure_is_not_lost():
+    from sherpa.plots.parallel import Figures
+
+    def plot(fail):
+        if fail:
+            raise ValueError("test figure")
+    for n_workers in (1, 2):
+        figures = Figures()
+        for fail in (False, True, False):
+            figures.add(plot, fail=fail)
+        with pytest.raises(ValueError, match="test figure"):
+            figures.draw(n_workers)
+
+
 TESTS = os.path.dirname(__file__)
 
 

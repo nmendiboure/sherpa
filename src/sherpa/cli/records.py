@@ -8,6 +8,7 @@ import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
 import sherpa.records.merge as merging
 from sherpa.cli.base import AbstractCommand
+from sherpa.run.executor import default_workers
 
 
 
@@ -34,6 +35,7 @@ class Aggregate(AbstractCommand):
             simu_dir=os.path.normpath(self.args.simu),
             plot_format=self.args.format,
             kmerus_path=self.args.kmerus,
+            n_workers=default_workers(),
         )
         print("[CMD] :: [DONE ] : Aggregation completed.")
 
