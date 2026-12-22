@@ -48,6 +48,8 @@ def test_uid_reads_a_number_not_its_writing():
 def test_grid_refuses_more_jobs_than_combinations():
     with pytest.raises(ValueError, match="4 jobs for 2 combinations: at most 2"):
         design.grid_sets(_data(k_on=[1.0, 2.0]), job=1, n_jobs=4)
+    with pytest.raises(ValueError, match="2 jobs for 1 combinations"):
+        design.grid_sets(_data(k_on=1.0), job=2, n_jobs=2)
 
 
 # --- the values of a set --------------------------------------------------------
@@ -64,6 +66,14 @@ def test_sanitize_param_casts_to_declared_type():
     assert design._sanitize_param("rdh54_blocks_elongation", "True") is True
     assert design._sanitize_param("dloops_on_move", " Anchor ") == "anchor"
     assert design._sanitize_param("not_a_param", "x") == "x"
+
+
+def test_a_number_is_read_as_it_is_meant():
+    """YAML reads 1e-3 as a text. A length of 15.7 nt is refused, not cut to 15."""
+    given = {"k_on": "1e-3", "l_commit": 20.0, "k_dloop": [0.1, 0.2], "frags_on_move": "drop"}
+    assert design.typed(given) == {**given, "k_on": 0.001, "l_commit": 20}
+    with pytest.raises(ValueError, match="l_commit must be a whole number"):
+        design.typed({"l_commit": 15.7})
 
 
 # --- run ----------------------------------------------------------------

@@ -42,10 +42,18 @@ One option has the same name and the same meaning in every command.
 | `extract.sh`, written by `-C` | `sherpa extract` |
 | sweep scripts: `--out`, `--fmt`, `-t`, `-k` | `--output`, `--format`, `-w`, `--k-best` |
 
+`compare` also follows the calibrations made on DLC alone, or on DLC and DLE: it looked for the set `all`,
+which they do not have, and left the accepted ranges out of its figures. `--set` refuses an unknown set.
+
+The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
+
 ### The yaml
 
 - A missing or an unknown parameter is refused.
 - `strict_rates` and `force_seed` are removed.
+- `1e-3` is read as a number. A decimal is refused where a whole number is expected: `l_commit: 15.7`
+  was cut to 15.
+- `hic_epsilon` and `kmer_spacing` take one value, not a list.
 - An unknown key of `plots:` is refused too.
 
 | Before | Now |

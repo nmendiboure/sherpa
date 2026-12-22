@@ -9,9 +9,7 @@ from typing import Optional, Sequence
 
 @dataclass(frozen=True)
 class RFConfig:
-    """The ONE random-forest recipe, shared by every stage that fits a forest (the
-    per-observable importance in S1, the dose-response emulator in S5). One recipe ->
-    no silently-diverging copies (the bug the old per-module forests kept re-introducing)."""
+    """The one random forest, for every stage that fits some."""
     n_estimators: int = 300        # enough trees for stable permutation importance; cost is fine offline
     min_samples_leaf: int = 5      # mild smoothing; avoids leaves of 1 sim on a 10k design
     max_features: str = "log2"     # decorrelates trees on ~10-15 parameters

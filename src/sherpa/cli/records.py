@@ -5,7 +5,7 @@ import sys
 
 import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
-from sherpa.cli.base import AbstractCommand, require
+from sherpa.cli.base import AbstractCommand, require, workers
 from sherpa.records.merge import merge
 from sherpa.run.executor import default_workers
 
@@ -33,8 +33,8 @@ def _add_batches(p) -> None:
 class Aggregate(AbstractCommand):
     """
     Pool the cells of one simulation into records/aggregated/ and draw its figures. `-A` does it
-    at the end of a run: this command is for a simulation run without it, or to draw the figures
-    again.
+    at the end of a run: this command is for a simulation run without it, or, if its cells were
+    kept (`-K`), to draw the figures again.
     """
 
     summary = "pool the cells of one simulation and draw its figures"
@@ -83,7 +83,7 @@ class Extract(AbstractCommand):
     def add_arguments(p):
         _add_batches(p)
         p.add_argument("--keep-tar", action="store_true", help="keep the archives")
-        p.add_argument("-w", "--workers", type=int, metavar="N",
+        p.add_argument("-w", "--workers", type=workers, metavar="N",
                        help="number of worker processes (default: one per physical core)")
 
     def execute(self):

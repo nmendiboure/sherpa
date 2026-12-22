@@ -59,15 +59,6 @@ def add_derived(df, n_cells, min_events=200):
     return df
 
 
-def _spread(df, by, metric, n=12):
-    """p90-p10 of `metric` within bins of `by`: how much of it that one variable leaves
-    unexplained. Small means the cloud collapses onto a curve."""
-    d = df[[by, metric]].dropna()
-    d = d[d[by] > 0]
-    g = d.groupby(pd.qcut(np.log10(d[by]), n, duplicates="drop"), observed=True)[metric]
-    return float((g.quantile(0.9) - g.quantile(0.1)).median())
-
-
 def report(df, ref):
     d = df.assign(affinity=df[X] / df[Y])
     b = df.loc[df["P__t_1st_dext"].idxmax()]
@@ -82,7 +73,7 @@ def report(df, ref):
               f"t1/2 {r['th__t_1st_dext']:.1f} h")
 
     for m in ("P__t_1st_dext", "conv", "fidelity"):
-        sp = {v: _spread(d, v, m) for v in ("probes_per_h", "affinity", X, Y)}
+        sp = {v: C.spread(d, v, m) for v in ("probes_per_h", "affinity", X, Y)}
         best = min(sp, key=sp.get)
         print(f"[kon]   {m}: unexplained spread " +
               ",  ".join(f"{v} {sp[v]:.2f}" for v in sp) + f"  -> {best}")
@@ -236,7 +227,7 @@ def main():
             FG.fig_efficiency(df, X, Y, out, args.format),
             FG.fig_speed(df, X, Y, out, args.format),
             FG.fig_control(df, X, Y, out, args.format, trend=args.trend),
-            FG.fig_tradeoff(df, X, Y, out, args.format),
+            FG.fig_tradeoff(df, out, args.format),
             FG.fig_turnover(df, X, Y, out, args.format, best=best,
                             fit_label=f"fits {FG.C.obs_text(sel)}")]
 

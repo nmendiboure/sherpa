@@ -119,7 +119,7 @@ def pinned_parameters(D, out) -> list[Path]:
         return []
     logp = D["logp"]
     made = []
-    for k, d in enumerate(pinned):
+    for d in pinned:
         param = d["param"]
         pv, av = np.asarray(d["prior"], float), np.asarray(d["post"], float)
         use_log = param in logp and pv.min() > 0
@@ -276,7 +276,7 @@ def accepted_stiff_plane(D, out) -> list[Path]:
     ax.set_aspect("equal")
     ax.set_xlabel(f"stiffest direction   (stability {stab[xi]:.2f})", fontsize=9)
     ax.set_ylabel(f"2nd stiffest   (stability {stab[yi]:.2f})", fontsize=9)
-    ax.annotate(f"{n_above} of {d} above the reference, {n_near} more within 10% of it",
+    ax.annotate(f"{n_above} of {d} above the reference, {n_near} more within 15% of it",
                 xy=(0.5, 1.005), xycoords="axes fraction", ha="center", va="bottom", fontsize=8,
                 color="0.35")
     return [save(fig, out / "accepted_stiff_plane.pdf")]

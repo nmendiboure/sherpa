@@ -192,7 +192,7 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
 # =======================================================================================
 # tradeoff -- what the throughput costs, and what it does not
 # =======================================================================================
-def fig_tradeoff(df, x, y, outdir, fmt):
+def fig_tradeoff(df, outdir, fmt):
     d = df.dropna(subset=["fidelity", "P__t_1st_dext", "th__t_1st_dext"]).copy()
     d = d[d["P__t_1st_dext"] > 0.05]
     fig, axes = C.sheet(2, cbars=2)

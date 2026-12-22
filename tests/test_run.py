@@ -65,6 +65,7 @@ def test_a_job_needs_the_name_of_its_study(make_config, tiny_genome, tmp_path):
     ({"without": "k_off2"}, "missing: k_off2"),
     ({"k_onn": 1.0}, "unknown: k_onn"),
     ({"seed_zero": [1, 2]}, "seed_zero: one value"),
+    ({"kmer_spacing": [0, 1]}, "kmer_spacing: one value"),
     ({"k_on": [1, 2, "log"]}, "k_on: .* is for `sherpa scan`"),
     ({"scan": {"points": 8, "values": 16}}, "is the yaml of a scan"),
     ({"frags_on_move": "Keep"}, "frags_on_move must be"),

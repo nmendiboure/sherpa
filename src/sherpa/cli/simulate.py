@@ -17,7 +17,7 @@ import yaml
 
 import sherpa.design as design
 import sherpa.kmerization as km
-from sherpa.cli.base import AbstractCommand, exit_if_failed, require
+from sherpa.cli.base import AbstractCommand, exit_if_failed, require, workers
 from sherpa.run.executor import default_workers
 from sherpa.run.orchestrator import SimulationsOrchestrator
 from sherpa.run.plan import Plan, write_plan
@@ -66,7 +66,7 @@ def _add_execution(p) -> None:
     out.add_argument("-N", "--name",
                      help="name of the batch folder in OUTPUT (default: the name of the yaml and "
                           "the date)")
-    out.add_argument("-w", "--workers", type=int, metavar="N",
+    out.add_argument("-w", "--workers", type=workers, metavar="N",
                      help="number of worker processes (default: one per physical core "
                           "this process may use; 1 runs everything in this process, "
                           "in order: breakpoints work)")
@@ -97,8 +97,8 @@ def _scan_block(args) -> tuple[int, int, int]:
     points = args.points if args.points is not None else conf.get("points")
     block = int(conf.get("block", 0))
     if points is None:
-        raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p): add a block "
-                         f"`scan: {{points: 4096, block: 0, values: 16}}`, points a power of 2")
+        raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p). Add, at its top:\n"
+                         f"scan:\n  points: 4096   # a power of 2\n  block: 0\n  values: 16")
     first, _ = design.sobol_job(int(points), block, *(args.job or (1, 1)))
     return int(points), block, first
 
@@ -210,9 +210,6 @@ class Run(AbstractCommand):
         args = self.args
         for path in (args.yaml, args.fasta, args.kmerus):
             require(path)
-        workers = getattr(args, "workers", None)
-        if workers is not None and workers < 1:
-            raise ValueError(f"--workers must be >= 1 (got {workers})")
         if getattr(args, "job", None) and not args.name:
             raise ValueError("--job needs -N: the jobs of a study share its folder")
         if args.command != "scan" and "scan" in _read_yaml(args.yaml):

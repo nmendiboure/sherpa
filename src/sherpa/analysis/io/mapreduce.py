@@ -70,10 +70,10 @@ def stream_map_reduce(
                      what=list(what), reduce_fn=reduce_fn, ctx=ctx)
     tasks = [(u, sim_dirs[u], items.get(u)) for u in sorted(sim_dirs)]
 
-    rows, n_fail = [], 0
+    rows, failed = [], []
     for uid, rec, err in imap(worker, tasks, n_workers=n_workers, desc=desc):
         if rec is None:
-            n_fail += 1
+            failed.append(f"{uid}: {err or 'nothing to read'}")
             continue
         if isinstance(rec, list):
             rows.extend(rec)
@@ -82,9 +82,11 @@ def stream_map_reduce(
         else:
             rows.append({"uid": uid, "value": rec})
 
-    if n_fail:
-        print(f"{desc.strip()}: {n_fail}/{len(tasks)} sims failed", flush=True)
+    if failed:
+        print(f"{desc.strip()}: {len(failed)}/{len(tasks)} sims left out. The first: {failed[0]}", flush=True)
+    if not rows and tasks:
+        raise ValueError(f"no simulation of this batch could be read. The first: {failed[0]}")
     out = pd.DataFrame(rows)
     out.attrs["n_attempted"] = len(tasks)   # stages copy these into run_manifest.json
-    out.attrs["n_failed"] = int(n_fail)
+    out.attrs["n_failed"] = len(failed)
     return out

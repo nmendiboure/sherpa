@@ -88,8 +88,6 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
     wanted = [(t, h, p) for (t, h, p) in wanted if p]
     if not wanted:
         return None, []
-    if not sim_dirs:
-        raise ValueError("4C requested but the batch has no sims on disk")
 
     rep = sim_dirs[sorted(sim_dirs)[0]]
     uid = os.path.basename(rep.rstrip("/"))
@@ -252,7 +250,7 @@ class AnalysisOrchestrator:
             # checked before anything is deleted: a wiped folder leaves these stages nothing to read
             raise ValueError(f"{self.cfg.output()}: the experiments or settings changed, so the "
                              f"calibration is redone from scratch -- run it from fit "
-                             f"(-s all), not -s {','.join(s.name for s in self.stages)}")
+                             f"(--stages all), not --stages {','.join(s.name for s in self.stages)}")
 
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
@@ -328,7 +326,7 @@ class AnalysisOrchestrator:
                 continue
             produced = [ctx.out / p for p in stage.produces(ctx)]
             if produced and all(p.exists() for p in produced) and not self.recompute:
-                log("INFO", stage.name, "up-to-date -> skip (recompute=True to force)")
+                log("INFO", stage.name, "already done -> skip (--recompute to redo it)")
                 manifest["stages"].append({"name": stage.name, "status": "cached"})
                 continue
             ts = time.time()

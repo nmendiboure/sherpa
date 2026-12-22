@@ -254,7 +254,7 @@ def acceptance_yield(views, channels: Sequence[str], acc: pd.DataFrame, out: Pat
                             textcoords="offset points", ha="center", va="bottom", fontsize=7,
                             color="0.25")
     ax.set_xticks(range(len(sets)))
-    ax.set_xticklabels([set_label(s) if s != JOINT else "all four" for s in sets],
+    ax.set_xticklabels([set_label(s) if s != JOINT else "all" for s in sets],
                        fontsize=8, rotation=30, ha="right")
     ax.set_ylabel("share of the design accepted (%)", fontsize=8.5)
     ax.tick_params(axis="x", length=0)

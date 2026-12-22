@@ -532,8 +532,7 @@ def acceptance_cascade(D, out) -> list[Path]:
     return [save(fig, out / "acceptance_cascade.pdf")]
 
 
-FIT_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
-                     fourc_agreement, fourc_agreement_joint, fourc_intra_distribution,
-                     fit_sensitivity]
+FIT_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids, fourc_agreement, fourc_agreement_joint,
+               fourc_intra_distribution, fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
 JOINTFIT_FIGURES = [acceptance_dlc_dle, acceptance_cascade]

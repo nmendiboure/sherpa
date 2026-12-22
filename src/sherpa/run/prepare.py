@@ -83,8 +83,9 @@ def _check_keys(yaml_data: dict) -> None:
 
 
 def _check_single(params: dict) -> None:
-    """The cells of a batch share their clock, their number and their seed."""
-    lists = [k for k in ("n_hours", "dt", *design.NOT_IN_UID) if isinstance(params[k], list)]
+    """The cells of a batch share their clock, their number, their seed and their filament."""
+    lists = [k for k in ("n_hours", "dt", "hic_epsilon", "kmer_spacing", *design.NOT_IN_UID)
+             if isinstance(params[k], list)]
     if lists:
         raise ValueError(f"{', '.join(lists)}: one value, not a list. For several, run several "
                          f"batches (-N).")
@@ -211,7 +212,8 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
 
     _check_keys(yaml_data)
     _check_single(yaml_data["parameters"])
-    as_written, yaml_data = yaml_data, _scan_ranges(yaml_data)
+    as_written = yaml_data
+    yaml_data = _scan_ranges({**yaml_data, "parameters": design.typed(yaml_data["parameters"])})
     params = yaml_data["parameters"]
     _check_moves(params)
     grid = kn.build_time_grid(params)

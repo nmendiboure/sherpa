@@ -123,6 +123,7 @@ written.
 | `test_identity.py` | the uid, what can be resumed, merged and combined |
 | `test_study.py` | jobs, archives, merge |
 | `test_importance.py` | the metrics, the forests, the effect of doubling a parameter |
+| `test_compare.py` | the accepted sets that `compare` follows |
 | `test_figures.py` | the figures of a simulation |
 | `test_engine.py` | the engine, event by event |
 | `test_cli.py` | what each command receives |

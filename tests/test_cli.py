@@ -56,6 +56,7 @@ def test_what_a_command_receives(line, received):
     f"run {INPUTS} --points 8", f"run {INPUTS} --job 1/2", f"grid {INPUTS} --points 8",
     f"scan {INPUTS} --poin 8",                                       # no abbreviation
     f"scan {INPUTS} --job 0/8", f"scan {INPUTS} --job 9/8",
+    *[f"{command} -w 0" for command in (f"run {INPUTS}", "extract -b b1", "importance -b b1")],
     f"grid {INPUTS} --job 3", f"grid {INPUTS} --job a/b", f"grid {INPUTS} --job 1/0",
 ])
 def test_a_wrong_line_is_refused(line, capsys):

@@ -45,7 +45,7 @@ def summary(data, n_hours):
 
 def _parse_args():
     ap = argparse.ArgumentParser(description="homology-length comparison (LY / L / L500)")
-    ap.add_argument("-b", "--batch", required=True, type=Path, 
+    ap.add_argument("-b", "--batch", required=True, type=Path,
                     help="the folder that holds the runs Lys2_LY, Lys2_L and Lys2_L500")
     ap.add_argument("-o", "--output", help="folder of the figures (default: <batch>/sweep)")
     ap.add_argument("--donor", default="LYS2", help="donor locus (default: LYS2)")

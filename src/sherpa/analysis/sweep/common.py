@@ -4,7 +4,7 @@
 - A parameter a panel holds fixed is written inside the panel (`stamp`), not in a suptitle.
 - Elapsed time is in hours, the target donor is LYS2, a rate keeps its YAML unit.
 - A sweep's summary is summary_<factor>__<factor>.tsv, one row per number a figure or the text
-  uses (`write_summary`).
+  uses (`Summary`).
 """
 from __future__ import annotations
 
@@ -45,9 +45,6 @@ CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
 ONTARGET_FRAC = "On-target D-loop fraction"
 DLC_Y, DLE_Y = "Proportion of D-loop", "Extended D-loops"
 OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
-
-# fidelity green, yield blue: the pair every dose-response draws
-# target donor green, off-target sites crimson: the substrate colours of the paper figures
 
 _RC = {
     "axes.titlesize": FS["title"], "axes.titleweight": "bold", "axes.titlepad": 5.0,

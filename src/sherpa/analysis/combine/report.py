@@ -75,7 +75,7 @@ def _check_identity(out: Path, ident: dict) -> None:
                      for c in d.get("calibrations", [])]
     if key(prev) != key(ident):
         raise ValueError(f"{out} combines other calibrations or other data (see its {COMBINE_FILE}): "
-                         f"pick another -n NAME, or delete {out} to redo this one")
+                         f"pick another -N NAME, or delete {out} to redo this one")
 
 
 def _sets(views) -> List[tuple]:

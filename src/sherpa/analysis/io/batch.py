@@ -56,6 +56,8 @@ def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List
         params_path, avail = loader.scan_batch_dir(batch_dir)
         sim_dirs = {u: str(batch_dir / u) for u in avail}
         df_params = code_categories(pd.read_csv(params_path, sep="\t", dtype={"uid": str}))
+    if not sim_dirs:
+        raise FileNotFoundError(f"no folder of a simulation in {batch_dir}. Still archived? `sherpa extract`.")
 
     cfg = read_config(batch_dir)
     filament = cfg["filament"]["name"]

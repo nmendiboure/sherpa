@@ -1,7 +1,5 @@
-"""The Hi-C map a kmerus is built on.
-"""
+"""The Hi-C map a kmerus is built on."""
 
-import os
 from typing import List
 
 import matplotlib.pyplot as plt
@@ -25,7 +23,6 @@ def plot_hic_map(
         balanced: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
-        plot_format: str = "png",
 ) -> None:
     def _log10_1p(x: np.ndarray) -> np.ndarray:
         return np.log1p(x) / np.log(10)
@@ -33,7 +30,7 @@ def plot_hic_map(
     def _log10(x: np.ndarray) -> np.ndarray:
         return np.log10(x)
 
-    # ---------- 1) matrice (log-scale éventuel) ----------
+    # ---------- 1) matrix ----------
     z = np.asarray(mat, dtype=float)
 
     if log_scale:
@@ -67,7 +64,7 @@ def plot_hic_map(
             vmax_plot = vmax
 
     z = np.ma.masked_invalid(z)
-    # ---------- 2) couleurs & ticks ----------
+    # ---------- 2) colours and ticks ----------
     n = len(bins)
     x_colors, ticks, pos = [], [], []
     prev, start = None, 0
@@ -80,22 +77,22 @@ def plot_hic_map(
             ticks.append(c)
             start, prev = i, c
     pos.append((n + start)/2)
-    rgb = np.array([to_rgb(h) for h in x_colors])   # hex → RGB
+    rgb = np.array([to_rgb(h) for h in x_colors])   # hex -> RGB
 
     # ---------- 3) figure + GridSpec ----------
     fig = plt.figure(figsize=(24, 18), dpi=300)
     gs = GridSpec(
         2, 3,
-        width_ratios  =[0.03, 0.93, 0.02],  # colorbar + fine
+        width_ratios  =[0.03, 0.93, 0.02],  # thin colour bar
         height_ratios =[0.93, 0.03],
-        wspace=0.0, hspace=0.             #   <- espace minimal
+        wspace=0.0, hspace=0.
     )
     ax_left = fig.add_subplot(gs[0, 0])
     ax_heat = fig.add_subplot(gs[0, 1])
     ax_cbar = fig.add_subplot(gs[0, 2])
     ax_bot  = fig.add_subplot(gs[1, 1])
 
-    # ---------- 4) barre verticale ----------
+    # ---------- 4) chromosomes, on the left ----------
     ax_left.imshow(rgb[:, None, :], aspect='auto', interpolation='none')
     ax_left.set_xticks([]);  ax_left.set_yticks(pos)
     roman_y = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
@@ -106,7 +103,7 @@ def plot_hic_map(
     for s in ax_left.spines.values(): s.set_visible(False)
     ax_left.invert_xaxis()
 
-    # ---------- 5) barre horizontale ----------
+    # ---------- 5) chromosomes, below ----------
     ax_bot.imshow(rgb[None, :, :], aspect='auto', interpolation='none')
     ax_bot.set_yticks([]);  ax_bot.set_xticks(pos)
     roman_x = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
@@ -116,7 +113,7 @@ def plot_hic_map(
         lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
     for s in ax_bot.spines.values(): s.set_visible(False)
 
-    # ---------- 6) heatmap carrée ----------
+    # ---------- 6) the map, square ----------
     im = ax_heat.imshow(
         z, cmap=DEFAULT_COLOR_SCALE,
         vmin=vmin_plot,
@@ -128,43 +125,36 @@ def plot_hic_map(
     ax_heat.set_xticks([]); ax_heat.set_yticks([])
     ax_heat.set_title(title, pad=10)
 
-    # ---------- 7) colorbar fine ----------
+    # ---------- 7) colour bar ----------
     fig.colorbar(im, cax=ax_cbar)
     ax_cbar.tick_params(labelsize=10)
     for s in ax_cbar.spines.values(): s.set_visible(False)
 
-    # ---------- 8) alignements fins ----------
-    fig.canvas.draw()  # positions finales
-    heat_pos = ax_heat.get_position()  # bbox réelle de la matrice
+    # ---------- 8) put the bars against the map ----------
+    fig.canvas.draw()
+    heat_pos = ax_heat.get_position()
 
-    gap = 0.01  # ≈ 2 mm sur une figure 1×1
+    gap = 0.01
     left_w = ax_left.get_position().width
     ax_left.set_position([heat_pos.x0 - gap - left_w,
                           heat_pos.y0,
                           left_w,
                           heat_pos.height])
 
-    # (b) barre horizontale même largeur que la matrice
     bot_h = ax_bot.get_position().height
     ax_bot.set_position([heat_pos.x0,
                          ax_bot.get_position().y0 - gap,
                          heat_pos.width,
                          bot_h])
 
-    # (c) colorbar collée côté droit (même hauteur) :
     cbar_w = ax_cbar.get_position().width
     ax_cbar.set_position([heat_pos.x1 + gap,
                           heat_pos.y0,
                           cbar_w,
                           heat_pos.height])
-    # ---------- 9) note log-scale ----------
+    # ---------- 9) note ----------
     if log_scale:
         plt.figtext(0.99, 0.01, "Log Scale", ha='right')
 
-    # ---------- 10) sauvegarde ----------
-    if plot_format not in outpath:
-        base, ext = os.path.splitext(outpath)
-        outpath = f"{base}.{plot_format}"
-
-    fig.savefig(outpath, format=plot_format, bbox_inches='tight')
+    fig.savefig(outpath, bbox_inches='tight')
     plt.close(fig)

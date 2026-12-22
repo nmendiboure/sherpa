@@ -14,8 +14,8 @@ import yaml
 # (short label, folder, colour). Order = longest -> shortest homology, so the legend
 # reads LY, L, L500 and the green LY is drawn last (on top). Colours are the manuscript's length code.
 FILAMENTS = [
-    ("LY",   "Lys2_LY",      "#1a7d3f"),   # full homology   -- green
-    ("L",    "Lys2_L",        "#d81e5b"),   # medium          -- crimson
+    ("LY",   "Lys2_LY",   "#1a7d3f"),   # full homology   -- green
+    ("L",    "Lys2_L",    "#d81e5b"),   # medium          -- crimson
     ("L500", "Lys2_L500", "#f28e1c"),   # 500 bp          -- orange
 ]
 
@@ -34,6 +34,13 @@ def _one(agg, pattern):
     return hits[0]
 
 
+def _density(keys, crosslinker):
+    """The table of this crosslink density."""
+    if f"arr{crosslinker}" not in keys:
+        raise ValueError(f"no DLC at one crosslink per {crosslinker} bp, only {', '.join(keys)}")
+    return f"arr{crosslinker}"
+
+
 def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     """The readouts for one filament length."""
     agg = _agg_dir(dataset_dir)
@@ -41,9 +48,7 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
 
     # ---- DLC time course: crosslinked proportion of D-loops on the donor ----
     dlc_npz = np.load(_one(agg, "*_dlc_crosslinked_aggr.npz"))
-    key = f"arr{crosslinker}" if f"arr{crosslinker}" in dlc_npz.files else \
-        next((k for k in dlc_npz.files if str(crosslinker) in k), dlc_npz.files[-1])
-    dlc = np.asarray(dlc_npz[key], float).ravel()
+    dlc = np.asarray(dlc_npz[_density(dlc_npz.files, crosslinker)], float).ravel()
 
     # ---- per-D-loop table on the donor: sizes for the spectrum, mean size for the bar ----
     dloops = pd.read_csv(_one(agg, "*_dloops.tsv*"), sep="\t")

@@ -18,7 +18,6 @@ the occurrences of the k-mers it asks for, and processes on one node share the p
 k-mer code: base 4, a=0 c=1 g=2 t=3, first letter most significant (= alphabetical order).
 k-mers holding a non-acgt letter are not indexed. Inside one k-mer, occurrences are in genome
 order: chromosomes in fasta order, watson by position, then crick by position.
-Same encoding as sherpa.reduced.kmerus on the reduced branch.
 """
 
 from __future__ import annotations
@@ -116,8 +115,7 @@ class Kmerus:
     def __init__(self, path: str, mmap: bool = True):
         if not isdir(path):
             raise ValueError(
-                f"{path} is not a kmerus directory. The per-k-mer .npz format is gone: "
-                "rebuild it with `sherpa kmerize`."
+                f"{path} is not a kmerus directory: build it with `sherpa kmerize`."
             )
         with open(join(path, "meta.json"), encoding="utf-8") as fh:
             self.meta = json.load(fh)
@@ -221,8 +219,7 @@ def plot_hic(hic, chr_bins, bin_size, is_balanced, mcool_path):
         mat=hic, bins=chr_bins, log_scale=True, balanced=is_balanced,
         vmin=vmin, vmax=vmax,
         title=f"Hi-C map ({label.replace('_', ', ')})",
-        outpath=join(dirname(mcool_path), f"hic_map_{label}"),
-        plot_format="pdf",
+        outpath=join(dirname(mcool_path), f"hic_map_{label}.pdf"),
     )
 
 

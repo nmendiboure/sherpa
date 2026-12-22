@@ -53,7 +53,7 @@ def cv_r2(X: np.ndarray, y: np.ndarray, cfg, *, seed: int, n_splits: int = 5) ->
 
 
 # --------------------------------------------------------------------------- #
-# S1 — per-observable sensitivity (validation: trivial sanity + non-trivial interactions)
+# Main effects
 # --------------------------------------------------------------------------- #
 
 def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str],
@@ -161,7 +161,7 @@ def fit_sensitivity(fit: pd.DataFrame, params: Sequence[str], distances: Sequenc
 
 
 # --------------------------------------------------------------------------- #
-# S5 — identifiability (two independent diagnostics that should agree)
+# Identifiability (two independent diagnostics that should agree)
 # --------------------------------------------------------------------------- #
 
 def _norm_entropy(values: np.ndarray, n_levels: int) -> float:

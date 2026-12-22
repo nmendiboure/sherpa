@@ -440,7 +440,7 @@ class NoiseFloorStage(Stage):
         for donor in ctx.donors:
             for f in ctx.curves:                 # only the curves given: DLC, DLE, or both
                 obj = f.upper()
-                tab =pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+                tab = pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
                 fits = []
                 for _, r in tab.nsmallest(top_k, f"d_{f}").iterrows():   # returned sorted
                     rng = self._fit_rng(ctx, obj, r["uid"])
@@ -950,7 +950,7 @@ class _FiguresStage(Stage):
     figure cannot disagree with the table beside it.
 
     Runs last, gates nothing, requires nothing: whatever the earlier stages happen to have written
-    is drawn and the rest is skipped. `-s figures --recompute` redraws everything from the cached
+    is drawn and the rest is skipped. `--stages figures --recompute` redraws everything from the cached
     tables in seconds, which is what makes iterating on a figure cheap.
     """
     name = "figures"

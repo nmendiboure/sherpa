@@ -49,7 +49,7 @@ sherpa_setup() {
         *) die "the yaml must sit in config/run/, config/scan/ or config/grid/ (got $COMMAND/)" ;;
     esac
     GENOME=${GENOME:-S288c-${STEM%%_*}}                # the donors: what comes before the first "_"
-    FASTA=${FASTA:-$(find "$SHERPA_SRC/resources/genomes" -name "$GENOME.fa" -print -quit 2>/dev/null || true)}
+    FASTA=${FASTA:-$(find "$SHERPA_SRC/resources/genomes" -name "$GENOME.fa" 2>/dev/null | head -n 1 || true)}
     [ -n "$FASTA" ] && [ -f "$FASTA" ] \
         || die "no $GENOME.fa in resources/genomes/: run bash/unpack_resources.sh, or set GENOME"
     BIN=${BIN:-5kb}
@@ -71,7 +71,7 @@ sherpa_check_jobs() {
         POINTS=${POINTS:-$(scan_value points)}
         BLOCK=$(scan_value block)
         BLOCK=${BLOCK:-0}
-        [ -n "$POINTS" ] || die "$YAML has no 'scan: points:' block"
+        [ -n "$POINTS" ] || die "$YAML has no 'points:' line under 'scan:'"
         is_pow2 "$POINTS" \
             || die "scan points must be a power of 2 (got $POINTS): choose $(pow2_choice "$POINTS")"
         is_pow2 "$N_JOBS" \

@@ -35,7 +35,6 @@ from sherpa.analysis.compare import metrics as M
 from sherpa.analysis.compare.load import common_channels, load_all, log
 
 
-
 def _write(df: pd.DataFrame, path: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(path, sep="\t", index=False, float_format="%.6g")
@@ -46,6 +45,18 @@ def _with_set(cfg, tag: str):
     """A copy of the config pointed at another acceptance set (CompareConfig is frozen)."""
     import dataclasses
     return dataclasses.replace(cfg, posterior_set=tag)
+
+
+def _accepted_set(cfg, views, channels) -> str:
+    """The set asked for. A calibration on DLC alone, or on DLC and DLE, has no set `all`: it is
+    `dlc`, or `dlc+dle`."""
+    shared = [tag for tag in views[0].accepted if all(tag in v.accepted for v in views)]
+    wanted, every_curve = cfg.posterior_set, "+".join(channels)
+    if wanted == M.JOINT and wanted not in shared and every_curve in shared:
+        return every_curve
+    if wanted not in shared:
+        raise ValueError(f"--set {wanted}: not in every calibration. They share {', '.join(shared) or 'none'}")
+    return wanted
 
 
 def _pca_headline(spec: pd.DataFrame, stage: str, params: List[str]) -> Dict:
@@ -93,6 +104,10 @@ def run(cfg) -> Dict:
     if len(views) < 2:
         raise ValueError("comparing needs at least two calibrations (-c <calib dir> -c <calib dir> ...)")
     channels = common_channels(views)
+    cfg = _with_set(cfg, _accepted_set(cfg, views, channels))
+    if len(channels) < 4:
+        log("INFO", "CMP", "the figures on the summed chi^2 (joint_*, *_top_p, pca_*, narrowing_budget) need "
+                           "DLC, DLE, 4C 2 h and 4C 4 h in every calibration: not drawn")
     log("INFO", "CMP", f"{len(views)} batches · observables {channels} · "
                        f"p_point={cfg.p_point:g}% · posterior set '{cfg.posterior_set}' · out={out}")
 

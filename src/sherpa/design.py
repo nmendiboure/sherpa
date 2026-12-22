@@ -160,13 +160,24 @@ def coherent(params: dict) -> bool:
 def _sanitize_param(k, v):
     """The value v of parameter k, in its type."""
     kind = PARAM_TYPES.get(k)
-    if kind in (int, float):
-        return kind(v)
+    if kind is float:
+        return float(v)
+    if kind is int:
+        if not float(v).is_integer():
+            raise ValueError(f"{k} must be a whole number (got {v})")
+        return int(float(v))
     if kind is bool:
         return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
     if kind is str:
         return str(v).strip().lower()
     return v
+
+
+def typed(params: dict) -> dict:
+    """The parameters of the yaml, each number in its type: YAML reads 1e-3 as a text. The lists are
+    left as they are."""
+    return {k: _sanitize_param(k, v) if PARAM_TYPES[k] in (int, float) and not isinstance(v, list) else v
+            for k, v in params.items()}
 
 
 def _split_params(data: dict) -> tuple[dict, dict]:
@@ -331,8 +342,6 @@ def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
     if not 1 <= job <= n_jobs:
         raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
     fixed, lists = _split_params(data)
-    if not lists:
-        return [data]
     design = _Design(data, fixed)
     sets, n_total = [], 0
     for values in itertools.product(*lists.values()):

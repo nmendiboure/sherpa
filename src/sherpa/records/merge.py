@@ -38,6 +38,9 @@ def _put_together(tables: list[pd.DataFrame]) -> pd.DataFrame:
 def merge(roots: list[str], output_dir: str) -> dict:
     """Merge these batches, or studies cut in jobs, into `output_dir`. Returns the report."""
     batches = [batch for root in roots for batch in find_batches(root)]
+    for batch in batches:
+        if exists(join(batch, "manifest.tsv")):
+            raise ValueError(f"{batch} is already a merge: give the batches it was made of, all at once")
     config = check_mergeable(batches)
     plans = [_read_table(join(batch, "parameters_space.tsv")) for batch in batches]
     done = [_read_table(path) if exists(path := join(batch, "completed_datasets.tsv"))

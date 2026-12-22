@@ -45,6 +45,13 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
         return text
 
 
+def workers(text: str) -> int:
+    """The value of --workers."""
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"expected a number of processes, 1 or more (got {text!r})")
+    return int(text)
+
+
 def require(path: str) -> None:
     """Refuse a file or folder that does not exist."""
     if not os.path.exists(path):

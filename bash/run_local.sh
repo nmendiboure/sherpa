@@ -32,6 +32,7 @@ ARGS=()
 if [ "$COMMAND" = scan ] && [ -n "${POINTS:-}" ]; then ARGS=(-p "$POINTS"); fi
 
 echo "sherpa $COMMAND on $GENOME, $BIN: $YAML"
+# ${ARGS[@]+...}: the bash of macOS refuses an empty list
 # shellcheck disable=SC2086  # EXTRA is a list of options
 sherpa "$COMMAND" -f "$FASTA" -k "$KMERUS" -y "$YAML" -o "$OUTDIR/$COMMAND" -N "${NAME:-$STEM}" -A \
-    "${ARGS[@]}" ${EXTRA:-}
+    ${ARGS[@]+"${ARGS[@]}"} ${EXTRA:-}

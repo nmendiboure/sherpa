@@ -14,13 +14,13 @@ import figures as FG
 # that pool the grids carry no prefix.
 
 
-def _ends(df, x, y):
+def _ends(df):
     lo = df.nsmallest(1, "f_away").iloc[0]
     hi = df.nlargest(1, "f_away").iloc[0]
     return lo, hi
 
 
-def _speed_range(df, x, y, tcol, pcol, log_y, n_levels=9, min_p=0.05):
+def _speed_range(df, x, y, tcol, pcol, n_levels=9, min_p=0.05):
     # the t1/2 range fig_speed draws: masked as it does, along the same ladder of y
     d = df.copy()
     d.loc[d[pcol] < min_p, tcol] = np.nan
@@ -48,7 +48,7 @@ def grid_rows(sm, spec, df, n_cells):
     add(f"{tag}moves_per_h_max", df["moves_per_h"].max(), "move rate, max over the grid")
 
     # --- outcomes ------------------------------------------------------------------------
-    lo, hi = _ends(df, x, y)
+    lo, hi = _ends(df)
     for col, name in (("P__t_1st_association", "reaching"), ("P__t_1st_dloop", "dloop"),
                       ("P__t_1st_dext", "dext")):
         add(f"{tag}{name}_immobile", lo[col], f"{col} at the least exposed point")
@@ -75,7 +75,7 @@ def grid_rows(sm, spec, df, n_cells):
     # --- speed ---------------------------------------------------------------------------
     for tcol, pcol, name in (("th__t_1st_association", "P__t_1st_association", "reaching"),
                              ("th__t_1st_dext", "P__t_1st_dext", "dext")):
-        slow, fast = _speed_range(df, x, y, tcol, pcol, spec["log_y"])
+        slow, fast = _speed_range(df, x, y, tcol, pcol)
         add(f"{tag}thalf_{name}_slowest_h", slow, f"max of the {tcol} ladder fig_speed draws")
         add(f"{tag}thalf_{name}_fastest_h", fast, "min of the same ladder")
 

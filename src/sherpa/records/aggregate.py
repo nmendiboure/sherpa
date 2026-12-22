@@ -112,7 +112,8 @@ def _load_metadata(simu_dir: str) -> dict:
     trajs, stats = join(records, "trajectories"), join(records, "statistics")
     for path in (trajs, stats):
         if not exists(path):
-            raise FileNotFoundError(f"{path} not found.")
+            raise FileNotFoundError(f"{path} not found: the files of the cells are removed once "
+                                    f"aggregated. To keep them, run with -K.")
 
     data = _read_yaml(join(simu_dir, f"{basename(simu_dir)}.yaml"))
     params, aggr, donors = data["parameters"], data["plots"]["aggr"], data["donors"]
@@ -120,9 +121,6 @@ def _load_metadata(simu_dir: str) -> dict:
     crosslinkers, grid = aggr["crosslinkers"], kn.build_time_grid(params)
 
     bins = _read_yaml(join(simu_dir, "bins_meta.yaml"))
-    if "intra_bins_id" not in bins:
-        raise KeyError(f"{simu_dir}/bins_meta.yaml has no 'intra_bins_id': this simulation is too "
-                       f"old to be aggregated. Run it again.")
 
     batches = batch_files(trajs)
     if batches:

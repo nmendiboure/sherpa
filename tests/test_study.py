@@ -44,6 +44,8 @@ def test_from_the_run_to_the_merge(make_config, tiny_genome, tmp_path):
     batch = tmp_path / "batch"
     archive, = batch.glob("*.tar")
     assert not simulations(batch)
+    with pytest.raises(FileNotFoundError, match="sherpa extract"):
+        sherpa("importance", "-b", batch, "-w", 1)
 
     sherpa("extract", "-b", batch, "-w", 1)
     sim, = simulations(batch)
@@ -54,6 +56,8 @@ def test_from_the_run_to_the_merge(make_config, tiny_genome, tmp_path):
     manifest = read_table(tmp_path / "merged" / "manifest.tsv")
     assert manifest["uid"].tolist() == [sim.name]
     assert (tmp_path / "merged" / manifest["sim_path"].item()).samefile(sim)
+    with pytest.raises(ValueError, match="already a merge"):
+        sherpa("merge", "-o", tmp_path / "again", "-b", tmp_path / "merged")
 
 
 def test_a_broken_archive_is_kept(run, make_config):

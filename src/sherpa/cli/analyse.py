@@ -7,7 +7,7 @@ calibrate), analysis/compare/report.py, analysis/combine/report.py.
 import os
 import re
 
-from sherpa.cli.base import AbstractCommand, require
+from sherpa.cli.base import AbstractCommand, require, workers
 from sherpa.run.executor import default_workers
 
 
@@ -23,7 +23,7 @@ def _add_batch(p) -> None:
 
 def _add_execution(p) -> None:
     """Shared by importance and calibrate."""
-    p.add_argument("-w", "--workers", type=int, metavar="N",
+    p.add_argument("-w", "--workers", type=workers, metavar="N",
                    help="number of worker processes (default: one per physical core; "
                         "1 runs everything in this process: breakpoints work)")
     p.add_argument("--recompute", action="store_true",
@@ -118,7 +118,7 @@ class Calibrate(AbstractCommand):
 
     A batch can hold several calibrations, one NAME each. The folder remembers its curves and
     settings (calibration.yaml): leave them out to work on it again, e.g. to redraw the figures
-    with `-s figures --recompute`. Other curves under the same NAME are refused, unless
+    with `--stages figures --recompute`. Other curves under the same NAME are refused, unless
     --recompute, which starts the folder again.
     """
 
