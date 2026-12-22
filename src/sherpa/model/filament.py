@@ -141,52 +141,48 @@ class Filament:
     """
 
     __slots__ = (
-        # =====================================================================
-        # Shared by every cell (template data)
-        # =====================================================================
-        "name",
-        "sequence",
-        "_seq_bytes",
-        "size",
-        "ksize",
-        "kmer_spacing",
-        "n_kmer_sites",
-        "hicmap",
-        "_n_bins",
-        "dsb_bin_id",
-        "pairs",            # PairTable: the (site, locus) pairs kon draws from
-        "rates",            # Rates of the current parameter set (bind_dataset_params)
-        "_n_timepoints",
-        "_capture_every",
-
-        # =====================================================================
-        # One cell's state
-        # =====================================================================
-        "current_bin_id",
-        "viewpoint",
-        "fragments",
-        "dloops",
-        "occupancy",
-        # SiteMap: how many entities cover each k-mer site, and the resection front
-        "sites",
-        # This cell's Rdh54 positions, sorted. Drawn once by place_rdh54.
-        "_rdh54",
-
+        "_bin_cdf",
         # Donor-bin sampling law, rebuilt on every move: cumsum(viewpoint *
         # pairs.bin_pairs). _bin_cdf is the Python-list mirror that kmer_sampling
         # bisects; _bin_w is the numpy scratch buffer used to build it.
         "_bin_w",
-        "_bin_cdf",
-
+        "_capture_every",
+        "_dloop_nascent",  # koff2 vs kdext: every live D-loop
+        "_dloop_uid_counter",
+        "_extending",      # elongation: not yet stopped by a wall
         # Event pools. The two that are drawn from are IndexedSets: a set that
         # can ALSO be indexed like a list, which is what _floyd_sample needs to
         # fetch "element number 7" without walking the whole set, and an order
         # that the draws follow. `_extending` draws nothing: a plain set.
         "_fragment_ids",   # koff1 and kdloop: every live fragment
-        "_extending",      # elongation: not yet stopped by a wall
-        "_dloop_nascent",  # koff2 vs kdext: every live D-loop
-
-        "_dloop_uid_counter",
+        "_n_bins",
+        "_n_timepoints",
+        # This cell's Rdh54 positions, sorted. Drawn once by place_rdh54.
+        "_rdh54",
+        "_seq_bytes",
+        # =====================================================================
+        # One cell's state
+        # =====================================================================
+        "current_bin_id",
+        "dloops",
+        "dsb_bin_id",
+        "fragments",
+        "hicmap",
+        "kmer_spacing",
+        "ksize",
+        "n_kmer_sites",
+        # =====================================================================
+        # Shared by every cell (template data)
+        # =====================================================================
+        "name",
+        "occupancy",
+        "pairs",            # PairTable: the (site, locus) pairs kon draws from
+        "rates",            # Rates of the current parameter set (bind_dataset_params)
+        "sequence",
+        # SiteMap: how many entities cover each k-mer site, and the resection front
+        "sites",
+        "size",
+        "viewpoint",
     )
 
     # -------------------------------------------------------------------------

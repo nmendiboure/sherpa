@@ -37,9 +37,19 @@ class Rates:
     koff2[L]        koff2 (1/min) of a clean joint of matched length L
     """
 
-    __slots__ = ("frag_fates", "p_frag_max", "koff2", "k_dext", "k_clip", "time_grid",
-                 "l_commit", "l_flap", "rdh54_per_kb", "rdh54_blocks_elongation",
-                 "s_mm")
+    __slots__ = (
+        "frag_fates",
+        "k_clip",
+        "k_dext",
+        "koff2",
+        "l_commit",
+        "l_flap",
+        "p_frag_max",
+        "rdh54_blocks_elongation",
+        "rdh54_per_kb",
+        "s_mm",
+        "time_grid",
+    )
 
     def __init__(
             self,

@@ -13,21 +13,21 @@ class Genome:
     """
 
     __slots__ = (
+        "_intra_dsb_bin_idx",
         "_name",
+        "bins_names",
+        "bins_to_idx",
         "binsize",
-        "chr_sizes",
+        "blacklist_bins_idx",
+        "blacklist_bins_names",
         "chr_sequences",
         "chr_sequences_bytes",
-        "bins_names",
+        "chr_sizes",
         "idx_to_bins",
-        "bins_to_idx",
-        "intra_bins",
-        "intra_bins_idx",
         "inter_bins",
         "inter_bins_idx",
-        "_intra_dsb_bin_idx",
-        "blacklist_bins_names",
-        "blacklist_bins_idx",
+        "intra_bins",
+        "intra_bins_idx",
     )
 
     @classmethod
@@ -38,8 +38,8 @@ class Genome:
         self,
         fasta_path: str,
         binsize: int,
-        blacklist_idx: list[int] = None,
-        chr_bins: list[str] = None,
+        blacklist_idx: list[int] | None = None,
+        chr_bins: list[str] | None = None,
         split_chr_in_bin: bool = False,
     ):
 
@@ -203,14 +203,14 @@ class Donor:
     Donor class representing a genomic region that can donate a fragment to a D-loop.
     """
     __slots__ = (
-        'id',
-        'name',
-        'chr',
-        'strand',
-        'start',
-        'end',
         'bins',
         'bins_str',
+        'chr',
+        'end',
+        'id',
+        'name',
+        'start',
+        'strand',
     )
 
     def __init__(self, name: str = "") -> None:

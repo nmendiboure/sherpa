@@ -21,34 +21,34 @@ class Fragment:
     A class representing a fragment associated on the filament with a specific genomic region
     """
     __slots__ = (
-        'uid',
         'creation_time',
-        'size',
-        'start',
-        'end',
-        'edge_reason',
-        'edge_position',
-        'donor_chr',
-        'donor_strand',
-        'donor_start',
-        'donor_end',
         'donor_bin',
         'donor_bin_idx',
+        'donor_chr',
+        'donor_end',
         'donor_id',
+        'donor_start',
+        'donor_strand',
+        'edge_position',
+        'edge_reason',
+        'end',
+        'is_ontarget',
+        'mismatch_pos',
         # Tolerated mismatches inside the fragment (feeds koff1's matched length).
         'n_mismatches',
-        'is_ontarget',
+        'p_any',
+        # Per-step fate probabilities, read from Rates.frag_fates at
+        # each change of matched length: u < p_off -> koff1,
+        # p_off <= u < p_any -> kdloop (p_any == p_off below l_commit).
+        'p_off',
+        'size',
+        'start',
+        'uid',
         # The permanent 3' wall, fixed once by homology.set_wall: last position
         # reachable (-1 until set), why it stops there, and the tolerated
         # mismatches up to it (ascending) so n_mismatches follows the real end.
         'wall_end',
         'wall_reason',
-        'mismatch_pos',
-        # Per-step fate probabilities, read from Rates.frag_fates at
-        # each change of matched length: u < p_off -> koff1,
-        # p_off <= u < p_any -> kdloop (p_any == p_off below l_commit).
-        'p_off',
-        'p_any',
     )
 
     def __init__(self, uid: int = None, creation_time: int = None):
@@ -90,32 +90,32 @@ class Dloop(object):
     """A D-loop on the filament: the heteroduplex span [start, end] and its donor."""
 
     __slots__ = (
-        'uid',
         'creation_time',
-        'size',
-        'start',
-        'end',
-        'roadblock',
-        'n_mismatches',
-        'donor_chr',
-        'donor_strand',
-        'donor_start',
-        'donor_end',
         'donor_bin',
         'donor_bin_idx',
+        'donor_chr',
+        'donor_end',
         'donor_id',
+        'donor_start',
+        'donor_strand',
+        'end',
         'is_ontarget',
-        # 3' non-homologous tail (nt): filament 3' of the joint that cannot pair
-        # with this donor in register (homology.tail_3p). 0 = terminal joint.
-        'tail_3p',
+        'n_mismatches',
         # True while an internal joint (tail_3p >= l_flap) still carries
         # its 3' flap: it must be clipped (kclip, Rad1-Rad10) before kdext.
         'needs_clip',
+        'p_any',
         # Per-step fate probabilities, set by Rates.set_dloop_fates at
         # creation and again after a clip: u < p_off -> koff2, p_off <= u <
         # p_any -> kclip if needs_clip, else kdext.
         'p_off',
-        'p_any',
+        'roadblock',
+        'size',
+        'start',
+        # 3' non-homologous tail (nt): filament 3' of the joint that cannot pair
+        # with this donor in register (homology.tail_3p). 0 = terminal joint.
+        'tail_3p',
+        'uid',
     )
 
     def __init__(
