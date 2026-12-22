@@ -31,6 +31,7 @@ from typing import Any, Dict
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
+import sherpa.model.donor as dn
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
@@ -105,7 +106,7 @@ class SimulationsOrchestrator:
         self.cells_to_plots: list[int]  = cells_to_plots
         self.genome: gn.Genome          = genome
         self.filament: fl.Filament      = filament
-        self.donors: list[gn.Donor]     = donors
+        self.donors: list[dn.Donor]     = donors
         self.path_to_batch: str         = path_to_batch
         self.path_to_tmp: str           = path_to_tmp
         self.df_datasets: pd.DataFrame  = df_datasets

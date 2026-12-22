@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import sherpa.kmerization as km
+import sherpa.model.donor as dn
 import sherpa.model.genome as gn
 import sherpa.model.homology as hom
 import sherpa.model.joints as jt
@@ -341,9 +342,9 @@ class Filament:
         self._bin_w = np.zeros(self._n_bins, dtype=np.float64)
         self._rebuild_bin_cdf()
 
-    def bind_donors(self, donors: list[gn.Donor], bins_names: list[str]) -> None:
+    def bind_donors(self, donors: list[dn.Donor], bins_names: list[str]) -> None:
         """Which donor each pair of the association table lands in (PairTable.bind_donors).
-        Call after setup_shared_data and after every donor's set_positions."""
+        Call after setup_shared_data."""
         self.pairs.bind_donors(donors, bins_names)
 
     def bind_dataset_params(self, **params) -> None:
@@ -874,13 +875,12 @@ class Filament:
         donor_end = fragment.donor_end
 
         # Mismatch check on the swept interval [dloop_start, fragment.end].
-        full_seq = self.sequence[dloop_start:fragment.end + 1]
-        full_size = len(full_seq)
-        donor_start = donor_end - full_size + 1
-        donor_seq = genome.chr_sequences[chr_][strand][donor_start:donor_end + 1]
+        full_seq = self._seq_bytes[dloop_start:fragment.end + 1]
+        donor_start = donor_end - len(full_seq) + 1
+        donor_seq = genome.chr_sequences_bytes[chr_][strand][donor_start:donor_end + 1]
 
-        flt_arr = np.frombuffer(full_seq.encode(), dtype=np.uint8)
-        don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
+        flt_arr = np.frombuffer(full_seq, dtype=np.uint8)
+        don_arr = np.frombuffer(donor_seq, dtype=np.uint8)
         mismatches = (np.where(flt_arr != don_arr)[0] + dloop_start).tolist()
 
         # 5' homology boundary: apply Rad51's mismatch_gap rule (same as 3'

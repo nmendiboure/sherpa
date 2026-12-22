@@ -12,6 +12,7 @@ import yaml
 
 import sherpa.design as dsg
 import sherpa.kmerization as km
+import sherpa.model.donor as dn
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
@@ -238,18 +239,8 @@ def prepare_simulation_data(args):
     filament.freeze_shared_arrays()
 
     # Creating donor(s)
-    donors: list[gn.Donor] = []
-    donors_conf: list[dict] = yaml_data["donors"]
-    for donor_idx, d in enumerate(donors_conf):
-        new_donor           = gn.Donor.default()
-        new_donor.id        = donor_idx
-        new_donor.name      = d["name"]
-        new_donor.chr       = d["chr"]
-        new_donor.strand    = d["strand"]
-        new_donor.start     = d["start"]
-        new_donor.end       = d["end"]
-        new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
-        donors.append(new_donor)
+    donors: list[dn.Donor] = [dn.make_donor(i, conf, genome, ksize)
+                              for i, conf in enumerate(yaml_data["donors"])]
     # Which donor each (site, locus) pair lands in, read once for the whole run
     filament.bind_donors(donors, genome.bins_names)
 

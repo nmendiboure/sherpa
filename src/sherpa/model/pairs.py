@@ -12,7 +12,7 @@ from array import array
 import numpy as np
 
 import sherpa.kmerization as km
-import sherpa.model.genome as gn
+import sherpa.model.donor as dn
 
 
 class PairTable:
@@ -95,13 +95,12 @@ class PairTable:
         table.bin_n = counts.tolist()
         return table
 
-    def bind_donors(self, donors: list[gn.Donor], bins_names: list[str]) -> None:
+    def bind_donors(self, donors: list[dn.Donor], bins_names: list[str]) -> None:
         """Which donor each pair lands in, once.
 
         Whether a locus belongs to a donor depends only on the pair (chromosome and bin of
         its locus, strand, start), so it is read here for all pairs rather than at every
-        association. The rule is Donor.is_matched's, and the first matching donor in list
-        order wins. Call after every donor's set_positions.
+        association. The first matching donor in list order wins.
         """
         counts = np.diff(np.asarray(self.bin_ptr, dtype=np.int64))
         pair_bin = np.repeat(np.arange(len(counts)), counts)

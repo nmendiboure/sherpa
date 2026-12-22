@@ -12,6 +12,7 @@ import numpy as np
 import yaml
 
 import sherpa.design as design
+import sherpa.model.donor as dn
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
@@ -171,7 +172,7 @@ class Simu:
         dataset: dict,
         genome: gn.Genome,
         filament: fl.Filament,
-        donors: list[gn.Donor],
+        donors: list[dn.Donor],
         directories: dict[str, str],
         make_plot: bool = False,
         verbose: bool = False,
@@ -191,7 +192,7 @@ class Simu:
         self.genome: gn.Genome = genome
         self.filament: fl.Filament = filament.spawn_replicate()
         self.tracker: tr.Tracker = tr.Tracker.default()
-        self.donors: list[gn.Donor] = donors
+        self.donors: list[dn.Donor] = donors
 
         # ------------------------------------------------------------------
         # Global metadata
@@ -337,9 +338,9 @@ class Simu:
             self.idx_to_donor[donor_idx] = donor.name
 
         # ------------------------------------------------------------------
-        # Genome: define intra / inter bins relative to the DSB bin
+        # Genome: which bins are on the broken chromosome
         # ------------------------------------------------------------------
-        self.genome.set_intra_inter_bins(dsb_bin_idx=self.filament.dsb_bin_id)
+        self.genome.set_intra_bins(dsb_bin_idx=self.filament.dsb_bin_id)
         # ------------------------------------------------------------------
         # Tracker
         # ------------------------------------------------------------------
