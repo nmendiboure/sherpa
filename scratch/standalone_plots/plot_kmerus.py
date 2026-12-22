@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-from itertools import product
 from pathlib import Path
 from typing import List
 
@@ -10,6 +9,8 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 from matplotlib.patches import Patch
+
+from sherpa.kmerization import Kmerus
 
 # ── shared style ──────────────────────────────────────────────────────────────
 plt.rcParams.update({
@@ -28,26 +29,13 @@ plt.rcParams.update({
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_kmers(ksize: int, alphabet: str = "acgt") -> List[str]:
-    """Full lexicographic list of k-mers (same order as kmerize())."""
-    return ["".join(k) for k in product(alphabet, repeat=ksize)]
-
-
-def infer_ksize(n_kmers: int, alphabet_size: int = 4) -> int:
-    k = round(math.log(n_kmers, alphabet_size))
-    if alphabet_size ** k != n_kmers:
-        raise ValueError(
-            f"Cannot infer k-mer size: {n_kmers} is not a power of {alphabet_size}."
-        )
-    return k
-
-
-def load_kmerus(npz_path: str):
-    """Load and return the open NpzFile (lazy access to arrays by key)."""
-    data = np.load(npz_path, allow_pickle=False)
-    print(f"Loaded  : {npz_path}")
-    print(f"Keys    : matrix, hic + {len(data.files) - 2} k-mer arrays")
-    return data
+def count_per_bin(kmerus: Kmerus, kmers: List[str]) -> np.ndarray:
+    """Occurrences of each k-mer in each Hi-C bin, both strands."""
+    counts = np.zeros((len(kmers), len(kmerus.bin_chr)), dtype=np.int64)
+    for i, kmer in enumerate(kmers):
+        bins = kmerus.occ_bin[kmerus.rows(kmer)]
+        np.add.at(counts[i], bins[bins >= 0], 1)          # -1: outside the Hi-C map
+    return counts
 
 
 def sliding_kmers(sequence: str, ksize: int, dedup: bool = True) -> List[str]:
@@ -68,10 +56,6 @@ def sliding_kmers(sequence: str, ksize: int, dedup: bool = True) -> List[str]:
     return unique
 
 
-def stem(npz_path: str) -> str:
-    return Path(npz_path).stem
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Figure 1 – Heatmap
 # ─────────────────────────────────────────────────────────────────────────────
@@ -90,7 +74,7 @@ def plot_heatmap(
     zero_color: str = "0.93",        # colour used for exact zeros
 ) -> None:
     """
-    Heatmap of the normalised k-mer frequency matrix (k-mers x genomic bins).
+    Heatmap of the k-mer counts (k-mers x genomic bins).
 
     Colour scale
     ------------
@@ -126,7 +110,7 @@ def plot_heatmap(
     if scale == "linear":
         norm      = mcolors.Normalize(vmin=0.0, vmax=data.max())
         plot_data = data
-        cbar_label = "Normalised frequency (linear scale)"
+        cbar_label = "Occurrences per bin (linear scale)"
         extend     = "neither"
         has_zero_patch = False
 
@@ -136,7 +120,7 @@ def plot_heatmap(
         norm      = mcolors.SymLogNorm(linthresh=linthresh, linscale=0.4,
                                        vmin=0.0, vmax=vmax, base=10)
         plot_data = np.clip(data, 0.0, vmax)
-        cbar_label = "Normalised frequency (symlog scale, base 10)"
+        cbar_label = "Occurrences per bin (symlog scale, base 10)"
         extend     = "max" if vmax_percentile < 100 else "neither"
         has_zero_patch = False
 
@@ -147,7 +131,7 @@ def plot_heatmap(
             vmin = vmax / 10.0
         norm       = mcolors.LogNorm(vmin=vmin, vmax=vmax)
         plot_data  = np.ma.masked_where(data <= 0, np.clip(data, None, vmax))
-        cbar_label = "Normalised frequency  (log$_{10}$ scale)"
+        cbar_label = "Occurrences per bin  (log$_{10}$ scale)"
         extend     = "min" if float(nonzero.min()) < vmin else "neither"
         if vmax_percentile < 100:
             extend = "both" if extend == "min" else "max"
@@ -319,11 +303,10 @@ def plot_histogram(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def run(
-    npz_path: str,
+    kmerus_path: str | Path,
     sequence: str,
     filament_name: str,
-    ksize: int,
-    out_dir: str | None = None,
+    out_dir: str | Path,
     dpi: int = 300,
     # heatmap options
     cmap: str = "viridis",
@@ -335,15 +318,14 @@ def run(
     hist_bins: int = 40,
 ) -> None:
     """
-    Load a kmerus NPZ and produce the three diagnostic figures.
+    Read a kmerus folder and produce the three diagnostic figures.
 
     Parameters
     ----------
-    npz_path       : path to the .npz produced by kmerize()
+    kmerus_path    : folder written by `sherpa kmerize`
     sequence       : nucleotide sequence of the filament (case-insensitive)
     filament_name  : short label used in titles and output file names (e.g. "LYS2")
-    ksize          : k-mer size (must match the NPZ)
-    out_dir        : output directory (defaults to the NPZ directory)
+    out_dir        : output directory
     dpi            : figure resolution
     cmap           : matplotlib colormap for the heatmap
     scale          : heatmap colour scale - "log" (default), "symlog" or "linear"
@@ -354,44 +336,24 @@ def run(
     """
 
     # ── paths ────────────────────────────────────────────────────────────────
-    base     = Path(out_dir) if out_dir else Path(npz_path).parent
+    kmerus   = Kmerus(str(kmerus_path))
+    ksize    = kmerus.ksize
+    base     = Path(out_dir)
     base.mkdir(parents=True, exist_ok=True)
     tag      = f"{filament_name}_k{ksize}"
     heatmap_path   = str(base / f"{tag}_heatmap.pdf")
     scatter_path   = str(base / f"{tag}_scatter.pdf")
     histogram_path = str(base / f"{tag}_histogram.pdf")
 
-    # ── load NPZ ─────────────────────────────────────────────────────────────
-    kmerus      = load_kmerus(npz_path)
-    mat_full    = kmerus["matrix"]            # (4**k, n_bins)
-    all_kmers   = generate_kmers(ksize)
-
-    if infer_ksize(mat_full.shape[0]) != ksize:
-        raise ValueError(
-            f"NPZ matrix has {mat_full.shape[0]} rows — inconsistent with k={ksize}."
-        )
-
     # ── filament k-mers (unique, preserve order) ─────────────────────────────
     filament_kmers = sliding_kmers(sequence, ksize, dedup=True)
     print(f"Filament k-mers: {len(filament_kmers)} unique {ksize}-mers "
           f"(from {len(sequence) - ksize + 1} positions)")
 
-    # validate
-    unknown = [k for k in filament_kmers if k not in set(all_kmers)]
-    if unknown:
-        raise ValueError(f"Unknown {ksize}-mers in sequence: {unknown[:5]} …")
-
-    # ── subset matrix ─────────────────────────────────────────────────────────
-    kmer_to_idx = {k: i for i, k in enumerate(all_kmers)}
-    row_idx     = [kmer_to_idx[k] for k in filament_kmers]
-    sub_mat     = mat_full[row_idx, :]
+    sub_mat     = count_per_bin(kmerus, filament_kmers)
     kmer_labels = list(filament_kmers)
-
-    # ── occurrence counts (from per-kmer index arrays) ────────────────────────
-    occurrences = np.array(
-        [kmerus[k].shape[0] if k in kmerus else 0 for k in filament_kmers],
-        dtype=np.int64,
-    )
+    rows        = [kmerus.rows(k) for k in filament_kmers]
+    occurrences = np.array([r.stop - r.start for r in rows])
     print(f"Occurrences    : min={occurrences.min()}, "
           f"mean={occurrences.mean():.1f}, max={occurrences.max()}")
 
@@ -444,14 +406,14 @@ def run(
 
 if __name__ == "__main__":
     # ── Edit here ─────────────────────────────────────────────────────────────
-    NPZ_PATH       = "/home/adminico/Documents/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz"
+    ROOT           = Path(__file__).resolve().parents[2]
+    KMERUS         = ROOT / "resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw"
     FILAMENT_NAME  = "LYS2"
-    KSIZE          = 8
     SEQUENCE       = (
         "TGTTGGAATAAAAATCAACTATCATCTATTAACTAGTATTTATATTACTAGTATATTATCATATACGGTGTTAGAAGATGACATAAaTgATGAGAAACAGTCATCgAAaTTAGTGGAAGCTGAAAtGCAAGGATTGATAATGTAATAGGATAAatgAAtATAAACATATAAAatgatgatAATAATatTAATATTATTATGTAGAAATATAGATTCCcTTTTGtGGATTCCTATATCCTCGAGGAGAACTTCTAGTATAaTTCTgTATACCTAATATTATAGCCTTTATCAACAATGGAATCCCAACAATTATCTCAAaATTCACccATTTCTCAGATCaAGCTgtcgacattCCATGGAAAagatctTTTacgcgtAAAggtaccCCActtaagAAAgagctc"
     )
 
-    OUT_DIR        = None      # None → same directory as the NPZ
+    OUT_DIR        = ROOT / "outputs/kmerus"
     DPI            = 300
     CMAP           = 'YlOrBr'
     SCALE           = "symlog"   # "log" | "symlog" | "linear"
@@ -462,10 +424,9 @@ if __name__ == "__main__":
 
     # ── Run ───────────────────────────────────────────────────────────────────
     run(
-        npz_path        = NPZ_PATH,
+        kmerus_path     = KMERUS,
         sequence        = SEQUENCE,
         filament_name   = FILAMENT_NAME,
-        ksize           = KSIZE,
         out_dir         = OUT_DIR,
         dpi             = DPI,
         cmap            = CMAP,
