@@ -324,7 +324,7 @@ def run(
     ----------
     kmerus_path    : folder written by `sherpa kmerize`
     sequence       : nucleotide sequence of the filament (case-insensitive)
-    filament_name  : short label used in titles and output file names (e.g. "LYS2")
+    filament_name  : short label used in titles and output file names (e.g. "LY")
     out_dir        : output directory
     dpi            : figure resolution
     cmap           : matplotlib colormap for the heatmap
@@ -408,7 +408,7 @@ if __name__ == "__main__":
     # ── Edit here ─────────────────────────────────────────────────────────────
     ROOT           = Path(__file__).resolve().parents[2]
     KMERUS         = ROOT / "resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw"
-    FILAMENT_NAME  = "LYS2"
+    FILAMENT_NAME  = "Ty1LTR"
     SEQUENCE       = (
         "TGTTGGAATAAAAATCAACTATCATCTATTAACTAGTATTTATATTACTAGTATATTATCATATACGGTGTTAGAAGATGACATAAaTgATGAGAAACAGTCATCgAAaTTAGTGGAAGCTGAAAtGCAAGGATTGATAATGTAATAGGATAAatgAAtATAAACATATAAAatgatgatAATAATatTAATATTATTATGTAGAAATATAGATTCCcTTTTGtGGATTCCTATATCCTCGAGGAGAACTTCTAGTATAaTTCTgTATACCTAATATTATAGCCTTTATCAACAATGGAATCCCAACAATTATCTCAAaATTCACccATTTCTCAGATCaAGCTgtcgacattCCATGGAAAagatctTTTacgcgtAAAggtaccCCActtaagAAAgagctc"
     )
