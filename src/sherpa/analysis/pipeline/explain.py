@@ -31,18 +31,18 @@ def explain(df: pd.DataFrame, params: Sequence[str], metrics: Sequence[Metric], 
     of a simulation do not depend on the others, so they are computed by blocks."""
     data = [_data(df, params, metric) for metric in metrics]
     run = {"n_workers": cfg.n_workers}
-    forests = list(imap(_fit, [(X, y, cfg) for X, y in data], desc="[forests]", unit="forest", **run))
+    forests = list(imap(_fit, [(X, y, cfg) for X, y in data], step="forests", unit="forest", **run))
     points = [_sample(X, cfg.seed) for X, _ in data]
     blocks = [(i, block) for i, X in enumerate(points)
               for block in np.array_split(X, int(np.ceil(len(X) / SHAP_BLOCK)))]
     values = [[] for _ in metrics]
     done = list(imap(_shap_values, [(forests[i], block) for i, block in blocks],
-                     desc="[shap]", unit="block", **run))
+                     step="shap", unit="block", **run))
     for (i, _), v in zip(blocks, done):
         values[i].append(v)
     pages = [(metric, list(params), forest, X, sample, np.concatenate(v), folder / f"{metric.name}.pdf")
              for metric, forest, (X, _), sample, v in zip(metrics, forests, data, points, values)]
-    list(imap(_draw, pages, desc="[explain]", unit="pdf", **run))
+    list(imap(_draw, pages, step="explain", unit="pdf", **run))
 
 
 def _data(df, params, metric) -> tuple[np.ndarray, np.ndarray]:

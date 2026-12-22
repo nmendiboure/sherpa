@@ -15,7 +15,7 @@
     <option name="SCRIPT_NAME" value="sherpa" />
     <option name="PARAMETERS" value="calibrate -b $PROJECT_DIR$/outputs/scan/Lys2_LY_merged -N DLC_DLE_AP --dlc $PROJECT_DIR$/resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv --dle $PROJECT_DIR$/resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv" />
     <option name="SHOW_COMMAND_LINE" value="false" />
-    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="EMULATE_TERMINAL" value="true" />
     <option name="MODULE_MODE" value="true" />
     <option name="REDIRECT_INPUT" value="false" />
     <option name="INPUT_FILE" value="" />

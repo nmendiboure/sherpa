@@ -7,8 +7,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from os.path import basename, exists, isdir, join
 
-from tqdm import tqdm
-
+from sherpa.progress import say, track
 from sherpa.records.layout import find_batches, list_simulations
 
 
@@ -63,10 +62,10 @@ def extract(roots: list[str], keep_tar: bool = False, n_workers: int = 1) -> int
     print(f"[UTL] :: [INFO ] : {len(folders)} archive(s) to extract, {n_workers} worker(s)", flush=True)
     errors = []
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
-        for error in tqdm(pool.map(_extract_one, folders, [keep_tar] * len(folders)),
-                          total=len(folders), desc="[EXTRACT]", unit="sim", ncols=100):
+        for error in track(pool.map(_extract_one, folders, [keep_tar] * len(folders)),
+                           "extract", len(folders), "sim"):
             if error:
                 errors.append(error)
-                print(f"[UTL] :: [ERROR] : {error}", flush=True)
+                say(f"[UTL] :: [ERROR] : {error}")
     print(f"[UTL] :: [DONE ] : {len(folders) - len(errors)} extracted, {len(errors)} failed", flush=True)
     return len(errors)

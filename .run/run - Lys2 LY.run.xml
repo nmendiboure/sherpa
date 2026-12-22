@@ -15,7 +15,7 @@
     <option name="SCRIPT_NAME" value="sherpa" />
     <option name="PARAMETERS" value="run -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/config/run/Lys2_LY.yaml -o $PROJECT_DIR$/outputs/run -N Lys2_LY -A -K" />
     <option name="SHOW_COMMAND_LINE" value="false" />
-    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="EMULATE_TERMINAL" value="true" />
     <option name="MODULE_MODE" value="true" />
     <option name="REDIRECT_INPUT" value="false" />
     <option name="INPUT_FILE" value="" />

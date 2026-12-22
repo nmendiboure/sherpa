@@ -45,6 +45,9 @@ One option has the same name and the same meaning in every command.
 `compare` also follows the calibrations made on DLC alone, or on DLC and DLE: it looked for the set `all`,
 which they do not have, and left the accepted ranges out of its figures. `--set` refuses an unknown set.
 
+`run` has a progress bar, and so have all the long steps of `importance` and `calibrate`: one colour per
+step, as wide as the terminal. In a file, they write lines: a bar left there each of its redraws.
+
 The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 
 ### The yaml

@@ -8,31 +8,27 @@ from functools import partial
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
 import pandas as pd
-from tqdm import tqdm
 
 import sherpa.analysis.io.loader as loader
+from sherpa.progress import track
 from sherpa.run.executor import make_pool
-
-tqdm.monitor_interval = 0       # no thread of its own: the pools fork this process
 
 
 def _chunksize(n: int) -> int:
     return max(1, min(16, n // 256))
 
 
-def imap(worker, tasks, *, n_workers: int, desc: str = "[stream]", unit: str = "sim"):
-    """Map `worker` over `tasks`, yielding results in order with a progress bar. With one
+def imap(worker, tasks, *, n_workers: int, step: str, unit: str = "sim"):
+    """Map `worker` over `tasks`, yielding results in order. `step` names the progress bar. With one
     worker everything runs in this process, so breakpoints work; with more, `worker` must be a
     module-level function."""
     n = len(tasks)
     n_workers = min(int(n_workers), n)
     if n_workers <= 1:
-        yield from tqdm((worker(t) for t in tasks), total=n,
-                        desc=desc.ljust(16), unit=unit, ncols=110)
+        yield from track((worker(t) for t in tasks), step, n, unit)
         return
     with make_pool(n_workers) as ex:
-        yield from tqdm(ex.map(worker, tasks, chunksize=_chunksize(n)),
-                        total=n, desc=desc.ljust(16), unit=unit, ncols=110)
+        yield from track(ex.map(worker, tasks, chunksize=_chunksize(n)), step, n, unit)
 
 
 def _run_one(task, *, filament, donors, what, reduce_fn, ctx):
@@ -57,7 +53,7 @@ def stream_map_reduce(
     items: Optional[Mapping[str, Any]] = None,
     ctx: Optional[Mapping[str, Any]] = None,
     n_workers: int = 8,
-    desc: str = "[stream]",
+    step: str,
 ) -> pd.DataFrame:
     """Load each sim's `what`, reduce it in-worker, collect the small rows.
 
@@ -71,7 +67,7 @@ def stream_map_reduce(
     tasks = [(u, sim_dirs[u], items.get(u)) for u in sorted(sim_dirs)]
 
     rows, failed = [], []
-    for uid, rec, err in imap(worker, tasks, n_workers=n_workers, desc=desc):
+    for uid, rec, err in imap(worker, tasks, n_workers=n_workers, step=step):
         if rec is None:
             failed.append(f"{uid}: {err or 'nothing to read'}")
             continue
@@ -83,7 +79,7 @@ def stream_map_reduce(
             rows.append({"uid": uid, "value": rec})
 
     if failed:
-        print(f"{desc.strip()}: {len(failed)}/{len(tasks)} sims left out. The first: {failed[0]}", flush=True)
+        print(f"[{step}]: {len(failed)}/{len(tasks)} sims left out. The first: {failed[0]}", flush=True)
     if not rows and tasks:
         raise ValueError(f"no simulation of this batch could be read. The first: {failed[0]}")
     out = pd.DataFrame(rows)

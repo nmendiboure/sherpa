@@ -15,7 +15,7 @@
     <option name="SCRIPT_NAME" value="sherpa" />
     <option name="PARAMETERS" value="calibrate -b $PROJECT_DIR$/outputs/scan/Lys2_LY_merged -N DLC_DLE_AP-4C_AD403-404 --dlc $PROJECT_DIR$/resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv --dle $PROJECT_DIR$/resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv --4c2h $PROJECT_DIR$/resources/4c/AD403_S288c_2h_donorless_4C_avg_lefy_0-4kb_noly_freq_1kb.tsv --4c4h $PROJECT_DIR$/resources/4c/AD404_S288c_4h_donorless_4C_avg_lefy_0-4kb_noly_freq_1kb.tsv" />
     <option name="SHOW_COMMAND_LINE" value="false" />
-    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="EMULATE_TERMINAL" value="true" />
     <option name="MODULE_MODE" value="true" />
     <option name="REDIRECT_INPUT" value="false" />
     <option name="INPUT_FILE" value="" />

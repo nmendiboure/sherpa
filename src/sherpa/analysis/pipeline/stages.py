@@ -24,6 +24,7 @@ from sherpa.analysis.pipeline import score as SC
 from sherpa.analysis.pipeline import sensitivity as S
 from sherpa.analysis.pipeline.doubling import doubling_table
 from sherpa.analysis.pipeline.explain import explain
+from sherpa.progress import track
 from sherpa.smoothing import smooth
 
 
@@ -218,7 +219,7 @@ class ImportanceStage(Stage):
             what=M.RECORDS, reduce_fn=M.reduce_metrics,
             items={u: parameters.loc[u].to_dict() for u in uids},
             ctx={"changing": ctx.changing, "donors": ctx.donors},
-            n_workers=ctx.cfg.n_workers, desc="[importance]")
+            n_workers=ctx.cfg.n_workers, step="importance")
         table.to_csv(path, sep="\t", index=False)
         return table, int(table.attrs["n_failed"])
 
@@ -293,7 +294,7 @@ class FitStage(Stage):
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                      "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
                      "each_side": ctx.dlc_each_side, "n_cells": ctx.n_cells},
-                n_workers=ctx.cfg.n_workers, desc="[fit]")
+                n_workers=ctx.cfg.n_workers, step="fit")
             n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
             # Attach each sim's input design parameters (the θ that varies across the batch) so every
             # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
@@ -360,7 +361,7 @@ class FitStage(Stage):
             ctx={"grid4c": ctx.grid4c, "fourc_channels": ctx.fourc_channels, "n_cells": ctx.n_cells,
                  "cv": ctx.cfg.fourc_cv, "floor_frac": ctx.cfg.fourc_floor_frac,
                  "donor_neighbours": ctx.cfg.fourc_donor_neighbours},
-            n_workers=ctx.cfg.n_workers, desc="[fit 4c]")
+            n_workers=ctx.cfg.n_workers, step="fit 4c")
         metrics["n_dropped_4c"] = int(f4.attrs.get("n_failed", 0))
         if not len(f4):
             bits.append("4C: no sims scored")
@@ -442,7 +443,7 @@ class NoiseFloorStage(Stage):
                 obj = f.upper()
                 tab = pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
                 fits = []
-                for _, r in tab.nsmallest(top_k, f"d_{f}").iterrows():   # returned sorted
+                for r in self._best_fits(tab, f, top_k):
                     rng = self._fit_rng(ctx, obj, r["uid"])
                     b = (self._reroll_dlc(ctx, donor, r["uid"], int(r["crosslinker"]), n_boot, rng)
                          if obj == "DLC" else self._reroll_dle(ctx, donor, r["uid"], n_boot, rng))
@@ -466,7 +467,7 @@ class NoiseFloorStage(Stage):
             obj = ch["tag"].upper()
             tab = pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t", dtype={"uid": str})
             fits = []
-            for _, r in tab.nsmallest(top_k, f"d_{ch['tag']}").iterrows():
+            for r in self._best_fits(tab, ch["tag"], top_k):
                 rng = self._fit_rng(ctx, obj, r["uid"])
                 b = self._reroll_4c(ctx, ch, r["uid"], n_boot, rng)
                 if b is None:
@@ -487,6 +488,12 @@ class NoiseFloorStage(Stage):
                                       f"{max(f['observed'] for f in panels[o]) - min(f['observed'] for f in panels[o]):.3g})"
                                       for o, v in delta.items()),
                            {f"delta_{o.lower()}": v for o, v in delta.items()})
+
+    def _best_fits(self, tab, tag, top_k):
+        """The top_k rows of a score table, best first."""
+        best = tab.nsmallest(top_k, f"d_{tag}")
+        rows = (row for _, row in best.iterrows())
+        return track(rows, self.name, len(best), "fit", label=f"noise {tag.upper()}")
 
     def _fit_rng(self, ctx, obj, uid):
         """One RNG per fit, so its re-rolls do not depend on how many other fits ran first."""

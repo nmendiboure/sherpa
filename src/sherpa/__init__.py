@@ -9,6 +9,7 @@ Layout:
     records/    what a simulation leaves: aggregation, archives, merging of batches
     plots/      figures of one cell or one simulation
     analysis/   analyses of a whole batch: importance, calibration, comparisons
+    progress.py     the progress bars of the commands
     kmerization.py  the kmerus a run searches (k-mer index + Hi-C)
 """
 

@@ -33,6 +33,7 @@
 | what may differ between simulations put together | `records/config.py` |
 | the names of the files and folders | `records/layout.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
+| the progress bars, their colours | `progress.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
 
 To understand the model, read in this order:

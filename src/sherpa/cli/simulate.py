@@ -197,7 +197,8 @@ class Run(AbstractCommand):
         orchestrator = SimulationsOrchestrator(
             inputs, plan, cells_to_draw=_cells_to_draw(inputs.yaml_data),
             n_workers=args.workers or default_workers(), aggregate=args.aggregate,
-            compress=args.compress, keep_traj=args.keep_traj, tmp_dir=args.tmpdir)
+            compress=args.compress, keep_traj=args.keep_traj, tmp_dir=args.tmpdir,
+            show_bar=args.command == "run")
         exit_if_failed(orchestrator.run())
 
     @property

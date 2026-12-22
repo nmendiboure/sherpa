@@ -46,6 +46,7 @@ import sherpa.model.simulation as sm
 import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
 import sherpa.run.executor as ex
+from sherpa.progress import bar, in_terminal, say
 from sherpa.records.totals import Totals, batch_files, batch_path
 from sherpa.run.plan import Plan
 from sherpa.run.prepare import Inputs
@@ -66,7 +67,7 @@ def _now() -> str:
 
 
 def _log(tag: str, message: str) -> None:
-    print(f"[ORC] :: [{tag:<5}] : {message}", flush=True)
+    say(f"[ORC] :: [{tag:<5}] : {message}")
 
 
 def cut_batches(n_cells: int, size: int, alone) -> list[range]:
@@ -121,7 +122,7 @@ class SimulationsOrchestrator:
 
     def __init__(self, inputs: Inputs, plan: Plan, *, cells_to_draw=(), n_workers: int = 1,
                  aggregate: bool = False, compress: bool = False, keep_traj: bool = True,
-                 tmp_dir: str | None = None):
+                 tmp_dir: str | None = None, show_bar: bool = False):
         self.inputs: Inputs             = inputs
         self.plan: Plan                 = plan
         self.n_cells: int               = inputs.yaml_data["parameters"]["n_cells"]
@@ -145,6 +146,8 @@ class SimulationsOrchestrator:
         # main process: progress of the run
         self._failed_uids: list[str]    = []
         self._completed: set[str]       = set()
+        self._show_bar: bool            = show_bar and self.n_workers > 1 and in_terminal()
+        self._bar                       = None
 
     # ----------------------------------------------------------------------
     # Public entry point
@@ -191,6 +194,10 @@ class SimulationsOrchestrator:
         batches = ((i, cells) for i in range(n_sims) for cells in self._batches)
 
         try:
+            self._submit_batches(batches)
+            if self._show_bar:      # after the workers are forked: they must not inherit it
+                self._bar = bar("run", n_sims * self.n_cells, "cell",
+                                label=os.path.basename(self.inputs.batch_dir))
             while True:
                 self._submit_batches(batches)
                 if not self._pending:
@@ -206,6 +213,8 @@ class SimulationsOrchestrator:
                     self._give_up()
                     return
         finally:
+            if self._bar:
+                self._bar.close()
             self._executor.shutdown(wait=True)
 
     def _new_executor(self):
@@ -300,8 +309,13 @@ class SimulationsOrchestrator:
             _log("DONE", f"[{_now()}] Simulation {uid} ({len(self._completed)}/{len(self.plan.uids)})")
 
     def _report_progress(self) -> None:
-        """One line every 10 % of the cells."""
+        """The bar, or one line every 10 % of the cells."""
         total = len(self.plan.uids) * self.n_cells
+        if self._bar:
+            self._bar.update(self._cells_done - self._bar.n)
+            if self._cells_done == total:
+                self._bar.close()
+            return
         if self.n_workers == 1 or self._cells_done < self._next_report * total:
             return
         _log("PROG", f"[{_now()}] {self._cells_done}/{total} cells "

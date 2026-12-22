@@ -79,6 +79,12 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 Cells are independent, so they run in parallel: one cell per core. By default `sherpa` uses every
 physical core. The reference run (6,000 cells) takes about 20 s on 8 cores, figures included.
 
+### Progress
+
+In a terminal, `run`, `importance`, `calibrate` and `extract` show a bar, one colour per step. In a file,
+such as the log of a cluster, they write lines instead. `grid`, `scan` and `-w 1` always write lines. In
+PyCharm, a launcher needs *Emulate terminal in output console*: those of `.run/` have it.
+
 ## 3. Run on a cluster
 
 A large grid or scan is cut into **jobs**. Each job takes one node and uses all its cores.

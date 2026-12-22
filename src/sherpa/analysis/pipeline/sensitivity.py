@@ -139,7 +139,7 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
     # the longest tasks first, so that no core is left waiting for one at the end
     tasks = [(compute, X, y, cfg, seed) for compute in (perm_importance, cv_r2)
              for X, y in data.values()]
-    done = list(imap(_run_forest, tasks, n_workers=cfg.n_workers, desc="[forests]", unit="forest"))
+    done = list(imap(_run_forest, tasks, n_workers=cfg.n_workers, step="forests", unit="forest"))
 
     rows = []
     for (tgt, (X, y)), imp, r2 in zip(data.items(), done, done[len(data):]):

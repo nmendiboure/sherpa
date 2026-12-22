@@ -9,6 +9,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
+from sherpa.progress import track
 from sherpa.run.executor import make_pool
 
 _FIGURES: list[Callable[[], Any]] = []      # the figures to draw, in each process
@@ -32,11 +33,16 @@ class Figures:
     def add(self, plot: Callable, **arguments) -> None:
         self.figures.append(partial(plot, **arguments))
 
-    def draw(self, n_workers: int) -> list:
+    def draw(self, n_workers: int, show: bool = True) -> list:
         """What each function returns, in the order they were added. An error in a figure is raised
-        here, as if it was drawn in this process."""
-        n_workers = min(n_workers, len(self.figures))
+        here, as if it was drawn in this process. show: with a progress bar."""
+        n = len(self.figures)
+
+        def shown(made):
+            return list(track(made, "figures", n, "figure") if show else made)
+
+        n_workers = min(n_workers, n)
         if n_workers < 2 or not sys.platform.startswith("linux"):
-            return [figure() for figure in self.figures]
+            return shown(figure() for figure in self.figures)
         with make_pool(n_workers, _receive, (self.figures,)) as pool:
-            return list(pool.map(_draw, range(len(self.figures))))
+            return shown(pool.map(_draw, range(n)))

@@ -135,4 +135,4 @@ def draw_figures(meta: dict, res, plot_format: str, kmerus_path: str | None = No
     _add_paired_fractions(figures, meta, res, common)
     _add_contacts(figures, meta, res, plot_format)
     _add_dloops(figures, meta, res, plot_format)
-    figures.draw(n_workers)
+    figures.draw(n_workers, show=n_workers > 1)       # one worker: other simulations are running

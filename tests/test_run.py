@@ -44,6 +44,14 @@ def test_cells_replaces_the_number_of_the_yaml(run, make_config):
     assert "n_cells: 2" in (short / "config.yaml").read_text()
 
 
+@pytest.mark.parametrize("command, change, bar", [("run", {}, True), ("grid", {"k_on": [1, 2]}, False)])
+def test_only_run_has_a_bar(run, make_config, monkeypatch, capsys, command, change, bar):
+    monkeypatch.setattr("sherpa.run.orchestrator.in_terminal", lambda: True)
+    run(make_config(**change), "-w", 2, command=command)
+    out, err = capsys.readouterr()
+    assert ("4/4 cells" in err) == bar and ("[PROG ]" in out) != bar
+
+
 def test_tmpdir_works_elsewhere_and_brings_back_an_archive(run, make_config, tmp_path):
     scratch = tmp_path / "scratch"
     scratch.mkdir()
