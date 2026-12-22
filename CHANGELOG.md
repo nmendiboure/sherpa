@@ -16,6 +16,8 @@ and its parameters do not change.
 - The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
   `bins_contacts` becomes `bins_contacts_at` (snapshot × number of bins + bin) and `bins_contacts_nt`.
   Cells of older versions cannot be aggregated any more.
+- With `-A` and without `-K`, a worker runs its cells in batches of up to 50 and writes one file per
+  batch instead of three per cell. A scan takes 30 % less time, the results are the same.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
 
 How it works: [docs/development.md](docs/development.md).

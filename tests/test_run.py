@@ -119,6 +119,87 @@ def test_sequential_run_prunes_aggregated_records(monkeypatch, tiny_genome, make
     assert glob.glob(join(sim, "records", "aggregated", "*_summary_stats.tsv.gz"))
 
 
+def aggregated(batch) -> dict:
+    """{uid/record: digest} of what the aggregation of each simulation leaves."""
+    return {(basename(sim), path): digest for sim in sim_dirs(batch)
+            for path, digest in fingerprint(sim).items() if "aggregated" in path}
+
+
+@pytest.mark.parametrize("workers", ["1", "3"])
+def test_batches_give_the_same_results_as_single_cells(monkeypatch, tiny_genome, make_config,
+                                                       tmp_path, workers):
+    """With -A alone the workers add up their cells; with -K too, each cell has its files and the
+    aggregation reads them one by one. Two donors: the two halves of the usual one."""
+    import yaml
+    config = make_config(k_on=[0.6, 1.2], n_cells=30)
+    with open(config) as fh:
+        conf = yaml.safe_load(fh)
+    donor, = conf["donors"]
+    middle = (donor["start"] + donor["end"]) // 2
+    conf["donors"] = [donor | {"name": "LEFT", "end": middle}, donor | {"name": "RIGHT", "start": middle}]
+    with open(config, "w") as fh:
+        yaml.safe_dump(conf, fh)
+    single = run(monkeypatch, tiny_genome, config, tmp_path / "single", "grid", "-A", "-K", "-w", "3")
+    batches = run(monkeypatch, tiny_genome, config, tmp_path / "batches", "grid", "-A", "-w", workers)
+    assert len(aggregated(single)) > 10
+    assert any("RIGHT_dlc_raw" in path for _, path in aggregated(single))
+    assert aggregated(batches) == aggregated(single)
+
+
+def test_totals_of_the_cells(monkeypatch, tiny_genome, make_config, tmp_path):
+    """Merging the files of two batches leaves exactly what adding the cells one by one does. The
+    contacts on the broken chromosome, which only a figure shows, are counted again from the matrix."""
+    from sherpa.records.aggregate import _load_metadata, _pool_cells
+    from sherpa.records.totals import batch_path
+    (sim,) = sim_dirs(run(monkeypatch, tiny_genome, make_config(n_cells=7), tmp_path / "out", "-K"))
+    meta = _load_metadata(sim, verbose=False)
+    whole = _pool_cells(meta)
+    for cells in ([0, 1, 2], [3, 4, 5, 6]):
+        part = _pool_cells(meta | {"cells_list": cells, "n_cells": len(cells)})
+        part.save(batch_path(meta["trajs_dir"], meta["filament_name"], cells[0]))
+    merged = _pool_cells(_load_metadata(sim, verbose=False))
+
+    def content(totals):
+        return {**vars(totals), "dloops": {k: np.concatenate(v) for k, v in totals.dloops.items()}}
+    np.testing.assert_equal(content(merged), content(whole))
+    assert whole.n == 7 and whole.nt_intra.any() and (whole.nt_intra < whole.nt).any()
+
+    shape = whole.contacts.shape
+    for row, c in enumerate(whole.cells):
+        with np.load(glob.glob(join(sim, "records", "trajectories", f"*_cell_{c}.npz"))[0]) as traj:
+            matrix = np.zeros(shape, int)
+            matrix.ravel()[traj["bins_contacts_at"]] = traj["bins_contacts_nt"]
+        assert (whole.nt[row] == matrix.sum(axis=1)).all()
+        assert (whole.nt_intra[row] == matrix[:, meta["intra_bins_ids"]].sum(axis=1)).all()
+
+
+def test_batches_cover_every_cell_once():
+    from sherpa.run.orchestrator import cut_batches
+    for n_cells, size, alone in ((1, 1, []), (10, 3, []), (10, 3, [0, 4, 5, 9]), (7, 50, [3])):
+        batches = cut_batches(n_cells, size, alone)
+        assert [c for cells in batches for c in cells] == list(range(n_cells))
+        assert max(map(len, batches)) <= size
+        assert all(range(c, c + 1) in batches for c in alone)
+
+
+def test_a_failed_batch_is_not_counted_twice(monkeypatch, tiny_genome, make_config, tmp_path):
+    """A cell fails: the rest of its batch is kept. The same command, with other workers and so
+    other batches, starts the simulation again and counts each cell once."""
+    from sherpa.records.totals import batch_files, cells_of
+    config = make_config(n_cells=30)
+    with monkeypatch.context() as m:
+        crash(m, lambda cell, p: cell == 8)
+        with pytest.raises(SystemExit):
+            run(m, tiny_genome, config, tmp_path / "a", "-A", "-w", "3")
+    (sim,) = sim_dirs(tmp_path / "a" / "batch")
+    kept = [c for path in batch_files(join(sim, "records", "trajectories")) for c in cells_of(path)]
+    assert kept == [c for c in range(30) if c != 8]
+
+    again = run(monkeypatch, tiny_genome, config, tmp_path / "a", "-A", "-w", "1")
+    direct = run(monkeypatch, tiny_genome, config, tmp_path / "b", "-A", "-w", "3")
+    assert aggregated(again) == aggregated(direct)
+
+
 def test_records_are_kept_when_not_aggregated(monkeypatch, tiny_genome, make_config, tmp_path):
     """Without -A nothing has pooled the cells yet: removing them would lose the run."""
     batch = run(monkeypatch, tiny_genome, make_config(n_cells=2), tmp_path / "out")
@@ -491,8 +572,10 @@ def test_a_pool_that_keeps_dying_stops_the_run(monkeypatch, capsys, tiny_genome,
     """Every cell kills its worker: after three broken pools the run stops, every simulation
     failed, status 1."""
     crash(monkeypatch, lambda cell, p: True, how="kill")
+    # far more tasks than the queue holds ahead (8): some are left after each broken pool
+    config = make_config(k_on=[round(0.6 + 0.1 * i, 1) for i in range(20)], n_cells=2)
     with pytest.raises(SystemExit) as exit_:
-        run(monkeypatch, tiny_genome, make_config(n_cells=40), tmp_path / "out", "-A", "-w", "2")
+        run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid", "-A", "-w", "2")
     assert exit_.value.code == 1
     assert completed_uids(join(tmp_path / "out", "batch")) == []
     assert "the worker pool broke 3 times: stopping" in capsys.readouterr().out

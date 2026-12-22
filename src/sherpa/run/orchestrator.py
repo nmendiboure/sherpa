@@ -1,13 +1,17 @@
 """Run every simulation of a design: n_cells cells each, then aggregate, prune and archive it.
 
-One queue of (simulation, cell) tasks feeds a pool of worker processes (run/executor.py).
+One queue of (simulation, batch of cells) tasks feeds a pool of worker processes
+(run/executor.py). A batch is at most MAX_BATCH cells, that its worker runs one after the other.
+With -A and without -K the worker adds up their records and writes one file for the batch
+(records/totals.py); otherwise it writes the files of each cell.
+
 Whatever the design, one simulation of 10 000 cells or 4000 simulations of 300, every worker
 stays busy to the end. A worker binds the filament to a simulation's parameters only when it
 moves on to another simulation. When the last cell of a simulation is back, its aggregation,
 pruning and archiving go on the same pool as one more task.
 
 A cell's seed depends on (seed_zero, uid, cell) only, never on the worker nor on the order:
-the records are the same whatever the number of workers.
+the records are the same whatever the number of workers and the size of the batches.
 
 With one worker everything runs in this process, in order, without a pool: what `profile`,
 a debugger and the tests need.
@@ -41,9 +45,12 @@ import sherpa.model.simulation as sm
 import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
 import sherpa.run.executor as ex
+from sherpa.records.totals import Totals, batch_files, batch_path
 
 KILLED = "a worker process was killed (out of memory?) while this task was queued or running"
 TASKS_PER_WORKER = 4      # tasks queued ahead per worker: enough to never starve, few futures
+MAX_BATCH = 50            # cells per task: 98 % of the cost of the files is gone, a task lasts < 1 s
+BATCHES_PER_WORKER = 4    # at least, in each simulation: small ones are shared evenly too
 MAX_BROKEN_POOLS = 3      # a pool that keeps dying (memory) is not restarted forever
 
 _ORC: "SimulationsOrchestrator | None" = None     # the orchestrator, in each worker
@@ -58,11 +65,10 @@ def _init_worker(orchestrator: "SimulationsOrchestrator") -> None:
         threadpool_limits(1)
 
 
-def _cell_task(i: int, cell: int) -> str | None:
-    """One cell of simulation i. Returns None, or the traceback of its error."""
+def _cells_task(i: int, cells: range) -> str | None:
+    """A batch of cells of simulation i. Returns None, or the traceback of each error."""
     try:
-        _ORC.run_cell(i, cell)
-        return None
+        return _ORC.run_cells(i, cells)
     except Exception:
         return traceback.format_exc()
 
@@ -74,6 +80,24 @@ def _finish_task(i: int, complete: bool) -> str | None:
         return None
     except Exception:
         return traceback.format_exc()
+
+
+def cut_batches(n_cells: int, size: int, alone) -> list[range]:
+    """Cells 0 to n_cells - 1 in batches of consecutive cells. The cells of `alone`, whose
+    figures are slow to draw, get a batch each so that several workers share them."""
+    alone = set(int(c) for c in alone)
+    batches, first = [], 0
+    while first < n_cells:
+        last = first + 1
+        while first not in alone and last < min(first + size, n_cells) and last not in alone:
+            last += 1
+        batches.append(range(first, last))
+        first = last
+    return batches
+
+
+def _names(cells: range) -> str:
+    return f"cell {cells[0]}" if len(cells) == 1 else f"cells {cells[0]} to {cells[-1]}"
 
 
 def _now() -> str:
@@ -120,6 +144,11 @@ class SimulationsOrchestrator:
         self._compress: bool            = getattr(args, "compress", False) or bool(path_to_tmp)
         self._keep_traj: bool           = getattr(args, "keep_traj", True)
         self._kmerus: str | None        = getattr(args, "kmerus", None)
+
+        # the files of each cell are needed only if they are kept: otherwise the batches add them up
+        self._add_up: bool              = self._aggregate and not self._keep_traj
+        size = max(1, min(MAX_BATCH, n_cells // (BATCHES_PER_WORKER * self.n_workers)))
+        self._batches: list[range]      = cut_batches(n_cells, size, cells_to_plots)
 
         # one line per cell only when cells run one at a time
         self._verbose: bool             = self.n_workers == 1
@@ -171,14 +200,14 @@ class SimulationsOrchestrator:
         return ex.make_pool(self.n_workers, _init_worker, (self,))
 
     def _schedule(self) -> None:
-        """Feed the (simulation, cell) tasks to the executor, a few per worker ahead, and queue
+        """Feed the (simulation, batch) tasks to the executor, a few per worker ahead, and queue
         the finishing task of each simulation once its last cell is back."""
         n_sims = len(self.list_hash)
-        cells = ((i, c) for i in range(n_sims) for c in range(self.n_cells))
+        batches = ((i, cells) for i in range(n_sims) for cells in self._batches)
         self._left = [self.n_cells] * n_sims       # cells of each simulation not back yet
         self._cell_failed = [False] * n_sims
         self._started = [False] * n_sims
-        self._pending: dict[Future, tuple[str, int, int]] = {}
+        self._pending: dict[Future, tuple[str, int, Any]] = {}
         self._stopping = False
         self._executor = self._new_executor()
         window = self.n_workers * TASKS_PER_WORKER
@@ -188,13 +217,13 @@ class SimulationsOrchestrator:
         try:
             while True:
                 while len(self._pending) < window:
-                    task = next(cells, None)
+                    task = next(batches, None)
                     if task is None:
                         break
-                    i, cell = task
+                    i, cells = task
                     if not self._started[i]:
                         self._start_simulation(i)
-                    self._submit(("cell", i, cell))
+                    self._submit(("cells", i, cells))
                 if not self._pending:
                     break
 
@@ -224,9 +253,9 @@ class SimulationsOrchestrator:
                         self._stopping = True         # settle what came back, submit nothing more
 
                 for (kind, i, arg), error in results:
-                    if kind == "cell":
-                        cells_back += 1
-                        self._cell_back(i, arg, error)
+                    if kind == "cells":
+                        cells_back += len(arg)
+                        self._cells_back(i, arg, error)
                     else:
                         self._finish_back(i, bool(arg), error)
                 if self.n_workers > 1 and cells_back >= next_report * n_cells_total:
@@ -240,27 +269,30 @@ class SimulationsOrchestrator:
         finally:
             self._executor.shutdown(wait=True)
 
-    def _submit(self, task: tuple[str, int, int]) -> None:
-        """task: ("cell", i, cell) or ("finish", i, 1 if the simulation is complete else 0)."""
+    def _submit(self, task: tuple[str, int, Any]) -> None:
+        """task: ("cells", i, batch) or ("finish", i, 1 if the simulation is complete else 0)."""
         if self._stopping:
             return
         kind, i, arg = task
-        fn = _cell_task if kind == "cell" else _finish_task
+        fn = _cells_task if kind == "cells" else _finish_task
         self._pending[self._executor.submit(fn, i, arg)] = task
 
     def _start_simulation(self, i: int) -> None:
         self._started[i] = True
-        self._make_data_dirs(self._simulation_dir(i))
+        dirs = self._make_data_dirs(self._simulation_dir(i))
+        # left by a run that stopped before its aggregation, maybe cut in other batches
+        for path in batch_files(dirs["trajs"]):
+            os.remove(path)
         _log("START", f"[{_now()}] Simulation {self.list_hash[i]}")
 
-    def _cell_back(self, i: int, cell: int, error: str | None) -> None:
+    def _cells_back(self, i: int, cells: range, error: str | None) -> None:
         uid = self.list_hash[i]
         if error:
-            _log("ERROR", f"Simulation {uid}, cell {cell} failed:\n{error}")
+            _log("ERROR", f"Simulation {uid}, {_names(cells)} failed:\n{error}")
             self._cell_failed[i] = True
             if uid not in self._failed_uids:
                 self._failed_uids.append(uid)
-        self._left[i] -= 1
+        self._left[i] -= len(cells)
         if self._left[i] == 0:
             if self._cell_failed[i]:
                 # short of a cell: its curves would be computed on fewer cells than n_cells.
@@ -293,23 +325,35 @@ class SimulationsOrchestrator:
     # ----------------------------------------------------------------------
     # The tasks (worker processes, or the main one with a single worker)
     # ----------------------------------------------------------------------
-    def run_cell(self, i: int, cell: int) -> None:
+    def run_cells(self, i: int, cells: range) -> str | None:
+        """Run a batch. A cell that raises does not stop the others: returns their tracebacks."""
         dataset, uid = self.list_datasets[i], self.list_hash[i]
         if self._bound_uid != uid:
             self._bind_filament(dataset["parameters"])
             self._bound_uid = uid
-        sm.Simu(
-            cell_id=cell,
-            worker=ex.worker_id(),
-            uid=uid,
-            dataset=dataset,
-            genome=self.genome,
-            filament=self.filament,
-            donors=self.donors,
-            directories=self._data_dirs(self._simulation_dir(i)),
-            make_plot=cell in self.cells_to_plots,
-            verbose=self._verbose,
-        ).run()
+        directories = self._data_dirs(self._simulation_dir(i))
+        totals = self._new_totals(dataset["parameters"], len(cells)) if self._add_up else None
+        errors = []
+        for cell in cells:
+            try:
+                sm.Simu(
+                    cell_id=cell,
+                    worker=ex.worker_id(),
+                    uid=uid,
+                    dataset=dataset,
+                    genome=self.genome,
+                    filament=self.filament,
+                    donors=self.donors,
+                    directories=directories,
+                    make_plot=cell in self.cells_to_plots,
+                    verbose=self._verbose,
+                    totals=totals,
+                ).run()
+            except Exception:
+                errors.append(traceback.format_exc())
+        if totals is not None and totals.n:
+            totals.save(batch_path(directories["trajs"], self.filament.name, cells[0]))
+        return "\n".join(errors) or None
 
     def finish_simulation(self, i: int, complete: bool) -> None:
         simulation_dir = self._simulation_dir(i)
@@ -326,6 +370,12 @@ class SimulationsOrchestrator:
     # ----------------------------------------------------------------------
     # Helpers
     # ----------------------------------------------------------------------
+    def _new_totals(self, dparams: dict, n_cells: int) -> Totals:
+        timepoints = kn.build_time_grid(dparams).n_timepoints
+        return Totals([d.name for d in self.donors], n_cells, timepoints,
+                      timepoints // int(dparams["capture_every"]), len(self.genome.bins_names),
+                      self.genome.intra_bins_idx)
+
     def _simulation_dir(self, i: int) -> str:
         return os.path.join(self.path_to_tmp or self.path_to_batch, self.list_hash[i])
 

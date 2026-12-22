@@ -22,6 +22,7 @@
 | time steps and rounding, DLC capture | `model/kinetics.py` |
 | what a cell records | `model/tracker.py` |
 | the sequences and bins, the donors | `model/genome.py`, `model/donor.py` |
+| what is added up over the cells | `records/totals.py` |
 | DLC, DLE, 4C of a simulation | `records/aggregate.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |

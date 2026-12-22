@@ -20,6 +20,7 @@ import sherpa.model.kinetics as kn
 import sherpa.model.tracker as tr
 import sherpa.plots.cell as cell_plots
 import sherpa.plots.simulation.contacts as contact_plots
+from sherpa.records.totals import Totals
 
 
 def _as_bool(value, name: str) -> bool:
@@ -62,6 +63,7 @@ class Simu:
         "filament",
         "tracker",
         "occupancy",       # state of each nt of the filament, at each snapshot
+        "totals",
         "donors",
 
         # ------------------------------------------------------------------
@@ -161,6 +163,7 @@ class Simu:
         directories: dict[str, str],
         make_plot: bool = False,
         verbose: bool = False,
+        totals: Totals | None = None,
     ) -> None:
         # ------------------------------------------------------------------
         # Identity / execution context
@@ -168,6 +171,7 @@ class Simu:
         self.uid: str = str(uid)
         self.worker: int = int(worker)
         self.verbose: bool = bool(verbose)
+        self.totals: Totals | None = totals     # the cell is added to it instead of saved
         self.cell_id: int = int(cell_id)
         self.seed: int | None = None
 
@@ -395,14 +399,18 @@ class Simu:
             return result
 
     def _run(self):
-        """One cell: simulate it, save its records, draw its figures if asked."""
+        """One cell: simulate it, keep its records, draw its figures if asked."""
         self._log("START")
         bridge.simulate(self.seed, self.filament.engine_inputs, self.engine_params(),
                         self.tracker, self.occupancy, self.genome)
         self.tracker.summarize()
-        npz_traj_path = self._save_records()
+        if self.totals is None:
+            self._save_records()
+        else:
+            self.totals.add(self.cell_id, self.tracker.trajectories(), self.tracker.summary,
+                            self.tracker.dloops_to_arrays())
         if self.plot and len(self.plot_types) > 0:
-            self._plot_cell(npz_traj_path)
+            self._plot_cell()
         self._log("END")
 
     def _log(self, tag: str) -> None:
@@ -427,8 +435,8 @@ class Simu:
             drop_frags=self.frags_on_move == "drop", drop_dloops=self.dloops_on_move == "drop",
             anchor=self.dloops_on_move == "anchor")
 
-    def _save_records(self) -> str:
-        """Write the records of the cell. Returns the path of its trajectories."""
+    def _save_records(self) -> None:
+        """Write the records of the cell."""
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
@@ -441,12 +449,11 @@ class Simu:
         self.tracker.save_traj_npz(npz_traj_path)
         self.tracker.save_stats_json(json_stat_path)
         self.tracker.save_dloops_npz(npz_dloops_path)
-        return npz_traj_path
 
-    def _plot_cell(self, npz_traj_path: str) -> None:
+    def _plot_cell(self) -> None:
         """The figures of this cell alone."""
         # individual trajectory plot
-        npz_traj = np.load(npz_traj_path, allow_pickle=True)
+        trajectories = self.tracker.trajectories()
         _possible_plots: List[str] = [
             "n_bp_total",
             "n_bp_ontarget",
@@ -465,7 +472,7 @@ class Simu:
                 y_max = None
 
             cell_plots.plot_trajectories(
-                mat             =   npz_traj[attr],
+                mat             =   trajectories[attr],
                 attr            =   attr,
                 filament_name   =   self.filament.name,
                 y_max           =   y_max,

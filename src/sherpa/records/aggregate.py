@@ -19,6 +19,7 @@ import sherpa.plots.simulation.events as event_plots
 import sherpa.plots.simulation.occupancy as occupancy_plots
 import sherpa.plots.simulation.ratios as ratio_plots
 import sherpa.records.position as position
+from sherpa.records.totals import Totals, batch_files, cells_of
 
 
 
@@ -140,16 +141,22 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
 
 
     # Discover available cells
-    pattern         = re.compile(r"cell_(\d+)")
-    all_traj_files  = os.listdir(trajs_dir)
-    cells_list      = sorted([int(m.group(1)) for f in all_traj_files if (m := pattern.search(f))])
+    batches         = batch_files(trajs_dir)
+    if batches:
+        cells_list  = [c for path in batches for c in cells_of(path)]
+    else:
+        pattern     = re.compile(r"cell_(\d+)")
+        cells_list  = sorted([int(m.group(1)) for f in os.listdir(trajs_dir) if (m := pattern.search(f))])
     n_cells         = len(cells_list)
+    if len(set(cells_list)) != n_cells:
+        raise ValueError(f"{trajs_dir}: the same cells are in several files. Run this simulation again.")
 
     if verbose:
         print("[AGG] :: [INFO ] : Importing the individual trajectories", flush=True)
         print(f"[AGG] :: [INFO ] : Found {n_cells} trajectories", flush=True)
 
     return {
+        "batch_files"               : batches,
         "bins_names"                : bins_names,
         "bin_size"                  : bin_size,
         "bin_size_4c"               : bin_size_4c,
@@ -258,66 +265,38 @@ def _compute_ecdf(times, timepoints, normalize=True):
     return ecdf
 
 
-def _process_cells(cells_list: list[int], meta: dict):
-    """
-    Aggregate all cell-level NPZ bundles into population-level metrics.
+def _pool_cells(meta: dict) -> Totals:
+    """Every cell of the simulation, from the files of the batches or else of the cells."""
+    donors, name = meta["donor_names"], meta["filament_name"]
+    cells = Totals(donors, meta["n_cells"], meta["timepoints"],
+                   meta["timepoints"] // meta["capture_every"], meta["n_bins"],
+                   meta["intra_bins_ids"])
+    if meta["batch_files"]:
+        for path in meta["batch_files"]:
+            with np.load(path) as batch:
+                cells.merge(batch)
+        return cells
 
-    Assumptions:
-    - Each cell is stored as a single NPZ bundle.
-    - No YAML is used.
-    - D-loops are stored column-wise (ragged arrays per cell).
-    - Summary stats are stored as (summary_keys, summary_vals).
+    for c in meta["cells_list"]:
+        with open(join(meta["stats_dir"], f"{name}_stats_cell_{c}.json"), encoding="utf-8") as f:
+            summary = json.load(f)["summary"]
+        with np.load(join(meta["trajs_dir"], f"{name}_track_traj_cell_{c}.npz")) as traj, \
+                np.load(join(meta["stats_dir"], f"{name}_dloops_cell_{c}.npz")) as dloops:
+            cells.add(c, traj, summary, dloops)
+    return cells
 
-    Design goals:
-    - Single NPZ load per cell
-    - No dynamic resizing
-    - Column-wise accumulation
-    - No dict-per-row
-    - Clear separation: load → accumulate → finalize
-    """
 
-    trajs_dir       = meta["trajs_dir"]
-    stats_dir       = meta["stats_dir"]
+def _process_cells(meta: dict):
+    """Pool the cells, then turn their sums into fractions, profiles, ECDF and tables."""
     dlc_smoothing   = meta["dlc_smoothing"]
-    filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
     n_cells         = meta["n_cells"]
     donors          = meta["donor_names"]
     timepoints      = meta["timepoints"]
-    capture_every   = meta["capture_every"]
     crosslinkers    = meta["crosslinkers"]
     n_bins          = meta["n_bins"]
 
-    # --- Aggregation arrays ---
-    aggr_dlc_dict = {
-        d: np.zeros((n_cells, timepoints), dtype=np.uint16)
-        for d in donors
-    }
-
-    aggr_n_bp_ontarget_dict = {
-        d: np.zeros(timepoints, dtype=np.float64)
-        for d in donors
-    }
-
-    aggr_n_bp_total = np.zeros(timepoints, dtype=np.float64)
-    aggr_n_bp_offtarget = np.zeros(timepoints, dtype=np.float64)
-
-    aggr_bins_contacts = np.zeros(
-        (timepoints // capture_every, n_bins),
-        dtype=np.uint32
-    )
-
-    aggr_bins_contacts_dloops_only = np.zeros_like(aggr_bins_contacts)
-
-    aggr_4c_profiles = np.zeros(
-        (len(meta["step_4c_hour"]), n_bins),
-        dtype=np.float64
-    )
-
-    aggr_4c_intra_ratio = np.zeros(
-        (len(meta["step_4c_hour"]), n_cells),
-        dtype=np.float64
-    )
+    totals = _pool_cells(meta)
 
     # ECDF placeholders
     # {d}_t_1st_dext is the first extension on donor d: its ECDF is the
@@ -333,97 +312,27 @@ def _process_cells(cells_list: list[int], meta: dict):
         ecdf_dict[f"{d}_t_1st_dloop"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_1st_dext"] = np.zeros(timepoints)
 
-    # -------------------------------------------------
-    # Precompute 4C windows
-    # -------------------------------------------------
-
-    intra_bins_ids = meta["intra_bins_ids"]
-    is_intra = np.isin(np.arange(n_bins), intra_bins_ids)
-    n_steps = aggr_bins_contacts.shape[0]
+    # 4C: snapshots around each hour, and per cell the share of the contacts on the broken chromosome
+    n_steps = totals.contacts.shape[0]
     eight_hours_arr = np.linspace(0, n_steps - 1, 9, dtype=int)
     step_4c = list(eight_hours_arr[meta["step_4c_hour"]])
     sd = meta["step_4c_smoothing"]
-
     step_4c_span = [
         np.arange(max(0, s - sd), min(n_steps, s + sd + 1))
         for s in step_4c
     ]
-
-    # ---------- Summary accumulators (column-wise) ----------
-    summary_keys_ref = None
-    summary_cols: dict[str, list] = {}
-    stats_index: list[int] = []
-
-    # ---------- D-loop accumulators (columnar: one array per cell, concatenated
-    # once in Finalization -- avoids millions of per-event Python dict/row
-    # allocations on dloop-heavy sims) ----------
-    _dloop_cols = ("size", "period", "chr", "bin", "type",
-                   "t_creation", "t_dext", "t_microhomology", "time_to_dloop",
-                   "tail_3p", "t_clip")
-    dloops_parts: dict[str, list] = {k: [] for k in _dloop_cols}
-    dloops_cell_parts: list = []
-
-    # ==========================================================
-    # Main loop
-    # ==========================================================
-    for c in cells_list:
-        npz_path    = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
-        json_path   = join(stats_dir, f"{filament_name}_stats_cell_{c}.json")
-        dloops_path = join(stats_dir, f"{filament_name}_dloops_cell_{c}.npz")
-
-        npz = np.load(npz_path, allow_pickle=False)
-        with open(json_path, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-
-        summary = payload.get("summary", {})
-
-        # ---- trajectories / matrices ----
-        for d in donors:
-            aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
-            aggr_n_bp_ontarget_dict[d] += npz[f"{d}_n_bp_total"]
-
-        aggr_n_bp_total   += npz["n_bp_total"]
-        aggr_n_bp_offtarget += npz["n_bp_offtarget"]
-
-        # only the contacts that are not 0 are saved (tracker.nonzero); no place comes twice
-        at, nt = npz["bins_contacts_at"], npz["bins_contacts_nt"]
-        aggr_bins_contacts.ravel()[at] += nt
-        aggr_bins_contacts_dloops_only.ravel()[npz["bins_contacts_dloops_only_at"]] += \
-            npz["bins_contacts_dloops_only_nt"]
-
-        # ---- 4C intra ratio ----
-        snapshot, bin_ = np.divmod(at, n_bins)
-        for i, span in enumerate(step_4c_span):
-            seen = (snapshot >= span[0]) & (snapshot <= span[-1])
-            tot = int(nt[seen].sum())
-            intra = int(nt[seen & is_intra[bin_]].sum())
-            aggr_4c_intra_ratio[i, c] = intra / tot if tot > 0 else np.nan
-
-        # ---- summary (column-wise) ----
-        if summary_keys_ref is None:
-            # lock schema from first cell
-            summary_keys_ref = list(summary.keys())
-            summary_cols = {k: [] for k in summary_keys_ref}
-
-        for k in summary_keys_ref:
-            summary_cols[k].append(summary.get(k, ""))
-
-        stats_index.append(c)
-
-        # ---- dloops (columnar per-cell npz -> append this cell's arrays) ----
-        with np.load(dloops_path) as dz:
-            n_dl = dz["size"].shape[0]
-            if n_dl:
-                dloops_cell_parts.append(np.full(n_dl, c, dtype=np.int32))
-                for k in _dloop_cols:
-                    dloops_parts[k].append(dz[k])
+    aggr_4c_profiles = np.zeros((len(step_4c), n_bins))
+    aggr_4c_intra_ratio = np.full((len(step_4c), n_cells), np.nan)
+    for i, span in enumerate(step_4c_span):
+        nt = totals.nt[:, span].sum(axis=1)
+        np.divide(totals.nt_intra[:, span].sum(axis=1), nt, out=aggr_4c_intra_ratio[i], where=nt > 0)
 
     # ==========================================================
     # Finalization
     # ==========================================================
-    df_stats = pd.DataFrame({k: summary_cols[k] for k in (summary_keys_ref or [])}, index=stats_index)
-    if not df_stats.empty:
-        df_stats = df_stats.sort_index()
+    keys = list(totals.summaries[0]) if totals.summaries else []
+    df_stats = pd.DataFrame({k: [cell.get(k, "") for cell in totals.summaries] for k in keys},
+                            index=totals.cells.tolist())
 
     cols = [
         "cell",
@@ -438,19 +347,12 @@ def _process_cells(cells_list: list[int], meta: dict):
         "tail_3p",
         "t_clip",
     ]
-    if dloops_cell_parts:
-        dloops_cell_arr = np.concatenate(dloops_cell_parts)
-        size_arr    = np.concatenate(dloops_parts["size"])
-        period_arr  = np.concatenate(dloops_parts["period"])
-        chr_arr     = np.concatenate(dloops_parts["chr"])
-        bin_arr     = np.concatenate(dloops_parts["bin"])
-        donor_arr   = np.concatenate(dloops_parts["type"])
-        tcreat_arr  = np.concatenate(dloops_parts["t_creation"])
-        tdext_arr   = np.concatenate(dloops_parts["t_dext"])
-        tmicro_arr  = np.concatenate(dloops_parts["t_microhomology"])
-        ttodl_arr   = np.concatenate(dloops_parts["time_to_dloop"])
-        tail_arr    = np.concatenate(dloops_parts["tail_3p"])
-        tclip_arr   = np.concatenate(dloops_parts["t_clip"])
+    dloops = {key: np.concatenate(parts) for key, parts in totals.dloops.items()} if totals.n else {}
+    if totals.n and dloops["cell"].size:
+        size_arr, period_arr, tcreat_arr = dloops["size"], dloops["period"], dloops["t_creation"]
+        chr_arr, bin_arr, donor_arr = dloops["chr"], dloops["bin"], dloops["type"]
+        tdext_arr, tclip_arr, tail_arr = dloops["t_dext"], dloops["t_clip"], dloops["tail_3p"]
+        tmicro_arr, ttodl_arr = dloops["t_microhomology"], dloops["time_to_dloop"]
 
         # "chr:bin" key as a categorical: some sims carry tens of millions of
         # D-loop rows but only a few thousand distinct bins, so the strings are
@@ -471,7 +373,7 @@ def _process_cells(cells_list: list[int], meta: dict):
         tclip_col = np.where(unclipped, np.nan, tclip_arr) if unclipped.any() else tclip_arr.astype(np.int64)
 
         df_dloops = pd.DataFrame({
-            "cell"              : dloops_cell_arr,
+            "cell"              : dloops["cell"],
             "size"              : size_arr,
             "period"            : period_arr,
             "bin"               : bin_cat,
@@ -488,15 +390,15 @@ def _process_cells(cells_list: list[int], meta: dict):
 
     # counts -> fractions
     norm = n_cells * (filament_size / 100.0)
-    aggr_frac_bp_ontarget_dict = {d: aggr_n_bp_ontarget_dict[d] / norm for d in donors}
-    aggr_frac_bp_associated      = aggr_n_bp_total / norm
-    aggr_frac_bp_offtarget    = aggr_n_bp_offtarget / norm
+    aggr_frac_bp_ontarget_dict = {d: totals.curves[f"{d}_n_bp_total"] / norm for d in donors}
+    aggr_frac_bp_associated      = totals.curves["n_bp_total"] / norm
+    aggr_frac_bp_offtarget    = totals.curves["n_bp_offtarget"] / norm
 
     # Making the aggr crosslinked dlc profiles for each donor (after finalizing the aggregated DLC matrix)
     aggr_crosslinked_dlc_dict = {}
     print(f"[AGG] :: [INFO ] : Crosslinker densities: {crosslinkers}", flush=True)
     for d in donors:
-        mat1d_cache = kn.apply_crosslinks(aggr_dlc_dict[d], crosslinkers, n_cells)
+        mat1d_cache = kn.apply_crosslinks(totals.dlc[d], crosslinkers, n_cells)
         if dlc_smoothing and dlc_smoothing > 1:
             kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
             for ii_xc in range(len(crosslinkers)):
@@ -506,7 +408,7 @@ def _process_cells(cells_list: list[int], meta: dict):
 
     # 4C profiles on aggregated matrix
     _4c_profile(
-        mat=aggr_bins_contacts,
+        mat=totals.contacts,
         points=step_4c_span,
         profiles_4c=aggr_4c_profiles,
         step_4c_hours=meta["step_4c_hour"],
@@ -527,13 +429,13 @@ def _process_cells(cells_list: list[int], meta: dict):
     dloops_bins   = df_dloops["bin"] if not df_dloops.empty else pd.Series([], dtype=object)
 
     return (
-        aggr_dlc_dict,
+        totals.dlc,
         aggr_crosslinked_dlc_dict,
         aggr_frac_bp_ontarget_dict,
         aggr_frac_bp_associated,
         aggr_frac_bp_offtarget,
-        aggr_bins_contacts,
-        aggr_bins_contacts_dloops_only,
+        totals.contacts,
+        totals.contacts_dloops_only,
         aggr_4c_profiles,
         aggr_4c_intra_ratio,
         df_stats,
@@ -957,9 +859,7 @@ def main(
     meta = _load_metadata(simu_dir, verbose=verbose)
     meta["kmerus_path"] = kmerus_path
 
-    cells_list = meta["cells_list"]
-
-    processed_data = _process_cells(cells_list, meta)
+    processed_data = _process_cells(meta)
 
     _save_and_plot(
         meta        = meta,
