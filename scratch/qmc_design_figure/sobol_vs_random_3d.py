@@ -2,6 +2,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import qmc
 
+plt.rcParams.update({"font.sans-serif": ["Arial", "Liberation Sans"], "mathtext.fontset": "custom",
+                     "pdf.fonttype": 42})
+
 def make_sobol_vs_random_full_fig(
     n=512,
     seed=42,

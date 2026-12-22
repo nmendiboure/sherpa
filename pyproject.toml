@@ -30,6 +30,9 @@ Homepage = "https://github.com/nmendiboure/sherpa"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"sherpa.plots" = ["fonts/*"]
+
 [project.scripts]
 sherpa = "sherpa.cli:main"
 

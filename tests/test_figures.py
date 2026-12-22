@@ -1,9 +1,11 @@
 """The figures of a simulation."""
 
 import pytest
+from matplotlib import font_manager
 
 from helpers import sherpa, simulations
 from sherpa.plots.parallel import Figures
+from sherpa.plots.style import figure_font
 
 FIGURES = {"list": ["dlc_aggregated", "dloops_sizes_hist", "dloops_period_hist", "ecdf",
                     "fraction_bp_total", "bins_contacts_aggregated", "4c_profiles"]}
@@ -37,3 +39,13 @@ def test_an_error_in_a_figure_is_not_lost(workers):
         figures.add(plot, fail=fail)
     with pytest.raises(ValueError, match="test figure"):
         figures.draw(workers)
+
+
+def test_without_arial_the_shipped_font_is_used(monkeypatch):
+    """A cluster: neither Arial nor Liberation Sans, and all four styles are found."""
+    monkeypatch.setattr(font_manager, "fontManager", font_manager.FontManager.__new__(font_manager.FontManager))
+    font_manager.fontManager.__dict__.update(ttflist=[], afmlist=[], _version="", default_size=None)
+    monkeypatch.setattr(font_manager, "get_font_names", lambda: [])
+    assert figure_font() == "Liberation Sans"
+    assert {(font.weight, font.style) for font in font_manager.fontManager.ttflist} == {
+        (400, "normal"), (400, "italic"), (700, "normal"), (700, "italic")}

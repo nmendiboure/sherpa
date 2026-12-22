@@ -4,17 +4,33 @@ axis of time.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import matplotlib as mpl
 import numpy as np
+from matplotlib import font_manager
 
-MPL_CARLITO_FONT = {
+
+def figure_font() -> str:
+    """Arial, the font journals ask for. Where it is not installed (a cluster), Liberation Sans: free,
+    shipped with sherpa, each letter as wide as in Arial, so the layout is the same."""
+    if "Arial" in font_manager.get_font_names():
+        return "Arial"
+    for file in (Path(__file__).parent / "fonts").glob("*.ttf"):
+        font_manager.fontManager.addfont(file)
+    return "Liberation Sans"
+
+
+FONT = figure_font()
+
+FIGURE_STYLE = {
     "font.family": "sans-serif",
-    "font.sans-serif": ["Carlito"],
-    "font.cursive": ["Carlito"],
+    "font.sans-serif": [FONT],
+    "font.cursive": [FONT],
     "mathtext.fontset": "custom",
-    "mathtext.rm": "Carlito",
-    "mathtext.it": "Carlito:italic",
-    "mathtext.bf": "Carlito:bold",
+    "mathtext.rm": FONT,
+    "mathtext.it": f"{FONT}:italic",
+    "mathtext.bf": f"{FONT}:bold",
 
     "axes.titlesize": 12,
     "axes.labelsize": 10,
@@ -39,9 +55,9 @@ CHR_COLORS_HEX = [
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
 
 
-# Every figure of a run: no display needed, Carlito everywhere. Set when any plots module is imported.
+# Every figure of a run: no display needed, one font everywhere. Set when any plots module is imported.
 mpl.use('agg')
-mpl.rcParams.update(MPL_CARLITO_FONT)
+mpl.rcParams.update(FIGURE_STYLE)
 
 
 def dump_hours(n_dumps: int, n_hours: float) -> np.ndarray:

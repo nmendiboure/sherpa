@@ -10,6 +10,8 @@ mpl.use("Agg")
 
 plt.rcParams.update({
     "font.family":       "sans-serif",
+    "font.sans-serif":   ["Arial", "Liberation Sans"],
+    "mathtext.fontset":  "custom",
     "font.size":         10,
     "axes.labelsize":    10.5,
     "xtick.labelsize":   9.5,

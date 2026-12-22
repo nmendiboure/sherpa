@@ -209,6 +209,9 @@ def chi2_distribution_full_design(views, channels: Sequence[str], out: Path) -> 
                     label=v.label)
         ax.axvline(views[0].thresholds[ch], color=C["exp"], lw=1.0, ls=(0, (4, 2)))
         ax.set_xscale("log")
+        low, high = ax.get_xlim()
+        if high < 100 * low:
+            _decade_ticks(ax.xaxis)
         ax.set_title(set_label(ch), fontsize=9, color=col)
         ax.set_xlabel("$\\chi^2$ to WT", fontsize=8.5)
         ax.tick_params(labelsize=7.5)

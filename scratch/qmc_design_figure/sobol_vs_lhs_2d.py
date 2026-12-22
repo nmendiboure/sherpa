@@ -2,6 +2,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import qmc
 
+plt.rcParams.update({"font.sans-serif": ["Arial", "Liberation Sans"], "mathtext.fontset": "custom",
+                     "pdf.fonttype": 42})
+
 # ---------- helpers ----------
 def snap_to_grid(samples, gx, gy):
     x = samples[:, 0] * (gx.max() - gx.min()) + gx.min()

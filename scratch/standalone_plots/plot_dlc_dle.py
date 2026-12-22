@@ -4,6 +4,9 @@ from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 
+plt.rcParams.update({"font.sans-serif": ["Arial", "Liberation Sans"], "mathtext.fontset": "custom",
+                     "pdf.fonttype": 42})
+
 
 def plot_mean_with_sd_hours(
     tsv_path: str | Path,

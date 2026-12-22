@@ -30,9 +30,9 @@ import pandas as pd
 from scipy.stats import pearsonr
 
 import sherpa.kmerization as km
-from sherpa.plots.style import MPL_CARLITO_FONT
+from sherpa.plots.style import FIGURE_STYLE
 
-mpl.rcParams.update(MPL_CARLITO_FONT)
+mpl.rcParams.update(FIGURE_STYLE)
 
 
 # plots.aggr.list keys, one per figure; the two TSVs are written whenever one is asked

@@ -17,6 +17,9 @@ mpl.use("Agg")
 # ── shared style ────────────────────────────────────────────────────────────
 plt.rcParams.update({
     "font.family":        "sans-serif",
+    "font.sans-serif":    ["Arial", "Liberation Sans"],
+    "mathtext.fontset":   "custom",
+    "pdf.fonttype":       42,
     "axes.spines.top":    False,
     "axes.spines.right":  False,
     "axes.linewidth":     0.8,

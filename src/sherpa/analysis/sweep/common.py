@@ -26,7 +26,7 @@ PAGE_W = S.TEXT_WIDTH
 PANEL = 1.75                                # side of one square panel, inches
 CBAR_W, LAB_W, TTL_H = 0.62, 0.45, 1.05     # room a colourbar / a y label / title + x label need
 CMAP = "viridis"
-FS = dict(title=9, label=8, cbar=8, tick=7, text=7, legend=7)
+FS = dict(title=8, label=8, cbar=8, tick=7, text=7, legend=7)
 
 # the wording of the axes, said once, as the manuscript says it. The model's terminal event is
 # D-loop EXTENSION (code keys: t_1st_dext per cell, t_dext per D-loop); a pairing is a synaptic
@@ -149,6 +149,8 @@ def _fit(fig):
 def save(fig, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    for ax in fig.axes:
+        _short_log_axes(ax)
     _fit(fig)
     fig.savefig(path)
     plt.close(fig)
@@ -195,6 +197,18 @@ def log_ticks(axis, subs=(1, 2, 3, 5)):
     axis.set_major_locator(mticker.LogLocator(subs=subs))
     axis.set_minor_locator(mticker.NullLocator())
     axis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
+
+
+def _short_log_axes(ax):
+    """0.2, 0.5, 1 on a log axis or colourbar of less than two decades: matplotlib would write every
+    minor tick (2x10^-1, 3x10^-1...), one over the other on a panel this small. An axis whose ticks were
+    already chosen is left alone."""
+    for axis, scale, (low, high) in ((ax.xaxis, ax.get_xscale(), sorted(ax.get_xlim())),
+                                     (ax.yaxis, ax.get_yscale(), sorted(ax.get_ylim()))):
+        chosen = (isinstance(axis.get_minor_locator(), mticker.NullLocator)
+                  or isinstance(axis.get_minor_formatter(), mticker.NullFormatter))
+        if scale == "log" and not chosen and high < 100 * low:
+            log_ticks(axis, (1, 2, 5))
 
 
 def hour_ticks(ax, n_hours=8, step=2):

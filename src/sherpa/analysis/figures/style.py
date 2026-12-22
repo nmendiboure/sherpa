@@ -122,8 +122,8 @@ SET_ORDER = ("dlc", "dle", "4c2h", "4c4h", "dlc+dle", "4c2h+4c4h", "all")
 
 
 def apply_style() -> None:
-    from sherpa.plots.style import MPL_CARLITO_FONT
-    matplotlib.rcParams.update(MPL_CARLITO_FONT)
+    from sherpa.plots.style import FIGURE_STYLE
+    matplotlib.rcParams.update(FIGURE_STYLE)
     matplotlib.rcParams.update(_RC)
 
 

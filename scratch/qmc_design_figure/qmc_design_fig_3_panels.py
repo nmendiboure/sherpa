@@ -30,14 +30,10 @@ from scipy.stats import qmc
 # Style
 # --------------------------------------------------------------------------- #
 
-MPL_CARLITO_FONT = {
+FIGURE_STYLE = {
     "font.family": "sans-serif",
-    "font.sans-serif": ["Carlito"],
-    "font.cursive": ["Carlito"],
+    "font.sans-serif": ["Arial", "Liberation Sans"],
     "mathtext.fontset": "custom",
-    "mathtext.rm": "Carlito",
-    "mathtext.it": "Carlito:italic",
-    "mathtext.bf": "Carlito:bold",
     "axes.titlesize": 12,
     "axes.labelsize": 10,
     "xtick.labelsize": 9,
@@ -274,7 +270,7 @@ def build_figure() -> plt.Figure:
 
 
 def main() -> None:
-    mpl.rcParams.update(MPL_CARLITO_FONT)
+    mpl.rcParams.update(FIGURE_STYLE)
     fig = build_figure()
     for ext in ("pdf", "png"):
         fig.savefig(f"qmc_design_figure.{ext}", dpi=600, transparent=False)

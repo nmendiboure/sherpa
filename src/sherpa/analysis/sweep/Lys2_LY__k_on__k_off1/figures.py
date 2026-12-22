@@ -255,10 +255,10 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
             ax.plot(v.index, v.values, "-", lw=1.1, color=sm.to_rgba(lvx))
 
     ax1.set_yscale("log")
-    _log_axis(ax1, "Nascent D-loops per sample")
+    _log_axis(ax1, "D-loops per sample")
     ax1.set_title("Nascent D-loop per sample")
     ax2.set_ylim(0, None)
-    ax2.set_ylabel("Nascent D-loops on LYS2 per cell")
+    ax2.set_ylabel("D-loops on LYS2 per cell")
     ax2.set_title("D-loop formation per cell")
 
     for ax in (ax0, ax1, ax2):
