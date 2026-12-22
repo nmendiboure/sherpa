@@ -2,6 +2,7 @@
 
 Layout:
     cli/        the `sherpa` command and its subcommands
+    parameters.py  the type and the limits of each parameter of the yaml
     design.py   which parameter sets a study simulates, their uids and seeds
     model/      one cell: genome and donors, filament, fragments and D-loops, kinetics
     run/        a study on disk: preparation of the inputs, the orchestrator of the cells

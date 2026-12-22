@@ -40,7 +40,7 @@ def test_uid_is_the_model_only():
 
 def test_uid_reads_a_number_not_its_writing():
     """Else `sherpa run` and `sherpa grid`, which casts its lists, name the same set differently."""
-    fixed = _data(k_on=1, l_commit=20.0, rdh54_blocks_elongation="true")
+    fixed = _data(k_on=1, l_commit=20.0, rdh54_blocks_elongation=True)
     in_a_grid = _data(k_on=[1.0, 2.0], l_commit=20, rdh54_blocks_elongation=True)
     assert _uids(design.run_sets(fixed)) == _uids(design.grid_sets(in_a_grid)[:1])
 
@@ -52,28 +52,20 @@ def test_grid_refuses_more_jobs_than_combinations():
         design.grid_sets(_data(k_on=1.0), job=2, n_jobs=2)
 
 
+def test_a_value_written_twice_is_refused():
+    twice = _data(l_commit=[15, 20, 15.0], k_on=[1.0, 2.0])
+    with pytest.raises(ValueError, match="l_commit: 15 is several times"):
+        design.grid_sets(twice)
+    with pytest.raises(ValueError, match="l_commit: 15 is several times"):
+        design.scan_sets(twice, 8)
+
+
 # --- the values of a set --------------------------------------------------------
 
 def test_coherent_refuses_drop_dloops_keep_frags():
     assert not design.coherent({"dloops_on_move": "drop", "frags_on_move": "keep"})
     assert design.coherent({"dloops_on_move": "keep", "frags_on_move": "keep"})
     assert design.coherent({"dloops_on_move": "drop", "frags_on_move": "drop"})
-
-
-def test_sanitize_param_casts_to_declared_type():
-    assert design._sanitize_param("n_cells", "12") == 12
-    assert design._sanitize_param("k_on", "1") == 1.0
-    assert design._sanitize_param("rdh54_blocks_elongation", "True") is True
-    assert design._sanitize_param("dloops_on_move", " Anchor ") == "anchor"
-    assert design._sanitize_param("not_a_param", "x") == "x"
-
-
-def test_a_number_is_read_as_it_is_meant():
-    """YAML reads 1e-3 as a text. A length of 15.7 nt is refused, not cut to 15."""
-    given = {"k_on": "1e-3", "l_commit": 20.0, "k_dloop": [0.1, 0.2], "frags_on_move": "drop"}
-    assert design.typed(given) == {**given, "k_on": 0.001, "l_commit": 20}
-    with pytest.raises(ValueError, match="l_commit must be a whole number"):
-        design.typed({"l_commit": 15.7})
 
 
 # --- run ----------------------------------------------------------------
@@ -124,6 +116,18 @@ def test_a_range_gives_equal_steps_or_equal_ratios():
     assert design.range_values(0.01, 10, "log", 4) == [0.01, 0.1, 1, 10]
     assert design.range_values(0.05, 3, "log", 16)[:4] == [0.05, 0.0657, 0.0863, 0.113]
     assert len(set(design.range_values(100, 100.5, "linear", 16))) == 16      # narrow: more digits
+
+
+def test_a_whole_number_is_never_twice_in_a_scan():
+    """16 values from 12 to 20 fall several times on 15: it is tested once, as every other one."""
+    def values(*given):
+        return design.scan_values({"l_commit": list(given)}, 16)["l_commit"]
+
+    assert values(12, 20, "linear") == list(range(12, 21))
+    assert values(1, 100, "log") == [1, 2, 3, 5, 6, 9, 12, 16, 22, 29, 40, 54, 74, 100]
+    assert len(values(12, 36, "linear")) == 16
+    with pytest.raises(ValueError, match="l_commit must be a whole number"):
+        values(12.5, 36, "linear")
 
 
 def test_scan_values_follow_the_type_of_the_parameter():
@@ -218,6 +222,8 @@ def test_jobs_cut_the_study_into_equal_balanced_blocks(points, block, n_jobs):
 
 @pytest.mark.parametrize("points, block, job, n_jobs, match", [
     (12000, 0, 1, 8, "8192 or 16384"),
+    (4096.5, 0, 1, 1, "points: must be a whole number"),
+    (4096, 0.5, 1, 1, "block: must be a whole number"),
     (8192, 0, 1, 6, "4 or 8 jobs"),
     (8, 0, 1, 16, "at most 8 jobs"),
     (8192, 0, 9, 8, "jobs are 1 to 8"),

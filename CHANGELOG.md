@@ -51,8 +51,10 @@ The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 
 - A missing or an unknown parameter is refused.
 - `strict_rates` and `force_seed` are removed.
-- `1e-3` is read as a number. A decimal is refused where a whole number is expected: `l_commit: 15.7`
-  was cut to 15.
+- **Every value is checked, and none is adjusted** ([docs/parameters.md](docs/parameters.md)). `l_commit: 15.7`
+  was cut to 15, `rdh54_blocks_elongation: ture` was read as false, `k_on: -1` and `n_cells: 0` were
+  accepted. `1e-3` is read as a number. A value twice in a list is refused in `grid` and `scan`.
+- The type and the limits of each parameter are in one table, `src/sherpa/parameters.py`.
 - `hic_epsilon` and `kmer_spacing` take one value, not a list.
 - An unknown key of `plots:` is refused too.
 

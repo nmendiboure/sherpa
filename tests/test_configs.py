@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 import sherpa.design as design
+import sherpa.parameters as prm
 import sherpa.run.prepare as prepare
 from sherpa.model.kinetics import build_time_grid
 from sherpa.records.aggregate import plot_windows
@@ -56,10 +57,7 @@ def test_config_has_only_the_three_command_folders():
 @every_yaml
 def test_sherpa_accepts_it(path):
     """What `sherpa run` checks before its first cell, with every size of bins in use."""
-    data = load(path)
-    prepare._check_keys(data)
-    data = prepare._scan_ranges(data)
-    prepare._check_moves(data["parameters"])
+    data = prepare._read_parameters(load(path))
     for bin_size in (1_000, 5_000, 20_000):
         plot_windows(data["plots"]["aggr"], build_time_grid(data["parameters"]), bin_size)
 
@@ -112,7 +110,7 @@ def test_the_analyses_read_a_parameter_on_the_scale_of_its_range(path):
     """Else the PCA sees most sets on one side of its axis, where the scan spread them evenly."""
     in_log = {k for k, given in swept(path).items() if design.is_range(given) and given[2] == "log"}
     in_linear = {k for k, given in swept(path).items() if design.is_range(given)} - in_log
-    assert in_log <= design.LOG_PARAMS and not in_linear & design.LOG_PARAMS
+    assert in_log <= prm.LOG_PARAMS and not in_linear & prm.LOG_PARAMS
 
 
 @every_scan

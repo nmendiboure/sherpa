@@ -11,7 +11,6 @@ row (engine/fragment.py and engine/dloop.py, set_fates):
 
 from __future__ import annotations
 
-import math
 
 import numpy as np
 
@@ -126,36 +125,8 @@ class Rates:
         l_half = float(l_half)
         s_mm = float(s_mm)
 
-        if l_flap < 1:
-            raise ValueError(
-                f"l_flap ({l_flap}) must be >= 1: a terminal joint has tail_3p = 0, "
-                "and l_flap <= 0 would make it need a clip too."
-            )
-        if l_commit < ksize:
-            raise ValueError(
-                f"l_commit ({l_commit}) must be >= ksize ({ksize}): below the "
-                "seed length every fragment would already be D-loop ready, and "
-                "koff1 would not depend on length at all."
-            )
-        if k_off1 < 0.0 or k_dloop < 0.0:
-            raise ValueError("k_off1 and k_dloop must be >= 0.")
-        if rdh54_per_kb < 0.0:
-            raise ValueError("rdh54_per_kb must be >= 0.")
-        if k_off2 < 0.0 or k_dext < 0.0:
-            raise ValueError(f"k_off2 ({k_off2}) and k_dext ({k_dext}) must be >= 0.")
         if k_off2 == 0.0 and k_dext == 0.0:
             raise ValueError("k_off2 and k_dext are both 0: nascent D-loops would never resolve.")
-        if k_clip < 0.0:
-            raise ValueError(f"k_clip must be >= 0 (got {k_clip}).")
-        if not math.isfinite(l_ref):
-            raise ValueError(f"l_ref must be finite (got {l_ref}).")
-        if l_half <= 0.0:
-            raise ValueError(f"l_half must be > 0 (got {l_half}).")
-        if s_mm < 1.0:
-            raise ValueError(
-                f"s_mm must be >= 1 (got {s_mm}): "
-                "below 1 a mismatch would stabilize the joint."
-            )
 
         # One row per matched length: the fate law is set there and nowhere
         # else, so a fragment only re-reads its row when it grows.

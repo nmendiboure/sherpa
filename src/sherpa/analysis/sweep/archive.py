@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io.batch import changing_params
-from sherpa.design import code_categories
+from sherpa.parameters import code_categories
 from sherpa.records.layout import find_batches, list_simulations
 from sherpa.records.config import check_mergeable
 

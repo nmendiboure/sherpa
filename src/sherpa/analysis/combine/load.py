@@ -20,7 +20,7 @@ import pandas as pd
 import yaml
 
 import sherpa.analysis.io.batch as io_batch
-from sherpa.design import NOT_IN_UID, PARAM_TYPES
+from sherpa.parameters import NOT_IN_UID, PARAMETERS
 from sherpa.records.config import check_combinable, read_config
 
 # the observables a calibration can score, in the order every table uses them
@@ -134,7 +134,7 @@ def load_all(calib_dirs: Sequence, labels=None) -> List[CalibView]:
 
 def _fixed_values_that_differ(views: Sequence[CalibView]) -> str:
     """Why no uid is common: the parameters that hold one value in a batch and another elsewhere."""
-    levels = {p: [sorted(v.design[p].unique()) for v in views] for p in PARAM_TYPES
+    levels = {p: [sorted(v.design[p].unique()) for v in views] for p in PARAMETERS
               if p not in NOT_IN_UID and all(p in v.design for v in views)}
     return ", ".join(f"{p} ({' / '.join(', '.join(map(str, x)) for x in values)})"
                      for p, values in levels.items()

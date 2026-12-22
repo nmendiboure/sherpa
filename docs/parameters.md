@@ -6,6 +6,20 @@ Every key of a configuration file, its unit and its role. Values are those of
 Every parameter must be in the yaml: a missing or an unknown one is refused, so a typo cannot go
 unnoticed. Options such as `drop` are written exactly as below.
 
+Every value is checked before the first cell. **Nothing is rounded or guessed**, a wrong value is refused:
+
+| Parameters | Accepted |
+|---|---|
+| `kmer_spacing`, `mm_gap_rad51`, `l_commit`, `l_flap`, `n_cells`, `seed_zero` | whole numbers: 20 or 20.0, not 15.7 |
+| `n_hours`, `dt`, `dump_every`, `tau_...`, `v_resec`, `l_ref`, `l_half` | above 0 |
+| `k_...`, `rdh54_per_kb`, `hic_epsilon`, `kmer_spacing`, `mm_gap_rad51`, `seed_zero` | 0 or more |
+| `n_cells`, `l_flap`, `s_mm` | 1 or more |
+| `l_commit` | the k-mer size (8) or more |
+| `koff1_adj` | above 0, up to 1 |
+| `rdh54_blocks_elongation` | `true` or `false` |
+
+A value written twice in the list of a grid is refused too.
+
 ## Time
 
 | Key | Value | Unit | Role |
@@ -125,7 +139,7 @@ Only in `config/scan/`.
 |---|---|
 | `k_on: [0.05, 3, log]` | 16 from 0.05 to 3, each 1.31 times the one before: 0.05, 0.0657, 0.0863… |
 | `l_commit: [12, 36, linear]` | 16 from 12 to 36, evenly spaced, rounded to whole numbers |
-| `mm_gap_rad51: [0, 9, linear]` | 10: there is no other whole number |
+| `mm_gap_rad51: [0, 9, linear]` | 10: there is no other whole number, and none is tested twice |
 | `frags_on_move: [drop, keep]` | 2: a category keeps its list |
 
 Use `log` for what spans orders of magnitude, such as the rates. With a power of 2, every value gets

@@ -21,7 +21,7 @@ from sherpa.cli.base import AbstractCommand, exit_if_failed, require, workers
 from sherpa.run.executor import default_workers
 from sherpa.run.orchestrator import SimulationsOrchestrator
 from sherpa.run.plan import Plan, write_plan
-from sherpa.run.prepare import Inputs, prepare_inputs
+from sherpa.run.prepare import Inputs, create_batch, prepare_inputs
 
 
 # ----------------------------------------------------------------------
@@ -95,12 +95,12 @@ def _scan_block(args) -> tuple[int, int, int]:
     Checked before anything is written: a wrong number of points or of jobs stops here."""
     conf = _read_yaml(args.yaml).get("scan") or {}
     points = args.points if args.points is not None else conf.get("points")
-    block = int(conf.get("block", 0))
+    block = conf.get("block", 0)
     if points is None:
         raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p). Add, at its top:\n"
                          f"scan:\n  points: 4096   # a power of 2\n  block: 0\n  values: 16")
-    first, _ = design.sobol_job(int(points), block, *(args.job or (1, 1)))
-    return int(points), block, first
+    first, _ = design.sobol_job(points, block, *(args.job or (1, 1)))
+    return points, block, first
 
 
 def _check_one_node(command: str, n_jobs: int) -> None:
@@ -217,7 +217,7 @@ class Run(AbstractCommand):
         _check_one_node(args.command, self.job[1])
 
     def prepare(self) -> Inputs:
-        """Create the batch folder, OUTPUT/NAME or OUTPUT/NAME/job_K, and load the inputs."""
+        """Load the inputs of the batch OUTPUT/NAME, or OUTPUT/NAME/job_K."""
         args = self.args
         name = getattr(args, "name", None) or \
             f"{Path(args.yaml).stem}_{datetime.now():%Y-%m-%d-%H-%M-%S}"
@@ -231,6 +231,8 @@ class Run(AbstractCommand):
         return design.run_sets(inputs.yaml_data)
 
     def plan(self, inputs: Inputs, datasets: list[dict]) -> Plan:
+        """Create the batch folder: nothing is written before."""
+        create_batch(inputs)
         n_cells = inputs.yaml_data["parameters"]["n_cells"]
         _log(f"{len(datasets)} parameter sets x {n_cells} cells = {len(datasets) * n_cells:,} cells")
         return write_plan(inputs.batch_dir, datasets, inputs.filament.ksize, inputs.genome.binsize)
@@ -281,14 +283,14 @@ class Scan(Run):
         self.points, self.block, self.first = _scan_block(self.args)
 
     def parameter_sets(self, inputs):
-        """The Sobol points of this job. sobol_design.json tells which ones they are."""
+        """The Sobol points of this job."""
         job, n_jobs = self.job
-        datasets, drawn = design.scan_sets(inputs.yaml_data, self.points // n_jobs, self.first)
-        if drawn is None:
+        datasets, self.drawn = design.scan_sets(inputs.yaml_data, self.points // n_jobs, self.first)
+        if self.drawn is None:
             return datasets
         params = inputs.yaml_data["parameters"]
         lists = [k for k, v in params.items() if isinstance(v, list)]
-        drawn.update({
+        self.drawn.update({
             "seed_zero": int(params["seed_zero"]),
             "dim": len(lists),
             "param_keys": lists,
@@ -299,9 +301,15 @@ class Scan(Run):
             "n_jobs": n_jobs,
             "next_block": self.block + 1,      # to extend the study: the same points, this block
         })
-        with open(join(inputs.batch_dir, "sobol_design.json"), "w", encoding="utf-8") as fh:
-            json.dump(drawn, fh, indent=2)
         return datasets
+
+    def plan(self, inputs, datasets):
+        """sobol_design.json tells which points were drawn."""
+        plan = super().plan(inputs, datasets)
+        if self.drawn is not None:
+            with open(join(inputs.batch_dir, "sobol_design.json"), "w", encoding="utf-8") as fh:
+                json.dump(self.drawn, fh, indent=2)
+        return plan
 
 
 class Profile(Run):

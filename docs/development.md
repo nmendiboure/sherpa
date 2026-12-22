@@ -10,7 +10,8 @@
 | `records/` | pooling, archiving and merging the results |
 | `plots/` | figures of a simulation |
 | `analysis/` | importance, calibration, comparison |
-| `design.py` | parameters of the yaml, sets of a grid or a scan |
+| `parameters.py` | the type and the limits of each parameter |
+| `design.py` | sets of a grid or a scan, `uid` |
 | `kmerization.py` | index of the genome |
 
 | To change… | Open |
@@ -26,7 +27,8 @@
 | what is added up over the cells | `records/totals.py` |
 | DLC, DLE, 4C of a simulation | `records/aggregate.py` |
 | the figures of a simulation | `records/figures.py`, `plots/` |
-| what is checked in the yaml | `run/prepare.py` |
+| the type or the limits of a parameter | `parameters.py` |
+| what else is checked in the yaml | `run/prepare.py` |
 | which sets a job runs, which are done | `run/plan.py` |
 | what may differ between simulations put together | `records/config.py` |
 | the names of the files and folders | `records/layout.py` |
@@ -82,7 +84,7 @@ NUMBA_BOUNDSCHECK=1 python -m pytest tests/test_engine.py -k every_event
 ## Adding a parameter
 
 1. Read it in the class that uses it.
-2. Add its type in `design.py`.
+2. Add its line in the table of `parameters.py`: type, limits, log or not. Everything else reads it there.
 3. Add its symbol in `analysis/figures/style.py`.
 4. Add it to the yamls and to [parameters.md](parameters.md).
 

@@ -19,7 +19,7 @@ from sherpa.analysis.figures.style import apply_style, param_label
 from sherpa.analysis.io.mapreduce import imap
 from sherpa.analysis.pipeline.metrics import Metric
 from sherpa.analysis.pipeline.sensitivity import fit_forest
-from sherpa.design import LOG_PARAMS
+from sherpa.parameters import LOG_PARAMS
 
 SHAP_POINTS = 2000          # simulations drawn at most
 SHAP_BLOCK = 250            # simulations per task

@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.pipeline.metrics import Metric
-from sherpa.design import CATEGORICAL_LEVELS, category_name
+from sherpa.parameters import CATEGORICAL_LEVELS, category_name
 
 COLUMNS = ["metric", "param", "change", "effect", "low", "high", "unit", "in_sd", "linear_r2"]
 CI95 = 1.96

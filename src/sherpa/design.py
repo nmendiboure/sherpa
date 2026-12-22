@@ -8,7 +8,7 @@ per command:
     scan_sets    `sherpa scan`: Sobol points spread over the lists
 
 The uid of a set is a hash of its values (parameters_uid); the seed of every cell derives from it.
-The analyses read here which parameters are categorical and which follow a log scale.
+The type and the limits of each parameter are in parameters.py.
 """
 
 from __future__ import annotations
@@ -16,123 +16,20 @@ from __future__ import annotations
 import hashlib
 import itertools
 from collections import Counter
-from typing import Dict, List, Optional, Tuple
+from typing import Optional
 
 import numpy as np
-import pandas as pd
 from scipy.stats import qmc
 
-# ----------------------------------------------------------------------------
-# The parameters
-# ----------------------------------------------------------------------------
-# Every key of `parameters:` in the yaml, all required.
-PARAM_TYPES: Dict[str, type] = {
-    "n_hours": float,
-    "dt": float,
-    "dump_every": float,
-    "hic_epsilon": float,
-    "kmer_spacing": int,
-    "koff1_adj": float,
-    "l_half": float,
-    "l_ref": float,
-    "l_commit": int,
-    "l_flap": int,
-    "mm_gap_rad51": int,
-    "s_mm": float,
-    "n_cells": int,
-    "tau_cut": float,
-    "v_resec": float,
-    "tau_open": float,
-    "k_on": float,
-    "k_off1": float,
-    "k_dloop": float,
-    "k_off2": float,
-    "k_dext": float,
-    "k_clip": float,
-    "k_stop": float,
-    "rdh54_per_kb": float,
-    "rdh54_blocks_elongation": bool,
-    "k_jump1_max": float,
-    "k_jump2": float,
-    "frags_on_move": str,
-    "dloops_on_move": str,
-    "seed_zero": int,
-}
-
-# Categorical parameters: their YAML values, in the order of their numeric code. The analyses
-# work on float tables (metrics, random forest, posterior, PCA), so code_categories replaces
-# each value by its index here. The order is meaningful: how much of the search survives a move
-# of the filament (drop < keep < anchor), so a code can be read as an ordinal variable.
-CATEGORICAL_LEVELS: Dict[str, Tuple[str, ...]] = {
-    # what a jump of the filament does to its D-loops: they dissociate (drop), stay on their
-    # donor while the filament moves on (keep), or hold the filament in place (anchor)
-    "dloops_on_move": ("drop", "keep", "anchor"),
-    # what a jump does to its fragments (microhomology synapses)
-    "frags_on_move": ("drop", "keep"),
-}
-
-
-def category_name(param: str, code: float) -> str:
-    """YAML value of a categorical parameter from its numeric code (tick labels)."""
-    return CATEGORICAL_LEVELS[param][int(round(float(code)))]
-
-
-def code_categories(df: pd.DataFrame) -> pd.DataFrame:
-    """A parameter table (parameters_space, completed_datasets) with each categorical value
-    replaced by its numeric code (CATEGORICAL_LEVELS), as the float-based analyses expect."""
-    cols = [c for c in CATEGORICAL_LEVELS if c in df.columns
-            and not pd.api.types.is_numeric_dtype(df[c])]
-    if not cols:
-        return df
-    df = df.copy()
-    for col in cols:
-        codes = {name: float(i) for i, name in enumerate(CATEGORICAL_LEVELS[col])}
-        bad = sorted({str(v) for v in df[col].dropna() if str(v).strip().lower() not in codes})
-        if bad:
-            raise ValueError(f"{col}: unknown value(s) {bad}, expected one of {list(codes)}")
-        df[col] = [codes[str(v).strip().lower()] if pd.notna(v) else np.nan for v in df[col]]
-    return df
-
-
-# The parameters read in log10 by the analyses: PCA, entropies, axes of the figures. The same as
-# those in `log` in config/scan/ (tests/test_configs.py).
-LOG_PARAMS = frozenset({
-    "k_dloop",
-    "k_on",
-    "k_off1",
-    "k_off2",
-    "k_dext",
-    "k_clip",
-    "k_stop",
-    "k_jump1_max",
-    "k_jump2",
-    "rdh54_per_kb",
-    "l_half",
-})
-
-
-def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
-    """{parameter: its values} for those that vary in the design."""
-    ignore_keys = ["uid", "n_cells", "dump_every", "seed_zero"]
-
-    return {
-        col: sorted(df_params[col].dropna().unique().tolist())
-        for col in df_params.columns
-        if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
-    }
-
+from sherpa.parameters import NOT_IN_UID, PARAMETERS, read_value, refuse_repeats
 
 # ----------------------------------------------------------------------------
 # The uid of a parameter set
 # ----------------------------------------------------------------------------
-# They do not change the model: a batch has one value of each, checked by records/config.py.
-NOT_IN_UID = ("n_cells", "seed_zero", "dump_every")
-
-
 def parameters_uid(params: dict) -> str:
     """16 hex characters. Same model parameters, same uid: 22 or 22.0, in any order, for any
     filament and in any command."""
-    values = {k: _sanitize_param(k, v) for k, v in params.items() if k not in NOT_IN_UID}
+    values = {k: read_value(k, v) for k, v in params.items() if k not in NOT_IN_UID}
     return hashlib.sha256("".join(sorted(f"{k}:{v}" for k, v in values.items())).encode()
                           ).hexdigest()[:16]
 
@@ -157,29 +54,6 @@ def coherent(params: dict) -> bool:
     return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")
 
 
-def _sanitize_param(k, v):
-    """The value v of parameter k, in its type."""
-    kind = PARAM_TYPES.get(k)
-    if kind is float:
-        return float(v)
-    if kind is int:
-        if not float(v).is_integer():
-            raise ValueError(f"{k} must be a whole number (got {v})")
-        return int(float(v))
-    if kind is bool:
-        return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
-    if kind is str:
-        return str(v).strip().lower()
-    return v
-
-
-def typed(params: dict) -> dict:
-    """The parameters of the yaml, each number in its type: YAML reads 1e-3 as a text. The lists are
-    left as they are."""
-    return {k: _sanitize_param(k, v) if PARAM_TYPES[k] in (int, float) and not isinstance(v, list) else v
-            for k, v in params.items()}
-
-
 def _split_params(data: dict) -> tuple[dict, dict]:
     """The parameters of the yaml: (those with one value, those with a list)."""
     params = data["parameters"]
@@ -199,7 +73,7 @@ class _Design:
 
     def make(self, values: dict) -> Optional[dict]:
         """The set with these values for the varied parameters, None if it is skipped."""
-        params = {k: _sanitize_param(k, v) for k, v in {**self.fixed, **values}.items()}
+        params = {k: read_value(k, v) for k, v in {**self.fixed, **values}.items()}
         if not coherent(params):
             self.n_incoherent += 1
             return None
@@ -222,11 +96,15 @@ def is_range(value) -> bool:
     return isinstance(value, list) and len(value) == 3 and value[2] in SCALES
 
 
-def range_values(low: float, high: float, scale: str, n: int) -> list[float]:
+def range_values(low: float, high: float, scale: str, n: int, whole: bool = False) -> list:
     """n values from low to high, both included: equal steps (linear) or equal ratios (log). They
-    are rounded to 3 digits, more if two of them became the same."""
+    are rounded to 3 digits, more if two of them became the same.
+
+    whole: to whole numbers instead, each one once. A narrow range then gives fewer than n values."""
     spread = np.geomspace if scale == "log" else np.linspace
     inside = spread(low, high, n)[1:-1]
+    if whole:
+        return sorted({low, high, *(round(float(v)) for v in inside)})
     for digits in range(3, 16):
         values = [float(low), *(float(f"{v:.{digits}g}") for v in inside), float(high)]
         if len(set(values)) == n:
@@ -235,23 +113,21 @@ def range_values(low: float, high: float, scale: str, n: int) -> list[float]:
 
 
 def scan_values(params: dict, n: int) -> dict:
-    """The parameters of a scan, each range replaced by its n values. A whole number has at most
-    one value per integer. A category (text, true or false) keeps its list."""
+    """The parameters of a scan, each range replaced by its n values. A category (text, true or
+    false) keeps its list."""
     if not isinstance(n, int) or n < 2:
         raise ValueError(f"scan: values: must be a whole number >= 2 (got {n})")
     out = dict(params)
     for key, given in params.items():
-        if not isinstance(given, list) or PARAM_TYPES[key] in (bool, str):
+        if not isinstance(given, list) or PARAMETERS[key].type in (bool, str):
             continue
         if not is_range(given):
             raise ValueError(f"{key}: in a scan, write [min, max, linear] or [min, max, log], "
                              f"got {given}. For chosen values: `sherpa grid`.")
-        low, high, scale = float(given[0]), float(given[1]), given[2]      # yaml reads 1e-3 as a text
+        low, high, scale = read_value(key, given[0]), read_value(key, given[1]), given[2]
         if not low < high or (scale == "log" and low <= 0):
             raise ValueError(f"{key}: {given}: min must be below max, and above 0 in log")
-        out[key] = range_values(low, high, scale, n)
-        if PARAM_TYPES[key] is int:
-            out[key] = sorted({round(v) for v in out[key]})
+        out[key] = range_values(low, high, scale, n, whole=PARAMETERS[key].type is int)
     return out
 
 
@@ -281,6 +157,9 @@ def sobol_job(points: int, block: int = 0, job: int = 1, n_jobs: int = 1) -> tup
     `points` and N are powers of 2, so every job reads a balanced block of 2^m points that
     starts on a multiple of 2^m, and so does the whole study.
     """
+    for name, value in (("points", points), ("block", block)):
+        if type(value) is not int:
+            raise ValueError(f"scan: {name}: must be a whole number (got {value!r})")
     if not _is_pow2(points):
         raise ValueError(f"scan points must be a power of 2 (got {points}): Sobol points are "
                          f"balanced only in blocks of 2^m. Choose {_pow2_choice(points)}.")
@@ -342,6 +221,7 @@ def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
     if not 1 <= job <= n_jobs:
         raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
     fixed, lists = _split_params(data)
+    refuse_repeats(lists)
     design = _Design(data, fixed)
     sets, n_total = [], 0
     for values in itertools.product(*lists.values()):
@@ -369,6 +249,7 @@ def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Op
     fixed, lists = _split_params(data)
     if not lists:
         return [data], None
+    refuse_repeats(lists)
     for k, v in lists.items():
         if len(v) < 2:
             raise ValueError(f"the list of {k} must hold at least 2 values")
@@ -377,12 +258,11 @@ def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Op
     sampler = qmc.Sobol(d=len(lists), scramble=True, seed=seed)
     if first > 0:
         sampler.fast_forward(first)
-    grids = {k: np.asarray(v) for k, v in lists.items()}
     design = _Design(data, fixed)
     sets = []
     for point in sampler.random(n_points):
-        new = design.make({k: grid[min(int(u * len(grid)), len(grid) - 1)]
-                           for u, (k, grid) in zip(point, grids.items())})
+        new = design.make({k: values[min(int(u * len(values)), len(values) - 1)]
+                           for u, (k, values) in zip(point, lists.items())})
         if new is not None:
             sets.append(new)
 

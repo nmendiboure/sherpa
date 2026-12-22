@@ -11,7 +11,7 @@ from os.path import exists, join
 
 import yaml
 
-from sherpa.design import NOT_IN_UID, PARAM_TYPES
+from sherpa.parameters import NOT_IN_UID, PARAMETERS
 
 CONFIG = "config.yaml"
 
@@ -21,7 +21,7 @@ POINTS = ("scan: points", "scan: block")
 FREE = (*POINTS, "plots: format", "plots: traj", "plots: aggr: list")
 
 # The parameters of the model. A merge may gather several values: the tables hold them.
-MODEL = tuple(f"parameters: {k}" for k in PARAM_TYPES if k not in (*NOT_IN_UID, "dt", "n_hours"))
+MODEL = tuple(f"parameters: {k}" for k in PARAMETERS if k not in (*NOT_IN_UID, "dt", "n_hours"))
 
 # What the constructs of `combine` do not share. Their parameters are matched by uid.
 CONSTRUCT = ("filament", "donors", "parameters", "plots", *POINTS, "made_with: genome",

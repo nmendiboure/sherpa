@@ -130,10 +130,10 @@ def param_label(p: str) -> str:
 
 def param_value(p: str, v) -> str:
     """A parameter value as a figure shows it: the YAML word for a categorical one (its code
-    in the tables, design.CATEGORICAL_LEVELS), the number otherwise."""
-    import sherpa.design as design
-    if str(p) in design.CATEGORICAL_LEVELS:
-        return design.category_name(str(p), v)
+    in the tables, prm.CATEGORICAL_LEVELS), the number otherwise."""
+    import sherpa.parameters as prm
+    if str(p) in prm.CATEGORICAL_LEVELS:
+        return prm.category_name(str(p), v)
     return f"{float(v):g}"
 
 
@@ -226,7 +226,7 @@ def set_label(tag: str) -> str:
 
 
 def log_params() -> set:
-    from sherpa.design import LOG_PARAMS
+    from sherpa.parameters import LOG_PARAMS
     return set(LOG_PARAMS)
 
 

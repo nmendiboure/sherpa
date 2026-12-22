@@ -69,12 +69,26 @@ def test_a_job_needs_the_name_of_its_study(make_config, tiny_genome, tmp_path):
     ({"k_on": [1, 2, "log"]}, "k_on: .* is for `sherpa scan`"),
     ({"scan": {"points": 8, "values": 16}}, "is the yaml of a scan"),
     ({"frags_on_move": "Keep"}, "frags_on_move must be"),
+    ({"k_on": [0.5, -1]}, "k_on must be >= 0"),
+    ({"l_commit": 7}, "l_commit must be >= 8, the k-mers"),
     ({"dump_every": 45}, "dump_every .* not a multiple"),
     ({"n_hours": 1.99}, "n_hours .* not a multiple"),
     ({"plots": {"dlc_smoothing": 1}}, "unknown: dlc_smoothing"),
     ({"plots": {"smoothing_4c": 100}}, "smoothing_4c .* not a multiple"),
     ({"plots": {"hours_4c": [1, 3]}}, "hours_4c"),
 ])
-def test_a_wrong_yaml_is_refused(run, make_config, change, message):
+def test_a_wrong_yaml_is_refused(run, make_config, tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         run(make_config(**change))
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("command, change, message", [
+    ("run", {"k_on": [1, 2], "k_off1": [1, 2, 3]}, "the same length"),
+    ("grid", {"k_on": [1, 2, 1.0]}, "k_on: 1.0 is several times"),
+    ("scan", {"frags_on_move": ["drop", "drop"], "scan": {"points": 2, "values": 16}}, "drop is several"),
+])
+def test_wrong_lists_write_nothing_either(run, make_config, tmp_path, command, change, message):
+    with pytest.raises(ValueError, match=message):
+        run(make_config(**change), command=command)
+    assert not (tmp_path / "out").exists()

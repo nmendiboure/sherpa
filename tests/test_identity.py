@@ -6,13 +6,14 @@ import pytest
 import yaml
 
 import sherpa.design as design
+import sherpa.parameters as prm
 from conftest import DONOR, PARAMETERS
 from helpers import completed, fingerprint, read_table, sherpa, simulations
 from sherpa.records.config import check_combinable, differences, read_config
 
 # Another valid value for every parameter
 OTHER = {k: 2 * v for k, v in PARAMETERS.items() if not isinstance(v, (bool, str))} | {
-    "dt": 1, "kmer_spacing": 2, "rdh54_blocks_elongation": False, "frags_on_move": "keep",
+    "dt": 1, "kmer_spacing": 2, "koff1_adj": 0.5, "rdh54_blocks_elongation": False, "frags_on_move": "keep",
     "dloops_on_move": "keep"}
 
 
@@ -23,10 +24,10 @@ def changed(config, section, **values):
 # --- The uid -----------------------------------------------------------------------------------
 
 def test_the_uid_holds_every_parameter_but_three():
-    assert OTHER.keys() == PARAMETERS.keys() == design.PARAM_TYPES.keys()
+    assert OTHER.keys() == PARAMETERS.keys() == prm.PARAMETERS.keys()
     uid = design.parameters_uid(PARAMETERS)
     ignored = {k for k, v in OTHER.items() if design.parameters_uid({**PARAMETERS, k: v}) == uid}
-    assert ignored == {"n_cells", "seed_zero", "dump_every"} == set(design.NOT_IN_UID)
+    assert ignored == {"n_cells", "seed_zero", "dump_every"} == set(prm.NOT_IN_UID)
 
 
 # --- The same results --------------------------------------------------------------------------

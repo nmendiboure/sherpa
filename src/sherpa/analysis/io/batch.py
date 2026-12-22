@@ -9,8 +9,8 @@ from typing import Dict, List, Tuple
 import pandas as pd
 
 import sherpa.analysis.io.loader as loader
-import sherpa.design as design
-from sherpa.design import code_categories
+import sherpa.parameters as prm
+from sherpa.parameters import code_categories
 from sherpa.records.config import read_config
 
 
@@ -18,12 +18,12 @@ def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     """{param: sorted distinct levels} for the parameters that ACTUALLY vary.
 
     The single source of truth for "what varies", delegating to
-    design.detect_changing_params -- which excludes uid / n_cells / dump_every
+    prm.detect_changing_params -- which excludes uid / n_cells / dump_every
     AND the RNG seed (seed_zero). Use this everywhere instead of an inline
     ``ignore = {...}`` comprehension, so no sensitivity / ABC / Pareto step can
     ever mistake the seed for a tunable parameter.
     """
-    return design.detect_changing_params(df_params)
+    return prm.detect_changing_params(df_params)
 
 
 def changing_params(df_params: pd.DataFrame) -> List[str]:

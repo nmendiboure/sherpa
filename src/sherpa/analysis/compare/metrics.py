@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-import sherpa.design as dsg
+import sherpa.parameters as prm
 from sherpa.analysis.compare.load import JOINT, BatchView, log
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
 
@@ -111,13 +111,13 @@ def acceptance_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.
 
 def common_frame(views: Sequence[BatchView], params: Sequence[str]) -> Dict[str, dict]:
     """The shared [0,1] frame each parameter is measured on: the UNION of every batch's support,
-    log10 first for the parameters of dsg.LOG_PARAMS.
+    log10 first for the parameters of prm.LOG_PARAMS.
 
     Union, not the first batch's range -- a later batch can widen a range as well as narrow it
     (e.g. extend k_dloop past where an earlier batch stopped), and framed on the first batch alone
     that widening would misread as "outside the axis" instead of as exploring further.
     """
-    logp = set(dsg.LOG_PARAMS)
+    logp = set(prm.LOG_PARAMS)
     frame: Dict[str, dict] = {}
     for p in params:
         vals = np.concatenate([v.design[p].to_numpy(float) for v in views if p in v.design.columns])

@@ -26,5 +26,3 @@ def test_one_of_the_two_rates_may_be_zero():
     rates(k_dext=0.0)
     with pytest.raises(ValueError, match="never resolve"):
         rates(k_off2=0.0, k_dext=0.0)
-    with pytest.raises(ValueError, match=">= 0"):
-        rates(k_off2=-0.1)

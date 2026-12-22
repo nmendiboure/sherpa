@@ -11,8 +11,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-import sherpa.design as dsg
-from sherpa.design import code_categories
+import sherpa.parameters as prm
+from sherpa.parameters import code_categories
 from sherpa.records.config import FREE, differences, read_config
 
 # The four observables, in the order every table and every figure uses them.
@@ -162,7 +162,7 @@ def load_batch(calib_dir, cfg) -> BatchView:
         label=batch_dir.name,                   # placeholder; load_all assigns the real B1..Bn
         path=batch_dir, calib=calib, donor=donor, design=design, scores=scores,
         thresholds=_thresholds(manifest), accepted=accepted,
-        changing=list(dsg.detect_changing_params(design)),
+        changing=list(prm.detect_changing_params(design)),
         n_cells=int(design["n_cells"].iloc[0]) if "n_cells" in design.columns else 0,
         seed_zero=int(design["seed_zero"].iloc[0]) if "seed_zero" in design.columns else None,
         channels=tuple(channels),

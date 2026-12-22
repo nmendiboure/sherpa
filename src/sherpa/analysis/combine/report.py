@@ -36,7 +36,7 @@ import pandas as pd
 import yaml
 from scipy.stats import chi2
 
-import sherpa.design as dsg
+import sherpa.parameters as prm
 from sherpa.analysis import figures as FIG
 from sherpa.analysis.combine import figures as CF
 from sherpa.analysis.combine.load import join, load_all, log
@@ -164,7 +164,7 @@ def run(cfg) -> Dict:
     post.mkdir(exist_ok=True)
     acfg = AnalysisConfig(batch_dir=out, seed=cfg.seed)
     pctx = SimpleNamespace(cfg=acfg, df_params=design, changing=changing)
-    logp = set(dsg.LOG_PARAMS)
+    logp = set(prm.LOG_PARAMS)
     lo = {p: float(design[p].min()) for p in changing}
     hi = {p: float(design[p].max()) for p in changing}
     members = {**{k: [k] for k in obs}, **dict(sets)}

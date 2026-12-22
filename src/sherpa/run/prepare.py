@@ -1,6 +1,7 @@
 """Everything a run needs before its first cell: parameters, genome, kmerus, filament, donors.
 
-prepare_inputs, at the end, does it all. The checks before it refuse a wrong yaml here, once,
+prepare_inputs, at the end, does it all and writes nothing: create_batch does, once the parameter
+sets are known. The checks refuse a wrong yaml here, once,
 instead of in every cell.
 """
 
@@ -19,6 +20,7 @@ import sherpa.model.donor as dn
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
+import sherpa.parameters as prm
 from sherpa.model.engine.bridge import to_inputs
 from sherpa.model.engine.compiler import signature
 from sherpa.records.aggregate import plot_windows
@@ -42,6 +44,8 @@ class Inputs(NamedTuple):
     filament: fl.Filament
     donors: list[dn.Donor]
     batch_dir: str
+    text: str                       # the yaml as it was given, for config.yaml
+    made_with: dict
 
 
 def _log(tag: str, message: str) -> None:
@@ -74,7 +78,7 @@ def _compare_keys(section: str, given, required, optional=()) -> None:
 
 
 def _check_keys(yaml_data: dict) -> None:
-    _compare_keys("parameters", yaml_data["parameters"], design.PARAM_TYPES)
+    _compare_keys("parameters", yaml_data["parameters"], prm.PARAMETERS)
     for section, (required, optional) in PLOT_KEYS.items():
         _compare_keys(f"plots: {section}", yaml_data["plots"][section], required, optional)
     if yaml_data["plots"]["format"] not in PLOT_FORMATS:
@@ -84,8 +88,7 @@ def _check_keys(yaml_data: dict) -> None:
 
 def _check_single(params: dict) -> None:
     """The cells of a batch share their clock, their number, their seed and their filament."""
-    lists = [k for k in ("n_hours", "dt", "hic_epsilon", "kmer_spacing", *design.NOT_IN_UID)
-             if isinstance(params[k], list)]
+    lists = [k for k in prm.SHARED if isinstance(params[k], list)]
     if lists:
         raise ValueError(f"{', '.join(lists)}: one value, not a list. For several, run several "
                          f"batches (-N).")
@@ -104,13 +107,18 @@ def _scan_ranges(yaml_data: dict) -> dict:
     return {**yaml_data, "parameters": design.scan_values(params, yaml_data["scan"]["values"])}
 
 
+def _read_parameters(yaml_data: dict) -> dict:
+    """The yaml with every parameter in its type, within its limits (sherpa/parameters.py)."""
+    _check_keys(yaml_data)
+    _check_single(yaml_data["parameters"])
+    yaml_data = _scan_ranges(yaml_data)
+    params = prm.read_values(yaml_data["parameters"])
+    _check_moves(params)
+    return {**yaml_data, "parameters": params}
+
+
 def _check_moves(params: dict) -> None:
-    """Refuse an unknown value of a categorical parameter, and a pair the model refuses."""
-    for key, levels in design.CATEGORICAL_LEVELS.items():
-        values = params[key] if isinstance(params[key], list) else [params[key]]
-        bad = [v for v in values if v not in levels]
-        if bad:
-            raise ValueError(f"{key} must be one of {list(levels)}, got {bad}.")
+    """Refuse a pair that the model refuses."""
     if not design.coherent(params):
         raise ValueError(
             "dloops_on_move: drop with frags_on_move: keep would let the fragments "
@@ -121,7 +129,7 @@ def _check_moves(params: dict) -> None:
 
 def _extremes(value) -> tuple[float, float]:
     """(lowest, highest) of a parameter, given as one value or a list."""
-    values = [float(v) for v in value] if isinstance(value, list) else [float(value)]
+    values = value if isinstance(value, list) else [value]
     return min(values), max(values)
 
 
@@ -137,18 +145,19 @@ def _check_rates(params: dict, grid: kn.TimeGrid) -> None:
     grid.warn_fast_rates(rates)
 
 
+def _check_commit(params: dict, ksize: int) -> None:
+    """Below a k-mer, every fragment could form a D-loop from its birth, whatever its length."""
+    shortest = _extremes(params["l_commit"])[0]
+    if shortest < ksize:
+        raise ValueError(f"l_commit must be >= {ksize}, the k-mers of the kmerus (got {shortest})")
+
+
 def _check_onset(params: dict, filament_size: int) -> None:
-    """The cut (tau_cut), the resection (v_resec) and the opening of the search (tau_open).
-    Warn when most cells would never expose the whole filament."""
+    """Warn when most cells would never expose the whole filament: a late cut (tau_cut), a slow
+    resection (v_resec)."""
     slowest_cut = _extremes(params["tau_cut"])[1]
     slowest_resection = _extremes(params["v_resec"])[0]
-    if _extremes(params["tau_cut"])[0] <= 0.0 or slowest_resection <= 0.0:
-        raise ValueError(f"tau_cut ({params['tau_cut']} min) and v_resec "
-                         f"({params['v_resec']} nt/min) must be > 0.")
-    if _extremes(params["tau_open"])[0] <= 0.0:
-        raise ValueError(f"tau_open ({params['tau_open']}) must be > 0 min. To open the search "
-                         f"from the start, set it very small.")
-    horizon = float(params["n_hours"]) * 60.0
+    horizon = params["n_hours"] * 60.0
     resected = slowest_cut + filament_size / slowest_resection
     if resected >= horizon:
         _log("WARN", f"mean full resection ({resected:.0f} min = tau_cut {slowest_cut:.0f} + "
@@ -201,8 +210,7 @@ def _make_filament(yaml_data: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.
 # ----------------------------------------------------------------------
 def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
                    cells: int | None = None) -> Inputs:
-    """Check the yaml, build what the cells share, then create the batch folder with its
-    config.yaml. `cells` replaces the yaml's n_cells."""
+    """Check the yaml and build what the cells share. `cells` replaces the yaml's n_cells."""
     with open(yaml_path, encoding="utf-8") as fh:
         text = fh.read()
     if cells is not None:
@@ -210,12 +218,8 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
     yaml_data = yaml.safe_load(text)
     copied_from = yaml_data.pop("made_with", None)          # the yaml is the config.yaml of a batch
 
-    _check_keys(yaml_data)
-    _check_single(yaml_data["parameters"])
-    as_written = yaml_data
-    yaml_data = _scan_ranges({**yaml_data, "parameters": design.typed(yaml_data["parameters"])})
+    as_written, yaml_data = yaml_data, _read_parameters(yaml_data)
     params = yaml_data["parameters"]
-    _check_moves(params)
     grid = kn.build_time_grid(params)
     _log("INFO", f"{grid.n_hours} h: {grid.n_steps} steps of {grid.dt} s, "
                  f"{grid.n_dumps} dumps every {grid.dump_every} s")
@@ -224,6 +228,7 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
 
     kmerus = km.Kmerus(kmerus_path)
     _log("INFO", f"K-mers of {kmerus.ksize} nt, bins of {kmerus.bin_size} bp")
+    _check_commit(params, kmerus.ksize)
     plot_windows(yaml_data["plots"]["aggr"], grid, kmerus.bin_size)
     made_with = _made_with(fasta, kmerus)
     if copied_from:
@@ -242,6 +247,10 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
     filament.bind_donors(donors, genome.bins_names)
     filament.engine_inputs = to_inputs(filament, genome)
 
-    os.makedirs(batch_dir, exist_ok=True)
-    write_config(batch_dir, text, made_with)
-    return Inputs(yaml_data, kmerus_path, genome, filament, donors, batch_dir)
+    return Inputs(yaml_data, kmerus_path, genome, filament, donors, batch_dir, text, made_with)
+
+
+def create_batch(inputs: Inputs) -> None:
+    """The batch folder and its config.yaml."""
+    os.makedirs(inputs.batch_dir, exist_ok=True)
+    write_config(inputs.batch_dir, inputs.text, inputs.made_with)
