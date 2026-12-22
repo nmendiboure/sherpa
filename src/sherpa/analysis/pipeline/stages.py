@@ -334,8 +334,8 @@ class FitStage(Stage):
                 raise ValueError(
                     f"allowed_xc asks for crosslinker density {missing}, but the batch stored "
                     f"only {stored} (checked on {uids[0]}, donor {donor}). Pick among those in "
-                    f"analysis/pipeline/config.py, or compute the missing ones from dlc_raw with "
-                    f"scratch/backfill_dlc_crosslinked.py (OVERWRITE = True).")
+                    f"analysis/pipeline/config.py, or simulate again with the missing ones in "
+                    f"`crosslinkers` of the yaml.")
 
     def _write_weights(self, ctx, d):
         """What the curve chi^2 actually weight, before a single sim is read. Written every
