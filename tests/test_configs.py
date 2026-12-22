@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import sherpa.design as design
 import sherpa.run.prepare as prepare
 from sherpa.model.kinetics import build_time_grid
 from sherpa.records.aggregate import plot_windows
@@ -104,6 +105,14 @@ def test_scans_share_the_same_ranges():
     """combine finds the same parameter sets in several scans by their uid."""
     first, *others = [(load(path)["scan"], swept(path)) for path in YAMLS if path.parent.name == "scan"]
     assert all(other == first for other in others)
+
+
+@every_scan
+def test_the_analyses_read_a_parameter_on_the_scale_of_its_range(path):
+    """Else the PCA sees most sets on one side of its axis, where the scan spread them evenly."""
+    in_log = {k for k, given in swept(path).items() if design.is_range(given) and given[2] == "log"}
+    in_linear = {k for k, given in swept(path).items() if design.is_range(given)} - in_log
+    assert in_log <= design.LOG_PARAMS and not in_linear & design.LOG_PARAMS
 
 
 @every_scan

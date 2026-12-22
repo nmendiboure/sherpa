@@ -86,6 +86,8 @@ One option has the same name and the same meaning in every command.
   `values: 16` in `scan:` says how many, the same for all. Categories keep their list.
 - The six yamls of `config/scan/` have the same bounds as before, with other values in between: their
   `uid` change. Before, a parameter had 9 to 24 values, which biased the importances by up to 15 %.
+- `l_half` is read in log by the analyses (PCA, entropies, axes), as it is drawn. `tau_open` is drawn in
+  linear, as it is read. The log axes of `main_effects.pdf` have their values written again.
 - A list of numbers is refused in a scan, and the yaml of a scan in `run` and `grid`.
 
 ### One folder, one study

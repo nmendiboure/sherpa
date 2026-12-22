@@ -94,9 +94,8 @@ def code_categories(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# Rate- and density-like parameters that span decades and are sampled on a log grid. Analyses that
-# need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
-# log10. Keep in sync with the QMC design's log-sampled parameters.
+# The parameters read in log10 by the analyses: PCA, entropies, axes of the figures. The same as
+# those in `log` in config/scan/ (tests/test_configs.py).
 LOG_PARAMS = frozenset({
     "k_dloop",
     "k_on",
@@ -108,6 +107,7 @@ LOG_PARAMS = frozenset({
     "k_jump1_max",
     "k_jump2",
     "rdh54_per_kb",
+    "l_half",
 })
 
 

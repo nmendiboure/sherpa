@@ -209,15 +209,21 @@ def main_effects(D, out) -> list[Path]:
                 a.fill_between(x, np.asarray(d["lo"], float) * s, np.asarray(d["hi"], float) * s,
                               color=C["dlc"], alpha=0.20, lw=0)
                 a.plot(x, np.asarray(d["median"], float) * s, "-o", color=C["dlc"], ms=2.0, lw=1.0)
-                if p in logp and np.all(x > 0):
-                    a.set_xscale("log")
             if i == 0:
                 a.set_title(param_label(p), fontsize=7.5)
             if j == 0:
                 a.set_ylabel(pretty_label(t), fontsize=7)
             a.tick_params(labelsize=6, length=2)
-            a.xaxis.set_major_locator(mticker.MaxNLocator(3))
             a.yaxis.set_major_locator(mticker.MaxNLocator(3))
+    for a, p in zip(ax[0], params):                       # each column shares its x axis
+        x = np.unique(np.concatenate([eff[p, t]["levels"] for t in targets if (p, t) in eff]))
+        if p in logp and x[0] > 0:
+            shown = x[[0, len(x) // 2, -1]]
+            a.set_xscale("log")
+            a.set_xticks(shown, [f"{v:g}" for v in shown])
+            a.xaxis.set_minor_locator(mticker.NullLocator())
+        else:
+            a.xaxis.set_major_locator(mticker.MaxNLocator(3))
     fig.suptitle("Main effects: median observable vs each parameter level (model-free, bootstrap "
                 "band)", fontsize=9.5)
     return [save(fig, out / "main_effects.pdf")]

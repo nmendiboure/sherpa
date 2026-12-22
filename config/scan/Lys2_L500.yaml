@@ -17,7 +17,7 @@ parameters:
 
   # Mobility
   k_jump1_max: [0.02, 2.5, log]
-  tau_open: [60, 300, log]
+  tau_open: [60, 300, linear]
   k_jump2: [0.001, 0.2, log]
   frags_on_move: drop
   dloops_on_move: anchor
