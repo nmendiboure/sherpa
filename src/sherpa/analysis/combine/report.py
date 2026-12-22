@@ -191,8 +191,7 @@ def run(cfg) -> Dict:
     head = next((t for t in ["all"] + [n for n, _ in sets] + obs
                  if D["ents"].get(t) is not None), None)
     if head is not None:
-        acc = pd.read_csv(post / f"accepted_{head}.tsv", sep="\t", dtype={"uid": str})
-        ent = D["ents"][head]
+        acc, ent = accepted[head], D["ents"][head]
         D.update({"posterior_tag": head, "ent": ent, "accepted": acc,
                   "spec": S.sloppy_spectrum(acc, changing, logp, lo, hi, prior_df=design,
                                             seed=acfg.stage_seed("combine")),

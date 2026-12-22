@@ -170,7 +170,7 @@ def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path) -> list[Pat
 
 
 def _fourc_grid(fits, exp, *, channel: str, picker: str, out: Path) -> list[Path]:
-    """The same small multiples for a 4C timepoint, each panel a fourc_profile: WT (black) and the
+    """The same small multiples for a 4C timepoint, each panel one profile: WT (black) and the
     sim (colour) share of contacts per chromosome, the DSB chromosome shaded. What the chi^2
     scores is exactly these shares, so a panel shows WHICH chromosomes a candidate misses and
     whether its intra share (named in the title, WT's in the sheet title) is the miss."""
@@ -292,35 +292,6 @@ def fourc_agreement_joint(D, out) -> list[Path]:
     # the paper names the batch ("of B4"); the bundle only knows its directory, so that stays manual
     return _fourc_agreement(chans, out / "fourc_agreement_joint.pdf",
                             title="4C contact share, joint best fit")
-
-
-def fourc_profile(D, out) -> list[Path]:
-    """The same numbers as fourc_agreement, laid out as the genome: this is what shows WHICH
-    chromosomes the model misses, and makes the intra bar visible as the outlier it is."""
-    made = []
-    for ch in D.get("fourc") or []:
-        col = channel_colour(ch["tag"], C["4c2h"])
-        x = np.arange(len(ch["chroms"]))
-        dsb = int(np.argmax(np.asarray(ch["exp_perc"])))
-        fig, ax, _ = new_figure(TEXT_WIDTH, 2.30)
-        ax.bar(x - 0.20, ch["exp_perc"], width=0.40, color=C["exp"], label="WT")
-        ax.bar(x + 0.20, ch["sim_perc"], width=0.40, color=col, label="best fit")
-        ax.axvspan(dsb - 0.5, dsb + 0.5, color="#F0C070", alpha=0.20, zorder=0)
-        ax.annotate("intra", xy=(dsb, 1.0), xycoords=("data", "axes fraction"),
-                    textcoords="offset points", xytext=(0, -11), ha="center", fontsize=8,
-                    color="0.35")
-        ax.set_xticks(x)
-        ax.set_xticklabels([str(c) for c in ch["chroms"]], fontsize=8)
-        ax.set_xlabel("chromosome", fontsize=9)
-        ax.set_ylabel("share of contacts", fontsize=9)
-        ax.set_title(f"4C, {ch['hour']}", fontsize=9.5)
-        ax.annotate(f"intra share: WT {ch['intra_exp']:.2f}, sim {ch['intra_sim']:.2f}",
-                    xy=(0.985, 0.98), xycoords="axes fraction", ha="right", va="top", fontsize=8,
-                    color="0.3")
-        ax.legend(loc="upper right", fontsize=8, bbox_to_anchor=(1.0, 0.88))
-        tidy(ax, grid_axis="y")
-        made.append(save(fig, out / f"fourc_profile_{ch['tag'][2:]}.pdf"))
-    return made
 
 
 def fourc_intra_distribution(D, out) -> list[Path]:
@@ -477,7 +448,7 @@ def reroll_detail(D, out) -> list[Path]:
 # jointfit/ -- which theta are acceptable?
 # --------------------------------------------------------------------------- #
 
-def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
+def acceptance_dlc_dle(D, out) -> list[Path]:
     """The acceptance geometry in raw chi^2, two statistically defined regions and nothing tuned.
     Dashed box: each observable below its own chi^2_{n,0.95}, so neither experiment ON ITS OWN can
     reject that theta. Shaded triangle: d_dlc + d_dle <= chi^2_{n_dlc+n_dle,0.95}, the calibrated
@@ -488,6 +459,8 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     freedom (one per timepoint), not zero. Fits below the star landed inside their own error bars
     on a good roll. Named in the legend (not annotated on the plot), so it reads as a third region
     alongside the two acceptance boxes instead of a text box that can land on top of a point.
+
+    The Pareto front joins the fits that cannot improve one curve without degrading the other.
     """
     j = D.get("joint")
     if j is None:
@@ -509,13 +482,12 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     # thousands of rejected points, rasterised: keeps the PDF small, every label stays vector
     ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True)
     ax.scatter(x[ok], y[ok], s=20, color=C["accept"], edgecolor="white", lw=0.35, zorder=4)
-    if show_pareto and "is_pareto" in m.columns and bool(m["is_pareto"].any()):
+    if bool(m["is_pareto"].any()):
         fr = m[m["is_pareto"]].sort_values("d_dlc")
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
                 label="Pareto front")
-    if not show_pareto:      # the Pareto version drops the star
-        ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9,
-                zorder=6, ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
+    ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9,
+            zorder=6, ls="none", label=f"A correct model ({n_dlc}, {n_dle})")
     cap = 1.12 * acc_joint
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
     ax.set_xlabel("DLC  $\\chi^2$ to WT", fontsize=9)
@@ -529,15 +501,7 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
               handletextpad=0.5, labelspacing=0.35, framealpha=0.9, frameon=True,
               edgecolor="none", facecolor="white")
     tidy(ax, grid_axis="both")
-    return [save(fig, out / f"{name}.pdf")]
-
-
-def acceptance_dlc_dle(D, out) -> list[Path]:
-    return _acceptance(D, out, show_pareto=False, name="acceptance_dlc_dle")
-
-
-def pareto_front_dlc_dle(D, out) -> list[Path]:
-    return _acceptance(D, out, show_pareto=True, name="pareto_front_dlc_dle")
+    return [save(fig, out / "acceptance_dlc_dle.pdf")]
 
 
 def acceptance_cascade(D, out) -> list[Path]:
@@ -569,7 +533,7 @@ def acceptance_cascade(D, out) -> list[Path]:
 
 
 FIT_FIGURES = [dlc_best_fits, dle_best_fits, best_fits_grids,
-                     fourc_agreement, fourc_agreement_joint, fourc_profile, fourc_intra_distribution,
+                     fourc_agreement, fourc_agreement_joint, fourc_intra_distribution,
                      fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
-JOINTFIT_FIGURES = [acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade]
+JOINTFIT_FIGURES = [acceptance_dlc_dle, acceptance_cascade]

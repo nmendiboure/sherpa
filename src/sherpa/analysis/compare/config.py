@@ -35,7 +35,7 @@ class CompareConfig:
     #   with the top 8.0% of another and call the difference convergence.
 
     posterior_set: str = "all"
-    # ^ Which acceptance set the entropy chain reads (posterior/accepted_<set>_<donor>.tsv).
+    # ^ Which acceptance set the entropy chain reads (the in_* columns of jointfit/pareto_<donor>.tsv).
     #   `all` is the conjunction of every observable -- the strictest set the pipeline writes,
     #   and the one whose shrinkage is the actual claim. Any tag the posterior stage wrote works.
 

@@ -637,6 +637,7 @@ class JointFitStage(Stage):
                         + int(m[f"in_{kind}_{name}"].sum())
             for k in thr:
                 counts[k] = counts.get(k, 0) + int(m[f"in_{k}"].sum())
+            m = m.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
             if ctx.changing:
                 flags = self._write_level_screen(ctx, d, donor, m, members_all)
@@ -675,11 +676,9 @@ class JointFitStage(Stage):
         from scipy.stats import chi2_contingency, kruskal
 
         cfg = ctx.cfg
-        t = m.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
         # mean percentile rank over the observables; a sim missing a 4C score is ranked on the
         # observables it does have rather than dropped (mean skips NaN)
-        t["rank_all"] = pd.concat([t[f"d_{k}"].rank(pct=True) for k in members_all],
-                                  axis=1).mean(axis=1)
+        t = m.assign(rank_all=m[[f"d_{k}" for k in members_all]].rank(pct=True).mean(axis=1))
 
         # profile every strict claim; in_joint_* is deliberately absent (its summed dof
         # over-counts for correlated channels, so it is the permissive reading -- see run())
@@ -822,18 +821,15 @@ def _norm_pos(p, v, logp, lo, hi):
 
 
 def emit_posterior(ctx, d, stem, accepted, logp, lo, hi, seed):
-    """One ABC posterior for a given acceptance set: write the raw accepted sample (corner-plot
-    fodder), and -- if the set is large enough to support one -- the per-parameter posterior table
-    (mode/median/q10/q90 + entropy vs its null) and the identifiability figure. Returns the
-    abc_entropy table, or None when no posterior is measurable.
+    """One ABC posterior for a given acceptance set: the per-parameter table (mode/median/q10/q90 +
+    entropy vs its null). Returns the abc_entropy table, or None when no posterior is measurable.
 
-    An acceptance set below cfg.min_accept_entropy gets its sample written and nothing else. The
-    entropy of a handful of draws is not a weak measurement, it is not a measurement: at n=3 the
+    An acceptance set below cfg.min_accept_entropy gets an empty table. The entropy of a handful of
+    draws is not a weak measurement, it is not a measurement: at n=3 the
     statistic can only take three values, so every parameter necessarily lands on its null's min
     or max and the resulting figure is a picture of the sample size. Reporting the count and
     stopping is the honest move, and the count is itself the finding.
     """
-    accepted.to_csv(d / f"accepted_{stem}.tsv", sep="\t", index=False)
     n = int(len(accepted))
     if n < int(ctx.cfg.min_accept_entropy):
         pd.DataFrame(columns=POSTERIOR_COLS).to_csv(d / f"posterior_{stem}.tsv", sep="\t", index=False)
@@ -859,7 +855,8 @@ class PosteriorStage(Stage):
 
     Per set and per parameter: mode / median / q10-q90, plus the normalised marginal entropy with
     its finite-sample null and z-score (z <= -3 = pinned), and that ensemble's covariance PCA for
-    the constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw sample.
+    the constrained-COMBINATION view the marginals miss. The accepted sims
+    themselves are the in_* columns of jointfit/pareto_<donor>.tsv.
 
     Keeping every set is the point, not redundancy: which parameters get pinned CHANGES with the
     set, and reading one parameter across the sets is what says which experiment carries the
@@ -1239,11 +1236,11 @@ class CalibrationFiguresStage(_FiguresStage):
         combos = [t for t in sets if len(sets[t]) > 1]
         order = list(dict.fromkeys([t for t in ("all", "dlc+dle") if t in sets] + combos
                                    + [t for t in sets if len(sets[t]) == 1]))
-        for tag in order:
-            fa = post / f"accepted_{tag}_{donor}.tsv"
-            if tag not in ents or not fa.exists():
-                continue
-            acc = pd.read_csv(fa, sep="\t", dtype={"uid": str})
+        tag = next((t for t in order if t in ents), None)
+        joint = ctx.out / f"jointfit/pareto_{donor}.tsv"
+        if tag is not None and joint.exists():
+            table = pd.read_csv(joint, sep="\t", dtype={"uid": str})
+            acc = table[table[f"in_each_{tag}" if len(sets[tag]) > 1 else f"in_{tag}"]].reset_index(drop=True)
             ent = ents[tag]
             D.update({"posterior_tag": tag, "ent": ent, "accepted": acc,
                       "spec": S.sloppy_spectrum(acc, ctx.changing, logp, lo, hi,
@@ -1251,8 +1248,7 @@ class CalibrationFiguresStage(_FiguresStage):
                                                 seed=ctx.cfg.stage_seed(self.name)),
                       "pinned": [{"param": p, "prior": ctx.df_params[p].to_numpy(float),
                                   "post": acc[p].to_numpy(float)}
-                                 for p in ent[ent["constrained"]]["param"].tolist()[:]]})
-            break
+                                 for p in ent[ent["constrained"]]["param"].tolist()]})
         pref = post / f"preference_dlc_vs_dle_{donor}.tsv"
         if pref.exists():
             D["pref"] = pd.read_csv(pref, sep="\t").to_dict("records")

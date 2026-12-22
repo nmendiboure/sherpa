@@ -147,15 +147,16 @@ def load_batch(calib_dir, cfg) -> BatchView:
         log("WARN", batch_dir.name, f"{dropped} design row(s) without scores -> dropped")
     design = design[design["uid"].isin(scored)].reset_index(drop=True)
 
-    # The accepted tables carry only the parameters that VARY in their own batch, so a parameter
-    # the batch froze is simply absent from them. Re-joining on the design restores it at its
+    # The joint table carries only the parameters that VARY in their own batch, so a parameter
+    # the batch froze is simply absent from it. Joining on the design restores it at its
     # fixed value -- which is its posterior: a frozen parameter has a posterior of one point, and
     # dropping it would silently leave the strongest constraints out of the comparison.
     accepted: Dict[str, pd.DataFrame] = {}
-    for p in sorted((calib / "posterior").glob(f"accepted_*_{donor}.tsv")):
-        tag = p.name[len("accepted_"):-len(f"_{donor}.tsv")]
-        acc = pd.read_csv(p, sep="\t", dtype={"uid": str})[["uid"]]
-        accepted[tag] = acc.merge(design, on="uid", how="inner")
+    joint = pd.read_csv(calib / "jointfit" / f"pareto_{donor}.tsv", sep="\t", dtype={"uid": str})
+    for col in joint.columns:
+        if col.startswith("in_") and not col.startswith("in_joint_"):
+            tag = col.removeprefix("in_").removeprefix("each_")
+            accepted[tag] = joint.loc[joint[col], ["uid"]].merge(design, on="uid", how="inner")
 
     return BatchView(
         label=batch_dir.name,                   # placeholder; load_all assigns the real B1..Bn

@@ -12,7 +12,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, apply_style, colorbar,
+from sherpa.analysis.figures.style import (C, TEXT_WIDTH, apply_style, colorbar,
                                            label_len, log_params, new_figure, param_label, save,
                                            tidy)
 
@@ -53,29 +53,6 @@ def _heatmap(M: np.ndarray, rows: list[str], columns: list[str], cmap, norm, lab
     return fig, ax
 
 
-def importance_matrix(D: Mapping, out: Path) -> list[Path]:
-    """How much each parameter moves each metric: permutation importance, on a PowerNorm(gamma<1).
-    Each row sums to 1 and one driver takes 0.5-0.9, so a linear ramp would put every other
-    parameter in the bottom tenth of the scale.
-
-    Rows below the trust gate are hatched: a forest that cannot predict a metric cannot rank its
-    drivers. The R^2 values themselves are in forest_trust.pdf."""
-    imp = D.get("imp")
-    if imp is None or not len(imp):
-        return []
-    params, targets = D["params"], D["targets"]
-    M = imp.pivot(index="metric", columns="param", values="rf_importance")
-    M = M.reindex(index=targets, columns=params).to_numpy(float)
-    norm = mcolors.PowerNorm(gamma=0.5, vmin=0.0, vmax=float(np.nanmax(M)) or 1.0)
-    fig, ax = _heatmap(M, _labels(D, targets), [param_label(p) for p in params], CMAP_IMP, norm,
-                       "Normalised permutation importance")
-    trusted = imp.groupby("metric")["trusted"].first().reindex(targets)
-    for i in np.flatnonzero(~trusted.to_numpy(bool)):
-        ax.add_patch(plt.Rectangle((-0.5, i - 0.5), len(params), 1, fill=False, hatch="////",
-                                   edgecolor="0.55", lw=0))
-    return [save(fig, out / "importance_matrix.pdf")]
-
-
 def _labels(D: Mapping, targets) -> list[str]:
     return [D["metrics"][t].label for t in targets]
 
@@ -97,7 +74,7 @@ def _clear_effects(table: pd.DataFrame) -> pd.Series:
 
 def _effect_norm(effects: pd.Series) -> mcolors.FuncNorm:
     """On a square-root scale, or one strong effect would leave the others white."""
-    cap = float(effects.abs().max()) or 1.0
+    cap = float(effects.abs().max()) if effects.any() else 1.0
     return mcolors.FuncNorm((lambda v: np.sign(v) * np.sqrt(np.abs(v)), lambda v: v * np.abs(v)), -cap, cap)
 
 
@@ -133,15 +110,15 @@ def doubling(D: Mapping, out: Path) -> list[Path]:
 
 def importance_composition(D, out, *, label_min: float = 0.11) -> list[Path]:
     """One stacked bar per metric: the width of a segment is how much the parameter matters, its colour
-    which way it acts, as in doubling.pdf (for a category, its strongest change). Reads across a row
-    where the matrices read down a column."""
+    which way it acts, as in doubling.pdf (for a category, its strongest change). Hatched: the forest
+    cannot predict that metric (forest_trust.pdf), so it cannot rank its parameters."""
     imp, table = D.get("imp"), D.get("doubling")
-    if imp is None or not len(imp) or table is None or not len(table):
+    if imp is None or not len(imp):
         return []
     targets = D["targets"]
     effects = _clear_effects(table)
     norm = _effect_norm(effects)
-    strongest = effects.groupby([table["metric"], table["param"]]).agg(lambda e: e.loc[e.abs().idxmax()])
+    strongest = {pair: e.loc[e.abs().idxmax()] for pair, e in effects.groupby([table["metric"], table["param"]])}
     cmap = matplotlib.colormaps["RdBu_r"]
     fig, ax, cax = new_figure(TEXT_WIDTH, 3.20, colorbar=True)
     trusted = imp.groupby("metric")["trusted"].first()
@@ -192,8 +169,8 @@ def parameter_influence(D, out) -> list[Path]:
 
 
 def forest_trust(D, out, *, gate: float = 0.5) -> list[Path]:
-    """Cross-validated R^2 per metric against the trust gate. This is what licenses the
-    importance matrix: its hatched rows are the grey bars here."""
+    """Cross-validated R^2 per metric against the trust gate. The grey bars are the hatched rows of
+    importance_composition.pdf."""
     imp = D.get("imp")
     if imp is None or not len(imp):
         return []
@@ -259,5 +236,4 @@ def _few_ticks(ax, which: str, values: list, log: bool) -> None:
         axis.set_major_locator(mticker.MaxNLocator(3))
 
 
-FIGURES = [importance_matrix, doubling, importance_composition, parameter_influence,
-           forest_trust, main_effects]
+FIGURES = [importance_composition, parameter_influence, doubling, main_effects, forest_trust]

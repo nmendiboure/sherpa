@@ -19,11 +19,11 @@ No experimental data is used. Two readings of the same simulations, in `<batch>/
 
 | Question | Method | Figure |
 |---|---|---|
-| Which parameters matter? | a random forest predicts each metric from the parameters, then tells which ones it relies on | `importance_matrix.pdf` |
+| Which parameters matter? | a random forest predicts each metric from the parameters, then tells which ones it relies on | `importance_composition.pdf` |
 | Which way, and by how much? | a regression gives the mean effect of doubling each parameter | `doubling.pdf` |
 
-`importance_composition.pdf` puts both together: the width of a segment is how much the parameter
-matters, its colour which way it acts.
+In `importance_composition.pdf`, the width of a segment is how much the parameter matters, its colour
+which way it acts. Hatched: the forest cannot predict that metric, so it cannot rank its parameters.
 
 In `doubling.pdf`, `+8` is 8 points of percentage (20 % to 28 %) and `×1.3` is 30 % more. A blank cell is an effect
 that cannot be told from 0. It is a mean over the tested range: a parameter that acts by a threshold,
@@ -81,7 +81,7 @@ Results: `<batch>/calib-<NAME>/`, one folder per stage.
 |---|---|
 | `fit` | distance of each set to each curve |
 | `noisefloor` | difference expected between two identical simulations |
-| `jointfit` | accepted sets, per curve and for all curves together |
+| `jointfit` | `pareto_<donor>.tsv`: one row per set, its parameters, its distances, and whether each curve accepts it (`in_dlc`), or all of them (`in_each_all`) |
 | `posterior` | for each parameter, the values the data accept |
 | `figures` | the figures |
 

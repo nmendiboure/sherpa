@@ -180,8 +180,8 @@ class Compare(AbstractCommand):
         p.add_argument("--p-point", type=float, default=5.0, metavar="PCT",
                        help="share of each scan kept as its best fits, in %%")
         p.add_argument("--set", default="all",
-                       help="which accepted sets to follow, posterior/accepted_<SET>_<donor>.tsv: "
-                            "'all' = those that fit every curve")
+                       help="which accepted sets to follow: 'all' = those that fit every curve, or one "
+                            "experiment ('dlc', 'dle', '4c2h'...) or combination ('dlc+dle')")
         p.add_argument("--donor", help="donor to compare (default: the first one)")
 
     def execute(self):

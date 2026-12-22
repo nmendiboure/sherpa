@@ -39,10 +39,8 @@ C = {
 }
 CHANNEL_COLOUR = {"DLC": C["dlc"], "DLE": C["dle"], "4C2H": C["4c2h"], "4C4H": C["4c4h"]}
 
-# White-based sequentials. A dark-background map spends its most saturated cells on the winner and
+# White-based sequential. A dark-background map spends its most saturated cells on the winner and
 # prints as a black block; starting from white keeps the small values pale-but-present.
-CMAP_IMP = mcolors.LinearSegmentedColormap.from_list(
-    "sherpa_imp", ["#FFFFFF", "#CFE3F2", "#8CBEDD", "#3E8FC1", "#0072B2", "#00456B"])
 CMAP_PIN = mcolors.LinearSegmentedColormap.from_list(
     "sherpa_pin", ["#FFFFFF", "#FBE0CE", "#F3B183", "#E58042", "#D55E00", "#8A3D00"])
 

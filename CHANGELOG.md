@@ -104,6 +104,15 @@ One option has the same name and the same meaning in every command.
 - 3 times faster on 8 cores: they are spread over the metrics, not over the trees of one forest. The
   numbers do not depend on `-w`.
 
+### No figure or table twice
+
+| Removed | Read instead |
+|---|---|
+| `importance_matrix.pdf` | `importance_composition.pdf`: same numbers, and the direction |
+| `pareto_front_dlc_dle.pdf` | `acceptance_dlc_dle.pdf`: same points, now with the Pareto front |
+| `fourc_profile_2h.pdf`, `_4h.pdf` | the first panel of `4c2h_best_fits_grid.pdf`, `4c4h_best_fits_grid.pdf` |
+| `accepted_*.tsv`, one per set of curves | the columns `in_*` of `jointfit/pareto_<donor>.tsv`, which now has the parameters, and of `combined_scores.tsv` in `combine` |
+
 ### Figures
 
 - **Every figure is in Arial**, the font that journals ask for, instead of Carlito. Where it is not
