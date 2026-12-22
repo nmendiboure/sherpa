@@ -72,9 +72,6 @@ One option has the same name and the same meaning in every command.
   `time_inter`, `time_at_dsb`; `n_contacts*`, a sum over the records, becomes `nt_in_contact*`, a mean.
   `avg_dloop_stay` becomes `avg_dloop_period`, as in the D-loops table. `<donor>_n_bp_total` is removed.
 - `n_moves` counted one move too many in the cells whose search stops.
-- `importance/metrics_table.tsv`: the times are in s, and every scope (`global`, `ontarget`, `offtarget`,
-  `donor__<name>`) has the same metrics. The time from the first D-loop to the first extension of a
-  donor started from the first D-loop on any donor.
 - Tables of the sweeps: `th__*`, the median times, are in hours.
 - `*_mi_aggr.npz`: `mi_cell_steps` becomes `time_in_mi`, in s.
 - The window of `convolution_4c` is centred, and no longer runs over the next chromosome.
@@ -89,6 +86,30 @@ One option has the same name and the same meaning in every command.
 - `l_half` is read in log by the analyses (PCA, entropies, axes), as it is drawn. `tau_open` is drawn in
   linear, as it is read. The log axes of `main_effects.pdf` have their values written again.
 - A list of numbers is refused in a scan, and the yaml of a scan in `run` and `grid`.
+
+### Importance
+
+- **13 metrics instead of 11**, that follow the search step by step ([docs/analysis.md](docs/analysis.md)).
+  Five of the former ones asked the same question, whether `l_commit` is small: it had 42 % of the
+  total influence. The DLC and the DLE, the measured quantities, are now among them.
+- One name per metric, the same in the table and on the figures: `dloop_size`, "D-loop size".
+  `metrics_table.tsv` has about 20 metrics instead of 189.
+- A cell that never gets to the donor counts in the times. It was left out, so a set where few cells
+  succeed could look fast.
+- `doubling.tsv` and `doubling.pdf`: what doubling each parameter does to each metric. They replace
+  `direction_matrix.pdf` and the Spearman correlation, which gave the direction without the size. It
+  stays in `calibrate` (`fit_sensitivity`).
+- In the tables, the column `target` is now `metric`: "target" is also the donor.
+- `--explain` writes one PDF per metric, and also works when the rest is already computed.
+- 3 times faster on 8 cores: they are spread over the metrics, not over the trees of one forest. The
+  numbers do not depend on `-w`.
+
+### Figures
+
+- **Every figure is in Arial**, the font that journals ask for, instead of Carlito. Where it is not
+  installed (a cluster), sherpa takes the Liberation Sans that it ships: free, same widths, same layout.
+  There is no font to install.
+- The figures of the grids write their log axes 0.2, 0.5, 1: the values no longer overlap.
 
 ### One folder, one study
 

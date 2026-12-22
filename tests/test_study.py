@@ -86,7 +86,7 @@ def test_importance_on_a_study_too_small_to_rank(run, make_config, tmp_path):
     """Two simulations: an empty table, no figure, no error. The second time reads the table."""
     batch = run(make_config(k_on=[0.6, 1.2], n_cells=2), "-A", command="grid")
     for _ in range(2):
-        sherpa("importance", "-b", batch, "-o", tmp_path, "-w", 1)
+        sherpa("importance", "-b", batch, "-o", tmp_path, "-w", 1, "--explain")
         table = read_table(tmp_path / "importance" / "importance_table.tsv")
-        assert table.empty and list(table.columns)[:2] == ["target", "param"]
+        assert table.empty and list(table.columns)[:2] == ["metric", "param"]
         assert not list((tmp_path / "importance").glob("*.pdf"))

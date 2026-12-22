@@ -15,10 +15,50 @@ Four commands read the results of many parameter sets. They do not simulate.
 sherpa importance -b outputs/scan/Lys2_LY_merged
 ```
 
-A random forest learns each result (number of D-loops, their size, their lifetime…) from the
-parameters, then tells which parameters it relies on. No experimental data is used.
+No experimental data is used. Two readings of the same simulations, in `<batch>/importance/`:
 
-Results: `<batch>/importance/`.
+| Question | Method | Figure |
+|---|---|---|
+| Which parameters matter? | a random forest predicts each metric from the parameters, then tells which ones it relies on | `importance_matrix.pdf` |
+| Which way, and by how much? | a regression gives the mean effect of doubling each parameter | `doubling.pdf` |
+
+`importance_composition.pdf` puts both together: the width of a segment is how much the parameter
+matters, its colour which way it acts.
+
+In `doubling.pdf`, `+8` is 8 points of percentage (20 % to 28 %) and `×1.3` is 30 % more. A blank cell is an effect
+that cannot be told from 0. It is a mean over the tested range: a parameter that acts by a threshold,
+as `l_commit` does, is better read in `main_effects.pdf`.
+
+`forest_trust.pdf` tells how well the forest predicts each metric, on simulations that it has not
+seen, and how many parameter sets it was given. `--explain` adds one PDF per metric in `explain/`:
+how the parameters act together.
+
+### The metrics
+
+| Step | Metric | Column of `metrics_table.tsv` | How it is computed |
+|---|---|---|---|
+| Search | Filament occupancy | `filament_occupancy` | % of the filament that is paired, mean over time |
+| | Inter-chromosomal contacts | `interchrom_contacts` | % of the paired nt that are off the broken chromosome |
+| | Time to donor encounter | `encounter_time` | mean time of the first pairing with a donor, in h |
+| Formation | D-loop formation | `dloop_formation` | % of the cells that met a donor and form a D-loop on it |
+| | On-target D-loops | `ontarget_dloops` | % of all the D-loops |
+| | Multi-invasion | `multi_invasion` | % of the cells that hold two D-loops at once, at least once |
+| On-target D-loops | D-loop size | `dloop_size` | median, in nt |
+| | D-loop size spread | `dloop_size_spread` | 90th percentile / 10th percentile |
+| | D-loop lifetime | `dloop_lifetime` | median, in min, until it is extended or reversed |
+| Outcome | D-loop extension | `dloop_extension` | % of the on-target D-loops |
+| | DLC (2 h), DLC (6 h) | `dlc_2h`, `dlc_6h` | as measured, with one crosslink per 500 bp |
+| | DLE (8 h) | `dle_8h` | % of the cells that have extended a D-loop on a donor |
+
+- **On-target** is on a donor, **off-target** anywhere else in the genome.
+- A cell that never meets a donor counts for the whole simulation in the time to donor encounter.
+- Sizes, lifetimes, spreads and DLC vary over decades: they are analysed in log.
+- A metric computed on fewer than 30 cells or D-loops is left empty.
+- With several donors, one more metric per donor but the last: its share of the on-target D-loops.
+
+The table also has the DLC and the DLE at 2, 4, 6 and 8 h, the extension of the off-target D-loops
+(`offtarget_extension`) and the numbers of D-loops. They are not ranked: they repeat the others, or
+exist in too few parameter sets.
 
 ## Calibration
 

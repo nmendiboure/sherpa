@@ -90,18 +90,19 @@ class Importance(AbstractCommand):
     def add_arguments(p):
         _add_batch(p)
         p.add_argument("--explain", action="store_true",
-                       help="also draw how each parameter acts (SHAP, partial dependence): slower")
+                       help="also draw how the parameters act together (SHAP, partial dependence)")
         _add_execution(p)
 
     def execute(self):
         from sherpa.analysis.pipeline.config import AnalysisConfig
-        from sherpa.analysis.pipeline.stages import IMPORTANCE_STAGES
+        from sherpa.analysis.pipeline.stages import IMPORTANCE_STAGES, ExplainStage
 
         args = self.args
         require(args.batch)
         cfg = AnalysisConfig(batch_dir=args.batch, output_root=args.output,
-                             n_workers=args.workers or default_workers(), explain=args.explain)
-        _run_stages(cfg, IMPORTANCE_STAGES, "all", args.recompute)
+                             n_workers=args.workers or default_workers())
+        stages = [*IMPORTANCE_STAGES, ExplainStage] if args.explain else IMPORTANCE_STAGES
+        _run_stages(cfg, stages, "all", args.recompute)
 
 
 class Calibrate(AbstractCommand):

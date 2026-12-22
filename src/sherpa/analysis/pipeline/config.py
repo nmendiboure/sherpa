@@ -45,7 +45,6 @@ class AnalysisConfig:
     # --- reproducibility ---
     seed: int = 42                          # master seed; each stage uses seed + its index
     n_workers: int = 1                      # worker processes; 1 = all in this process (breakpoints work)
-    explain: bool = False                   # importance stage: also write SHAP + 2-way PDP deep-dives (slower)
 
     # --- scoring ---
     max_weight_ratio: float = 4.0
@@ -184,7 +183,3 @@ class AnalysisConfig:
         `--stages noisefloor` and `--stages all` gave the same stage two different seeds."""
         import zlib
         return int(self.seed) + int(zlib.crc32(str(stage_name).encode()) % 100_000)
-
-    def rf_n_jobs(self) -> int:
-        """Processes of the random forests: 1 with `-w 1`, so that a debugger can follow."""
-        return max(1, int(self.n_workers))

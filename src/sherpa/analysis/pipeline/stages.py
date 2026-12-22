@@ -15,13 +15,15 @@ import pandas as pd
 import sherpa.analysis.io.loader as L
 import sherpa.design as dsg
 from sherpa.analysis import figures as FIG
-from sherpa.analysis.figures.behaviour import order_params, order_targets
+from sherpa.analysis.figures.behaviour import order_params
 from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.io.mapreduce import stream_map_reduce
 from sherpa.analysis.pipeline import fourc as FC
 from sherpa.analysis.pipeline import metrics as M
 from sherpa.analysis.pipeline import score as SC
 from sherpa.analysis.pipeline import sensitivity as S
+from sherpa.analysis.pipeline.doubling import doubling_table
+from sherpa.analysis.pipeline.explain import explain
 from sherpa.smoothing import smooth
 
 
@@ -177,48 +179,73 @@ def _merge_scores(ctx, donor) -> pd.DataFrame:
 # =========================================================================== #
 
 class ImportanceStage(Stage):
-    """Per-parameter sensitivity of the model's own observables (validation: trivial sanity +
-    interactions). Reads no experiment, so a batch has exactly one, whatever it is calibrated on."""
+    """Which parameters move the results of the model (metrics.py), and what doubling each one does.
+    Reads no experiment, so a batch has exactly one, whatever it is calibrated on."""
     name = "importance"
 
     def produces(self, ctx):
-        return ["metrics_table.tsv", "importance_table.tsv"]
+        return ["metrics_table.tsv", "importance_table.tsv", "doubling.tsv"]
 
     def run(self, ctx):
-        d = ctx.out
-        d.mkdir(parents=True, exist_ok=True)
-        table_p = d / "metrics_table.tsv"
-        n_drop = 0
-        if table_p.exists() and not ctx.recompute:            # heavy stream cached; --recompute re-streams
-            df = pd.read_csv(table_p, sep="\t", dtype={"uid": str})
-        else:
-            uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
-            dfp_i = ctx.df_params.set_index("uid", drop=False)
-            df = stream_map_reduce(
-                sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
-                what=["stats", "dloops"], reduce_fn=M.reduce_metrics,
-                items={u: dfp_i.loc[u].to_dict() for u in uids},
-                ctx={"changing": ctx.changing, "donors": ctx.donors, "n_cells": ctx.n_cells},
-                n_workers=ctx.cfg.n_workers, desc="[importance]")
-            n_drop = int(df.attrs.get("n_failed", 0))   # sims that failed to load
-            df.to_csv(table_p, sep="\t", index=False)
-        if not all(p in df.columns for p in ctx.changing):
-            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
-        targets = [m for fam in M.KEY_METRICS_FAMILIES.values() for m in fam if m in df.columns]
-        seed = ctx.cfg.stage_seed(self.name)
-        it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=seed)
-        it.to_csv(d / "importance_table.tsv", sep="\t", index=False)
-        trusted = (it[it["trusted"]].drop_duplicates("target")
-                   .sort_values("cv_r2", ascending=False)["target"].tolist()) if len(it) else []
-        if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
-            S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
-        n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
+        ctx.out.mkdir(parents=True, exist_ok=True)
+        metrics = M.metrics_of(ctx.donors)
+        targets = [m.name for m in metrics]
+        table, n_failed = self._metrics_table(ctx)
+        df = M.on_analysis_scale(table, metrics)
+        it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=ctx.cfg.stage_seed(self.name))
+        it.to_csv(ctx.out / "importance_table.tsv", sep="\t", index=False)
+        ranked = [m for m in metrics if m.name in set(it["metric"])]
+        doubling_table(df, ctx.changing, ranked).to_csv(ctx.out / "doubling.tsv", sep="\t", index=False)
         if it.empty:
-            print(f"[ANA] :: [WARN ] :: [importance] : no observable has {S.MIN_SIMS_IMPORTANCE} "
+            print(f"[ANA] :: [WARN ] :: [importance] : no metric has {S.MIN_SIMS_IMPORTANCE} "
                   f"simulations with a finite value ({len(df)} sims): nothing to rank, no figure.",
                   flush=True)
-        return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
-                           {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
+        n_trusted = len(_trusted(it))
+        return StageResult(f"{len(df)} sims · {len(targets)} metrics · {n_trusted} trusted",
+                           {"n_targets": len(targets), "n_trusted": n_trusted, "n_dropped": n_failed})
+
+    @staticmethod
+    def _metrics_table(ctx) -> tuple:
+        """(the metrics of every simulation, how many could not be read). Kept from one time to the
+        next: reading the simulations is the long part of a big batch."""
+        path = ctx.out / "metrics_table.tsv"
+        if path.exists() and not ctx.recompute:
+            return pd.read_csv(path, sep="\t", dtype={"uid": str}), 0
+        parameters = ctx.df_params.set_index("uid", drop=False)
+        uids = sorted(set(parameters.index) & set(ctx.sim_dirs))
+        table = stream_map_reduce(
+            sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
+            what=M.RECORDS, reduce_fn=M.reduce_metrics,
+            items={u: parameters.loc[u].to_dict() for u in uids},
+            ctx={"changing": ctx.changing, "donors": ctx.donors},
+            n_workers=ctx.cfg.n_workers, desc="[importance]")
+        table.to_csv(path, sep="\t", index=False)
+        return table, int(table.attrs["n_failed"])
+
+
+def _trusted(it: pd.DataFrame) -> List[str]:
+    """The metrics that a forest predicts well enough to rank the parameters."""
+    return list(dict.fromkeys(it.loc[it["trusted"], "metric"]))
+
+
+class ExplainStage(Stage):
+    """How the parameters act together on each trusted metric (--explain): explain/<metric>.pdf."""
+    name = "explain"
+
+    def requires(self, ctx):
+        return ["metrics_table.tsv", "importance_table.tsv"]
+
+    def produces(self, ctx):
+        path = ctx.out / "importance_table.tsv"
+        return [f"explain/{t}.pdf" for t in _trusted(pd.read_csv(path, sep="\t"))] if path.exists() else []
+
+    def run(self, ctx):
+        trusted = _trusted(pd.read_csv(ctx.out / "importance_table.tsv", sep="\t"))
+        metrics = [m for m in M.metrics_of(ctx.donors) if m.name in trusted]
+        table = pd.read_csv(ctx.out / "metrics_table.tsv", sep="\t", dtype={"uid": str})
+        explain(M.on_analysis_scale(table, metrics), ctx.changing, metrics, ctx.cfg,
+                ctx.stage_dir(self.name))
+        return StageResult(f"{len(metrics)} metrics")
 
 
 # =========================================================================== #
@@ -355,13 +382,8 @@ class FitStage(Stage):
         for the same reason the DLC/DLE fit sensitivity is."""
         if not ctx.changing:
             return
-        fit = f4.copy()
-        targets = []
-        for ch in ctx.fourc_channels:
-            c = f"d_{ch['tag']}"
-            fit[f"log_{c}"] = np.log10(fit[c].clip(lower=1e-6))
-            targets.append(f"log_{c}")
-        it = S.importance_table(fit, ctx.changing, targets, ctx.cfg, seed=ctx.cfg.stage_seed(self.name))
+        it = S.fit_sensitivity(f4, ctx.changing, [f"d_{ch['tag']}" for ch in ctx.fourc_channels],
+                               ctx.cfg, seed=ctx.cfg.stage_seed(self.name))
         if not len(it):
             return
         it.to_csv(d / "fit_sensitivity_4c.tsv", sep="\t", index=False)
@@ -379,13 +401,8 @@ class FitStage(Stage):
         """
         if not ctx.changing:
             return
-        fit = g.copy()
-        targets = []
-        for t in ctx.curves:
-            fit[f"log_d_{t}"] = np.log10(fit[f"d_{t}"].clip(lower=1e-6))
-            targets.append(f"log_d_{t}")
-        it = S.importance_table(fit, ctx.changing, targets, ctx.cfg,
-                                seed=ctx.cfg.stage_seed(self.name))
+        it = S.fit_sensitivity(g, ctx.changing, [f"d_{t}" for t in ctx.curves], ctx.cfg,
+                               seed=ctx.cfg.stage_seed(self.name))
         if not len(it):
             return
         it.to_csv(d / f"fit_sensitivity_{donor}.tsv", sep="\t", index=False)
@@ -943,7 +960,7 @@ class _FiguresStage(Stage):
     layout: Dict = {}
 
     def run(self, ctx):
-        made = FIG.render_all(self._bundle(ctx), ctx.out, self.layout)
+        made = FIG.render_all(self._bundle(ctx), ctx.out, self.layout, ctx.cfg.n_workers)
         by_stage: Dict[str, int] = {}
         for p in made:
             k = p.split("/", 1)[0] if "/" in p else ctx.out.name
@@ -963,28 +980,21 @@ class ImportanceFiguresStage(_FiguresStage):
     layout = FIG.IMPORTANCE_LAYOUT
 
     def _bundle(self, ctx) -> Dict:
-        D: Dict = {}
-        imp_p = ctx.out / "importance_table.tsv"
+        metrics = M.metrics_of(ctx.donors)
+        D: Dict = {"metrics": {m.name: m for m in metrics}}
         try:
-            imp = pd.read_csv(imp_p, sep="\t")
+            imp = pd.read_csv(ctx.out / "importance_table.tsv", sep="\t")
         except FileNotFoundError:               # no stage output
-            imp = None
-        if imp is not None and not imp.empty:                    # too few sims: nothing to draw
+            return D
+        if not imp.empty:                       # else too few sims: nothing to draw
+            table = pd.read_csv(ctx.out / "metrics_table.tsv", sep="\t", dtype={"uid": str})
             D["imp"] = imp
             D["params"] = order_params(imp)
-            D["targets"] = order_targets(imp)
-            D["effects"] = self._main_effects(ctx, ctx.out, D["targets"])
+            D["targets"] = [m.name for m in metrics if m.name in set(imp["metric"])]
+            D["doubling"] = pd.read_csv(ctx.out / "doubling.tsv", sep="\t")
+            D["effects"] = S.main_effects(table, ctx.changing, D["targets"],
+                                          seed=ctx.cfg.stage_seed(self.name))
         return D
-
-    def _main_effects(self, ctx, beh, targets):
-        """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
-        table sitting next to it, and caching a derived table only creates a second thing that can
-        go stale."""
-        df = pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str})
-        if not all(p in df.columns for p in ctx.changing):
-            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
-        return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
-
 
 
 class CalibrationFiguresStage(_FiguresStage):

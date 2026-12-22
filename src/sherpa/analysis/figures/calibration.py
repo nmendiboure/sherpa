@@ -358,10 +358,10 @@ def fit_sensitivity(D, out) -> list[Path]:
         return []
     from sherpa.analysis.figures.behaviour import order_params
     params = order_params(imp.assign(trusted=True))
-    labels = {c: str(c).replace("log_d_", "") for c in imp["target"].unique()}
-    chans = list(dict.fromkeys(imp["target"]))
-    piv_r = imp.pivot(index="param", columns="target", values="spearman_rho")
-    piv_i = imp.pivot(index="param", columns="target", values="rf_importance")
+    labels = {c: str(c).replace("log_d_", "") for c in imp["metric"].unique()}
+    chans = list(dict.fromkeys(imp["metric"]))
+    piv_r = imp.pivot(index="param", columns="metric", values="spearman_rho")
+    piv_i = imp.pivot(index="param", columns="metric", values="rf_importance")
     fig, ax, _ = new_figure(TEXT_WIDTH, 3.80)
     ax.axvline(0, color="0.35", lw=1.0, zorder=1)
     for i, p in enumerate(params):

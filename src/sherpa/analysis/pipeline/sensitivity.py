@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+from sherpa.analysis.io.mapreduce import imap
+
 
 # --------------------------------------------------------------------------- #
 # Shared parameter-space normalisation (one definition, no drift)
@@ -30,19 +32,24 @@ def to_unit_scale(value, param: str, log_params: set, lo: Mapping[str, float],
 # Shared forest + honest CV (KFold shuffle baked in)
 # --------------------------------------------------------------------------- #
 
-def _rf(cfg, seed):
+def _forest(cfg, seed):
+    """One forest, on one core: the cores are spread over the forests (importance_table), which is
+    faster than over the trees of each."""
     from sklearn.ensemble import RandomForestRegressor
     r = cfg.rf
     return RandomForestRegressor(n_estimators=r.n_estimators, min_samples_leaf=r.min_samples_leaf,
-                                 max_features=r.max_features, random_state=int(seed),
-                                 n_jobs=cfg.rf_n_jobs())
+                                 max_features=r.max_features, random_state=int(seed), n_jobs=1)
+
+
+def fit_forest(X: np.ndarray, y: np.ndarray, cfg, seed: int):
+    return _forest(cfg, seed).fit(X, y)
 
 
 def cv_r2(X: np.ndarray, y: np.ndarray, cfg, *, seed: int, n_splits: int = 5) -> float:
     """Out-of-fold R^2 with SHUFFLED folds (mandatory: the metrics table is sorted)."""
     from sklearn.model_selection import KFold, cross_val_score
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=int(seed))
-    return float(np.mean(cross_val_score(_rf(cfg, seed), X, y, cv=kf, scoring="r2")))
+    return float(np.mean(cross_val_score(_forest(cfg, seed), X, y, cv=kf, scoring="r2")))
 
 
 # --------------------------------------------------------------------------- #
@@ -80,47 +87,77 @@ def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str]
 
 def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int,
                     n_repeats: int = 5) -> np.ndarray:
-    """Normalised RF permutation importance. The ONE definition, shared by every stage that
-    ranks parameters, so no two rankings can silently diverge."""
-    from sklearn.inspection import permutation_importance
-    rf = _rf(cfg, seed).fit(X, y)
-    pim = permutation_importance(rf, X, y, n_repeats=n_repeats, random_state=int(seed),
-                                 n_jobs=cfg.rf_n_jobs())
-    imp = np.clip(pim.importances_mean, 0.0, None)
-    return imp / imp.sum() if imp.sum() > 0 else imp
+    """What the forest loses when the values of one parameter are shuffled, as a share of the total.
+    The ONE definition, shared by every stage that ranks parameters.
+
+    The same numbers as sklearn's permutation_importance, whose 5 shuffles of a parameter are
+    predicted here in one call instead of 5: most of the time of a small call is its overhead."""
+    n = len(y)
+    rf = fit_forest(X, y, cfg, seed)
+    rng = np.random.RandomState(np.random.RandomState(int(seed)).randint(np.iinfo(np.int32).max + 1))
+    order, orders = np.arange(n), [np.arange(n)]
+    for _ in range(n_repeats):                      # each one shuffles the previous one again
+        rng.shuffle(order)
+        orders.append(orders[-1][order])
+    shuffled = np.concatenate(orders[1:])
+
+    total = ((y - y.mean()) ** 2).sum()
+    error = ((y - rf.predict(X)) ** 2).sum()
+    loss = np.zeros(X.shape[1])
+    for j in range(X.shape[1]):
+        copies = np.tile(X, (n_repeats, 1))
+        copies[:, j] = X[shuffled, j]
+        errors = ((np.tile(y, n_repeats) - rf.predict(copies)) ** 2).reshape(n_repeats, n).sum(axis=1)
+        loss[j] = (errors.mean() - error) / total if total > 0 else 0.0
+    loss = np.clip(loss, 0.0, None)
+    return loss / loss.sum() if loss.sum() > 0 else loss
 
 
 # A forest needs this many simulations with a finite value of an observable to rank the
 # parameters on it; below, the observable is left out of the importance table.
 MIN_SIMS_IMPORTANCE = 20
-IMPORTANCE_COLUMNS = ["target", "param", "spearman_rho", "rf_importance", "cv_r2", "trusted"]
+IMPORTANCE_COLUMNS = ["metric", "param", "rf_importance", "cv_r2", "trusted", "n_sims"]
+
+
+def _run_forest(task):
+    """Half of the work on one observable: how well a forest predicts it, or what it relies on."""
+    compute, X, y, cfg, seed = task
+    return compute(X, y, cfg, seed=seed)
 
 
 def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
-                     *, seed: int = 42, n_repeats: int = 5) -> pd.DataFrame:
-    """Per (param, metric): signed Spearman rho (direction only), RF permutation importance
-    (normalised), and the per-metric CV R^2 trust gate. Greyed-out (trusted=False) when
-    CV R^2 < cfg.trust_cv_r2. No raw p-value is reported: with ~params x metrics tests it
-    would invite an uncorrected threshold; the sign of rho + the trust gate are what's used."""
+                     *, seed: int = 42) -> pd.DataFrame:
+    """Per (param, metric): the permutation importance of the forest (a row of metrics sums to 1), and
+    whether the forest can be trusted on that metric: cross-validated R^2 >= cfg.trust_cv_r2. It
+    says how much a parameter matters, not which way: see doubling.py."""
     params = list(params)
-    X = df[params].to_numpy(dtype=float)
-    rows = []
+    data = {}
     for tgt in targets:
-        if tgt not in df.columns:
-            continue
-        y = df[tgt].to_numpy(dtype=float)
-        ok = np.isfinite(y)
-        if ok.sum() < MIN_SIMS_IMPORTANCE:
-            continue
-        Xo, yo = X[ok], y[ok]
-        r2 = cv_r2(Xo, yo, cfg, seed=seed)
-        imp = perm_importance(Xo, yo, cfg, seed=seed, n_repeats=n_repeats)
+        ok = np.isfinite(df[tgt].to_numpy(dtype=float))
+        if ok.sum() >= MIN_SIMS_IMPORTANCE:
+            data[tgt] = df.loc[ok, params].to_numpy(dtype=float), df.loc[ok, tgt].to_numpy(dtype=float)
+    # the longest tasks first, so that no core is left waiting for one at the end
+    tasks = [(compute, X, y, cfg, seed) for compute in (perm_importance, cv_r2)
+             for X, y in data.values()]
+    done = list(imap(_run_forest, tasks, n_workers=cfg.n_workers, desc="[forests]", unit="forest"))
+
+    rows = []
+    for (tgt, (X, y)), imp, r2 in zip(data.items(), done, done[len(data):]):
         for j, p in enumerate(params):
-            rho, _ = spearmanr(Xo[:, j], yo)
-            rows.append({"target": tgt, "param": p, "spearman_rho": float(rho),
-                         "rf_importance": float(imp[j]),
-                         "cv_r2": float(r2), "trusted": bool(r2 >= cfg.trust_cv_r2)})
+            rows.append({"metric": tgt, "param": p, "rf_importance": float(imp[j]), "cv_r2": r2,
+                         "trusted": bool(r2 >= cfg.trust_cv_r2), "n_sims": len(y)})
     return pd.DataFrame(rows, columns=IMPORTANCE_COLUMNS)   # header kept when no observable qualifies
+
+
+def fit_sensitivity(fit: pd.DataFrame, params: Sequence[str], distances: Sequence[str], cfg,
+                    *, seed: int) -> pd.DataFrame:
+    """The importance of each parameter for the distance to the experiments, in log10, and which way
+    it goes: `spearman_rho` < 0 when raising the parameter improves the fit."""
+    fit = fit.assign(**{f"log_{d}": np.log10(fit[d].clip(lower=1e-6)) for d in distances})
+    table = importance_table(fit, params, [f"log_{d}" for d in distances], cfg, seed=seed)
+    table["spearman_rho"] = [float(spearmanr(fit[p], fit[m], nan_policy="omit")[0])
+                             for m, p in zip(table["metric"], table["param"])]
+    return table
 
 
 # --------------------------------------------------------------------------- #
@@ -259,70 +296,3 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
             "identified": vec_q05 > random_cos,
             "condition": float(w.max() / max(w.min(), 1e-12)),
             "cond_lo": float(np.percentile(cond, 5)), "cond_hi": float(np.percentile(cond, 95))}
-
-
-# --------------------------------------------------------------------------- #
-# S1 deep-dive (opt-in --explain): SHAP + 2-way PDP on the best-predicted targets
-# --------------------------------------------------------------------------- #
-
-def explain(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg, out_pdf,
-            *, top_targets=None, top_pairs: int = 6, shap_sample: int = 2000) -> None:
-    """One multi-page PDF of deep-dives on EVERY target passed (the caller chooses the set --
-    here, all the trusted observables; no internal cap):
-      - SHAP beeswarm: per-sim contribution of each parameter (direction + spread; a wide
-        spread at a fixed parameter value = the effect depends on others = interaction).
-      - 2-way PDP on the top-importance parameters: the explicit interaction surfaces.
-    Opt-in (slower) -- the everyday read is importance_panel; this is the appendix."""
-    import math
-    import matplotlib.pyplot as plt
-    from matplotlib.backends.backend_pdf import PdfPages
-    try:
-        import shap
-        from sklearn.inspection import PartialDependenceDisplay
-    except ImportError as e:                                   # pragma: no cover
-        print(f"[explain] skipped (missing dependency): {e}", flush=True)
-        return
-    params = list(params)
-    X = df[params].to_numpy(dtype=float)
-    rng = np.random.default_rng(cfg.seed)
-    tgts = list(targets) if top_targets is None else list(targets)[:int(top_targets)]
-    with PdfPages(str(out_pdf)) as pdf:
-        for tgt in tgts:
-            if tgt not in df.columns:
-                continue
-            y = df[tgt].to_numpy(dtype=float)
-            ok = np.isfinite(y)
-            if ok.sum() < 50:
-                continue
-            Xo, yo = X[ok], y[ok]
-            rf = _rf(cfg, cfg.seed).fit(Xo, yo)
-            try:                                              # SHAP beeswarm (own figure)
-                plt.rcParams["figure.constrained_layout.use"] = False  # shap's colorbar clashes with it
-                m = min(int(shap_sample), Xo.shape[0])
-                Xs = Xo[rng.choice(Xo.shape[0], size=m, replace=False)]
-                sv = shap.TreeExplainer(rf).shap_values(Xs)
-                shap.summary_plot(sv, Xs, feature_names=params, show=False, plot_size=(6.5, 4.0))
-                fig = plt.gcf()
-                fig.suptitle(f"SHAP — {tgt}", fontsize=10)
-                pdf.savefig(fig, bbox_inches="tight")
-                plt.close(fig)
-            except Exception as e:                            # noqa: BLE001
-                print(f"[explain] SHAP skipped ({tgt}): {e}", flush=True)
-            finally:
-                plt.rcParams["figure.constrained_layout.use"] = True
-            try:                                              # 2-way PDP on the top params
-                top = list(np.argsort(rf.feature_importances_)[::-1][:3])
-                pairs = [(int(a), int(b)) for i, a in enumerate(top) for b in top[i + 1:]][:int(top_pairs)]
-                if pairs:
-                    ncols = min(3, len(pairs))
-                    nrows = math.ceil(len(pairs) / ncols)
-                    disp = PartialDependenceDisplay.from_estimator(
-                        rf, Xo, features=pairs, feature_names=params,
-                        kind="average", grid_resolution=20, n_cols=ncols)
-                    fig = disp.figure_
-                    fig.set_size_inches(3.3 * ncols, 2.9 * nrows)
-                    fig.suptitle(f"2-way PDP (interactions) — {tgt}", fontsize=10)
-                    pdf.savefig(fig, bbox_inches="tight")
-                    plt.close(fig)
-            except Exception as e:                            # noqa: BLE001
-                print(f"[explain] 2-way PDP skipped ({tgt}): {e}", flush=True)

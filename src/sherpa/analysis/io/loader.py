@@ -25,6 +25,7 @@ class SimulationData:
     fourc: Optional[np.ndarray] = None                # [hours_4c x n_bins] population 4C profiles
     bins: Optional[np.ndarray] = None                 # [dumps x n_bins] raw contact counts (noisefloor)
     mi: Optional[Dict[str, np.ndarray]] = None        # multi-invasions (aggregate.multi_invasions)
+    frac_bp: Optional[Dict[str, np.ndarray]] = None   # % of the filament that is paired, over time
     missing: Tuple[str, ...] = ()
     error: Optional[str] = None
 
@@ -46,6 +47,8 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
         smap["4c"] = f"{_AGGR}/{filament}_4c_profiles_aggr.npz"
     if "mi" in requested:
         smap["mi"] = f"{_AGGR}/{filament}_mi_aggr.npz"
+    if "frac_bp" in requested:
+        smap["frac_bp"] = f"{_AGGR}/{filament}_frac_bp_aggr.npz"
     if "bins" in requested:
         smap["bins"] = f"{_AGGR}/{filament}_bins_aggr.npz"
     if "dlc" in requested:
@@ -105,13 +108,13 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
                 with np.load(io.BytesIO(b)) as npz:
                     data.ecdf = {k: npz[k] for k in npz.files}
 
-        if "mi" in requested:
-            b = blobs.get(smap["mi"])
+        for curves in {"mi", "frac_bp"} & requested:
+            b = blobs.get(smap[curves])
             if b is None:
-                missing.append(smap["mi"])
+                missing.append(smap[curves])
             else:
                 with np.load(io.BytesIO(b)) as npz:
-                    data.mi = {k: npz[k] for k in npz.files}
+                    setattr(data, curves, {k: npz[k] for k in npz.files})
 
         if "4c" in requested:
             b = blobs.get(smap["4c"])

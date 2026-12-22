@@ -46,7 +46,8 @@ def default_workers() -> int:
     return physical_cores(usable_cpus())
 
 
-def make_pool(n_workers: int, initializer: Callable, initargs: tuple) -> ProcessPoolExecutor:
+def make_pool(n_workers: int, initializer: Callable | None = None,
+              initargs: tuple = ()) -> ProcessPoolExecutor:
     """A pool of n_workers processes, each set up by initializer(*initargs).
 
     Linux forks: the workers share the parent's genome, kmerus and filament copy-on-write, and

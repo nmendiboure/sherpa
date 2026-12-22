@@ -1,9 +1,9 @@
-"""Go through the simulations of a batch in parallel: load each one, reduce it to a few numbers."""
+"""Spread independent tasks over the cores (imap), and go through the simulations of a batch that way:
+load each one, reduce it to a few numbers (stream_map_reduce)."""
 
 from __future__ import annotations
 
 import os
-from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
@@ -11,24 +11,28 @@ import pandas as pd
 from tqdm import tqdm
 
 import sherpa.analysis.io.loader as loader
+from sherpa.run.executor import make_pool
+
+tqdm.monitor_interval = 0       # no thread of its own: the pools fork this process
 
 
 def _chunksize(n: int) -> int:
     return max(1, min(16, n // 256))
 
 
-def imap(worker, tasks, *, n_workers: int, desc: str = "[stream]"):
+def imap(worker, tasks, *, n_workers: int, desc: str = "[stream]", unit: str = "sim"):
     """Map `worker` over `tasks`, yielding results in order with a progress bar. With one
     worker everything runs in this process, so breakpoints work; with more, `worker` must be a
     module-level function."""
     n = len(tasks)
-    if int(n_workers) <= 1:
+    n_workers = min(int(n_workers), n)
+    if n_workers <= 1:
         yield from tqdm((worker(t) for t in tasks), total=n,
-                        desc=desc.ljust(16), unit="sim", ncols=110)
+                        desc=desc.ljust(16), unit=unit, ncols=110)
         return
-    with ProcessPoolExecutor(max_workers=int(n_workers)) as ex:
+    with make_pool(n_workers) as ex:
         yield from tqdm(ex.map(worker, tasks, chunksize=_chunksize(n)),
-                        total=n, desc=desc.ljust(16), unit="sim", ncols=110)
+                        total=n, desc=desc.ljust(16), unit=unit, ncols=110)
 
 
 def _run_one(task, *, filament, donors, what, reduce_fn, ctx):

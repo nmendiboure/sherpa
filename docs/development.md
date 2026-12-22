@@ -96,6 +96,11 @@ sherpa run -n 1 -w 1 -f resources/genomes/S288c-Lys2.fa -k resources/kmerus/S288
 
 `sherpa profile` takes the same inputs and measures where the time goes.
 
+## Figures
+
+Their font and sizes are set once, in `plots/style.py`: Arial, or the Liberation Sans of `plots/fonts/`
+where Arial is not installed. The PDFs keep their text as text, so it can be edited (Affinity, Illustrator).
+
 ## Tests
 
 ```bash
@@ -116,7 +121,8 @@ written.
 | `test_workers.py` | the same results whatever the workers |
 | `test_failures.py` | a cell that fails, a worker killed, a run started again |
 | `test_identity.py` | the uid, what can be resumed, merged and combined |
-| `test_study.py` | jobs, archives, merge, importance |
+| `test_study.py` | jobs, archives, merge |
+| `test_importance.py` | the metrics, the forests, the effect of doubling a parameter |
 | `test_figures.py` | the figures of a simulation |
 | `test_engine.py` | the engine, event by event |
 | `test_cli.py` | what each command receives |
