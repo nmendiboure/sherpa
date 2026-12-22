@@ -13,6 +13,9 @@ and its parameters do not change.
   so old and new cells would be mixed without a warning.
 - The first run compiles the engine (about 15 s), the next ones read it from the disk. The log gives
   the signature of the code.
+- The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
+  `bins_contacts` becomes `bins_contacts_at` (snapshot × number of bins + bin) and `bins_contacts_nt`.
+  Cells of older versions cannot be aggregated any more.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
 
 How it works: [docs/development.md](docs/development.md).

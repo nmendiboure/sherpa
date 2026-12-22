@@ -26,6 +26,16 @@ def savez_fast(path: str, **arrays) -> None:
                 np.lib.format.write_array(fh, np.asanyarray(value), allow_pickle=False)
 
 
+def nonzero(name: str, contacts: NDArray) -> dict[str, NDArray]:
+    """The contacts [snapshot, bin] as they are saved: only those that are not 0, about 1 %.
+
+        {name}_at   where they are, snapshot * n_bins + bin
+        {name}_nt   how many nt
+    """
+    at = np.flatnonzero(contacts)
+    return {f"{name}_at": at.astype(np.uint32), f"{name}_nt": contacts.ravel()[at]}
+
+
 class Tracker(object):
     """What one cell leaves: its counts, curves, contacts and D-loops.
 
@@ -443,19 +453,15 @@ class Tracker(object):
         self.summary  = summary_stats
 
     def save_traj_npz(self, path: str) -> None:
-        """
-        Save ONLY numeric trajectories / matrices to NPZ under the legacy
-        string-keyed layout — downstream consumers (aggregate.py, ecdf.py,
-        plot helpers) rely on these exact keys.
-        """
+        """Save the contacts and the curves. records/aggregate.py reads these keys."""
         args: dict[str, NDArray] = {
-            "bins_contacts"            : self.bins_contacts_all,
-            "bins_contacts_dloops_only": self.bins_contacts_dloops,
-            "n_bp_total"               : self.n_bp_total,
-            "n_bp_offtarget"         : self.n_bp_offtarget,
-            "n_bp_ontarget"          : self.n_bp_ontarget,
-            "n_fragments"              : self.n_fragments,
-            "mobility"                 : self.mobility,
+            **nonzero("bins_contacts", self.bins_contacts_all),
+            **nonzero("bins_contacts_dloops_only", self.bins_contacts_dloops),
+            "n_bp_total"    : self.n_bp_total,
+            "n_bp_offtarget": self.n_bp_offtarget,
+            "n_bp_ontarget" : self.n_bp_ontarget,
+            "n_fragments"   : self.n_fragments,
+            "mobility"      : self.mobility,
         }
         for i, d in enumerate(self.donors):
             args[f"{d}_n_bp_total"] = self.donor_n_bp_total[i]

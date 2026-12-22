@@ -496,7 +496,7 @@ class Simu:
 
         if "bins_contacts_cell" in self.plot_types:
             contact_plots.plot_bins_heatmap(
-                mat             =   npz_traj["bins_contacts"],
+                mat             =   self.tracker.bins_contacts_all,
                 attr            =   f"bins_contacts_cell_{self.cell_id}",
                 bins            =   self.genome.bins_names,
                 filament_name   =   self.filament.name,

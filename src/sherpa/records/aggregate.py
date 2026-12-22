@@ -338,6 +338,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # -------------------------------------------------
 
     intra_bins_ids = meta["intra_bins_ids"]
+    is_intra = np.isin(np.arange(n_bins), intra_bins_ids)
     n_steps = aggr_bins_contacts.shape[0]
     eight_hours_arr = np.linspace(0, n_steps - 1, 9, dtype=int)
     step_4c = list(eight_hours_arr[meta["step_4c_hour"]])
@@ -377,8 +378,6 @@ def _process_cells(cells_list: list[int], meta: dict):
         summary = payload.get("summary", {})
 
         # ---- trajectories / matrices ----
-        bc = npz["bins_contacts"]
-
         for d in donors:
             aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
             aggr_n_bp_ontarget_dict[d] += npz[f"{d}_n_bp_total"]
@@ -386,17 +385,19 @@ def _process_cells(cells_list: list[int], meta: dict):
         aggr_n_bp_total   += npz["n_bp_total"]
         aggr_n_bp_offtarget += npz["n_bp_offtarget"]
 
-        aggr_bins_contacts             += bc
-        aggr_bins_contacts_dloops_only += npz["bins_contacts_dloops_only"]
+        # only the contacts that are not 0 are saved (tracker.nonzero); no place comes twice
+        at, nt = npz["bins_contacts_at"], npz["bins_contacts_nt"]
+        aggr_bins_contacts.ravel()[at] += nt
+        aggr_bins_contacts_dloops_only.ravel()[npz["bins_contacts_dloops_only_at"]] += \
+            npz["bins_contacts_dloops_only_nt"]
 
         # ---- 4C intra ratio ----
+        snapshot, bin_ = np.divmod(at, n_bins)
         for i, span in enumerate(step_4c_span):
-            avg = bc[span].mean(axis=0)
-            tot = float(avg.sum())
-            if tot > 0.0:
-                aggr_4c_intra_ratio[i, c] = float(avg[intra_bins_ids].sum()) / tot
-            else:
-                aggr_4c_intra_ratio[i, c] = np.nan
+            seen = (snapshot >= span[0]) & (snapshot <= span[-1])
+            tot = int(nt[seen].sum())
+            intra = int(nt[seen & is_intra[bin_]].sum())
+            aggr_4c_intra_ratio[i, c] = intra / tot if tot > 0 else np.nan
 
         # ---- summary (column-wise) ----
         if summary_keys_ref is None:

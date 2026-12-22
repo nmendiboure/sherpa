@@ -106,6 +106,10 @@ def test_run_writes_a_batch(monkeypatch, tiny_genome, make_config, tmp_path):
     with open(glob.glob(join(sim, "records", "statistics", "*_stats_cell_0.json"))[0]) as fh:
         summary = json.load(fh)["summary"]
     assert summary["n_kon"] > 0 and summary["n_dloops"] > 0   # the run did something
+    # the contacts are saved without their zeros
+    with np.load(glob.glob(join(sim, "records", "trajectories", "*_cell_0.npz"))[0]) as traj:
+        nt = traj["bins_contacts_nt"]
+        assert (nt > 0).all() and nt.sum() == summary["n_contacts"]
 
 
 def test_sequential_run_prunes_aggregated_records(monkeypatch, tiny_genome, make_config, tmp_path):
