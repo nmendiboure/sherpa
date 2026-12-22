@@ -8,8 +8,14 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from helpers import cell_files, completed, is_aggregated, read_table, sherpa, simulations
+from helpers import (
+    cell_files,
+    completed,
+    is_aggregated,
+    read_table,
+    sherpa,
+    simulations,
+)
 
 SRC = Path(__file__).parents[1] / "src"
 

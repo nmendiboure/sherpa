@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-
 from conftest import AGGR, PARAMETERS
 from helpers import fingerprint, read_table, simulations
+
 from sherpa.model.kinetics import build_time_grid
 from sherpa.records.aggregate import plot_windows
 

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+import figures as FG
 import numpy as np
 import pandas as pd
 
 from sherpa.analysis.sweep import common as C
-
-import figures as FG
 
 # One row per number a figure of the mobility study draws or the text quotes. Rows of one grid
 # are prefixed by the knob that grid sweeps against kjump1_max (r_jump2__ or tau_open__); rows

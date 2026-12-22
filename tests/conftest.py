@@ -19,10 +19,10 @@ from os.path import join
 import numpy as np
 import pytest
 import yaml
+from helpers import sherpa
 
 import sherpa.kmerization as km
 import sherpa.model.genome as gn
-from helpers import sherpa
 
 KSIZE = 8
 BIN_SIZE = 5_000

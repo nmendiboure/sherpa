@@ -7,12 +7,21 @@ from pathlib import Path
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
-from matplotlib.legend_handler import HandlerTuple
 import numpy as np
 import pandas as pd
+from matplotlib.legend_handler import HandlerTuple
 
-from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, new_sheet,
-                                           param_label, save, set_label, tidy)
+from sherpa.analysis.figures.style import (
+    TEXT_WIDTH,
+    C,
+    channel_colour,
+    new_figure,
+    new_sheet,
+    param_label,
+    save,
+    set_label,
+    tidy,
+)
 
 
 def exp_x(exp: pd.DataFrame):

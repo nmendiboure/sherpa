@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-
 import numpy as np
 import pandas as pd
 
 from sherpa.analysis.sweep import common as C
-
 
 
 def _envelope(df, key, metric="P__t_1st_dext", n=12):

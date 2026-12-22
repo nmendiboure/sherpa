@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Mapping
 
 from sherpa.analysis.figures import behaviour, calibration, posterior
-from sherpa.plots.parallel import Figures
 from sherpa.analysis.figures.style import PARAM_LABELS, TEXT_WIDTH, apply_style, save
+from sherpa.plots.parallel import Figures
 
 __all__ = ["behaviour", "calibration", "posterior", "IMPORTANCE_LAYOUT", "CALIBRATION_LAYOUT",
            "render_all", "TEXT_WIDTH", "PARAM_LABELS", "apply_style", "save"]

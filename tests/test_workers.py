@@ -2,14 +2,13 @@
 
 import numpy as np
 import pytest
+from conftest import DONOR
+from helpers import cell_files, completed, fingerprint, simulations
 
 import sherpa.records.aggregate as ag
 import sherpa.run.executor as ex
-from conftest import DONOR
-from helpers import cell_files, completed, fingerprint, simulations
 from sherpa.records.totals import batch_path
 from sherpa.run.orchestrator import cut_batches
-
 
 # --- How many workers, which cells -----------------------------------------------------------------
 

@@ -11,7 +11,6 @@ row (engine/fragment.py and engine/dloop.py, set_fates):
 
 from __future__ import annotations
 
-
 import numpy as np
 
 import sherpa.model.kinetics as kn

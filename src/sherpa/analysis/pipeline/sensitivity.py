@@ -10,7 +10,6 @@ from scipy.stats import spearmanr
 
 from sherpa.analysis.io.mapreduce import imap
 
-
 # --------------------------------------------------------------------------- #
 # Shared parameter-space normalisation (one definition, no drift)
 # --------------------------------------------------------------------------- #

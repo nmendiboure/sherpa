@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-import pandas as pd
+
 import matplotlib.pyplot as plt
+import pandas as pd
 
 plt.rcParams.update({"font.sans-serif": ["Arial", "Liberation Sans"], "mathtext.fontset": "custom",
                      "pdf.fonttype": 42})

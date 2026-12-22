@@ -1,9 +1,9 @@
 """The figures of a simulation."""
 
 import pytest
+from helpers import sherpa, simulations
 from matplotlib import font_manager
 
-from helpers import sherpa, simulations
 from sherpa.plots.parallel import Figures
 from sherpa.plots.style import figure_font
 

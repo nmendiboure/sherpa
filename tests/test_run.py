@@ -4,9 +4,14 @@ import json
 
 import numpy as np
 import pytest
-
-from helpers import (cell_files, completed, is_aggregated, read_table, sherpa, simulations)
-
+from helpers import (
+    cell_files,
+    completed,
+    is_aggregated,
+    read_table,
+    sherpa,
+    simulations,
+)
 
 # --- What it writes ----------------------------------------------------------------------------
 

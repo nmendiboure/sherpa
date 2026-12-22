@@ -12,6 +12,8 @@ import sys
 
 import numpy as np
 import pytest
+from conftest import PARAMETERS
+from helpers import fingerprint, make_rates, simulations
 from numba import njit, typeof
 from numba.core import config as numba_config
 
@@ -19,8 +21,6 @@ import sherpa.model.engine.dloop as dl
 import sherpa.model.engine.fragment as fr
 import sherpa.model.engine.pool as pl
 import sherpa.model.engine.sites as st
-from conftest import PARAMETERS
-from helpers import fingerprint, make_rates, simulations
 from sherpa.model.engine import bridge, compiler, loop
 from sherpa.model.engine.genome import Sequences
 from sherpa.model.engine.pairs import Pairs

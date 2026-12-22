@@ -5,7 +5,6 @@
 
 from Bio import SeqIO
 from Bio.Seq import Seq
-
 from build_lee2016_genomes import LEU2_END, LEU2_START, read_loci
 
 KPNI_END = 91575

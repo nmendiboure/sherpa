@@ -12,10 +12,18 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, TEXT_WIDTH, apply_style, colorbar,
-                                           label_len, log_params, new_figure, param_label, save,
-                                           tidy)
-
+from sherpa.analysis.figures.style import (
+    TEXT_WIDTH,
+    C,
+    apply_style,
+    colorbar,
+    label_len,
+    log_params,
+    new_figure,
+    param_label,
+    save,
+    tidy,
+)
 
 # --------------------------------------------------------------------------- #
 # ordering (shared, so no two figures disagree about rows or columns)

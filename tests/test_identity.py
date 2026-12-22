@@ -4,11 +4,11 @@ import shutil
 
 import pytest
 import yaml
+from conftest import DONOR, PARAMETERS
+from helpers import completed, fingerprint, read_table, sherpa, simulations
 
 import sherpa.design as design
 import sherpa.parameters as prm
-from conftest import DONOR, PARAMETERS
-from helpers import completed, fingerprint, read_table, sherpa, simulations
 from sherpa.records.config import check_combinable, differences, read_config
 
 # Another valid value for every parameter

@@ -23,6 +23,7 @@ from scipy.stats import qmc
 
 from sherpa.parameters import NOT_IN_UID, PARAMETERS, read_value, refuse_repeats
 
+
 # ----------------------------------------------------------------------------
 # The uid of a parameter set
 # ----------------------------------------------------------------------------

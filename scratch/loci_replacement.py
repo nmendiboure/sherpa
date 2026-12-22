@@ -1,9 +1,9 @@
 import re
 
-from Bio import SeqIO
-from Bio.SeqIO.FastaIO import FastaIterator
-from Bio.Seq import Seq
 import yaml
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqIO.FastaIO import FastaIterator
 
 # --- 1. Load LY sequence from YAML ---
 with open("filaments-sequences.yaml", encoding="utf-8") as yaml_file:

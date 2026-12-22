@@ -15,12 +15,13 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import loader as L                                                      # noqa: E402
-import figures as FG                                                    # noqa: E402
-import summary as SM                                                    # noqa: E402
-from sherpa.analysis.sweep import common as C                           # noqa: E402
+import figures as FG  # noqa: E402
+import loader as L  # noqa: E402
+import summary as SM  # noqa: E402
+
+from sherpa.analysis.sweep import common as C  # noqa: E402
 from sherpa.analysis.sweep.archive import EVENTS, build_table, open_batch, read_npz  # noqa: E402
-from sherpa.run.executor import default_workers                         # noqa: E402
+from sherpa.run.executor import default_workers  # noqa: E402
 
 # The rates the model is run at elsewhere (config/run/Lys2_LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.

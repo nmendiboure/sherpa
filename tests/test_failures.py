@@ -4,11 +4,18 @@ import os
 import signal
 
 import pytest
+from helpers import (
+    cell_files,
+    completed,
+    fingerprint,
+    is_aggregated,
+    read_table,
+    simulations,
+    uid_of,
+)
 
 import sherpa.model.simulation as sm
 import sherpa.run.executor as ex
-from helpers import (cell_files, completed, fingerprint, is_aggregated, read_table, simulations,
-                     uid_of)
 from sherpa.records.totals import cells_of
 
 

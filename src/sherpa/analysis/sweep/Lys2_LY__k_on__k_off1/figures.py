@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 from matplotlib.colors import LogNorm
 
 from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
-
 
 # One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site, i.e. one
 # synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as the paper

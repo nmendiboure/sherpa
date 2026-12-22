@@ -1,7 +1,6 @@
 """koff2, the reversal of a nascent D-loop: its own yaml rate k_off2, independent of k_dext."""
 
 import pytest
-
 from conftest import PARAMETERS
 from helpers import make_rates
 

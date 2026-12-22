@@ -9,8 +9,14 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from sherpa.analysis.sweep.archive import (Batch, Simulation, build_table, first_passages,
-                                           open_batch, read_files)
+from sherpa.analysis.sweep.archive import (
+    Batch,
+    Simulation,
+    build_table,
+    first_passages,
+    open_batch,
+    read_files,
+)
 from sherpa.records.layout import find_batches
 
 

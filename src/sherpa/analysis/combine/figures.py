@@ -10,15 +10,24 @@ from typing import Dict, List, Sequence
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
-from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
+from matplotlib.patches import Patch
 
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.combine.load import CalibView, log
 from sherpa.analysis.figures.calibration import exp_x
-from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, apply_style, param_label, save,
-                                           series_colours, set_label, shade, tidy)
+from sherpa.analysis.figures.style import (
+    AXIS_PRIOR_POS,
+    C,
+    apply_style,
+    param_label,
+    save,
+    series_colours,
+    set_label,
+    shade,
+    tidy,
+)
 from sherpa.analysis.io.experiment import read_exp_curve
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
 from sherpa.smoothing import points_each_side, smooth

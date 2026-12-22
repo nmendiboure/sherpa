@@ -15,8 +15,8 @@ import pandas as pd
 
 from sherpa.analysis.io.batch import changing_params
 from sherpa.parameters import code_categories
-from sherpa.records.layout import find_batches, list_simulations
 from sherpa.records.config import check_mergeable
+from sherpa.records.layout import find_batches, list_simulations
 
 EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 

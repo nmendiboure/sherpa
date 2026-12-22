@@ -17,10 +17,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import loader as L                                                      # noqa: E402
-import figures as FG                                                    # noqa: E402
-from sherpa.analysis.sweep import common as C                           # noqa: E402
-from sherpa.analysis.io.experiment import read_exp_curve                # noqa: E402
+import figures as FG  # noqa: E402
+import loader as L  # noqa: E402
+
+from sherpa.analysis.io.experiment import read_exp_curve  # noqa: E402
+from sherpa.analysis.sweep import common as C  # noqa: E402
 
 
 def summary(data, n_hours):

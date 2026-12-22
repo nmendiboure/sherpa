@@ -12,7 +12,6 @@ from sherpa.analysis.pipeline.config import RFConfig
 from sherpa.analysis.pipeline.doubling import doubling_table
 from sherpa.analysis.pipeline.sensitivity import importance_table, perm_importance
 
-
 # --- The metrics -------------------------------------------------------------------------------
 
 def simulation(n_cells=100, n_with=50, n_off=60) -> SimulationData:

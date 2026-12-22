@@ -7,9 +7,20 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, CMAP_PIN, SET_ORDER, TEXT_WIDTH,
-                                           colorbar, new_figure, param_label, save,
-                                           set_label, slug, tidy)
+from sherpa.analysis.figures.style import (
+    AXIS_PRIOR_POS,
+    CMAP_PIN,
+    SET_ORDER,
+    TEXT_WIDTH,
+    C,
+    colorbar,
+    new_figure,
+    param_label,
+    save,
+    set_label,
+    slug,
+    tidy,
+)
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
 
 

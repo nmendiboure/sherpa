@@ -14,12 +14,13 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import loader as L                                                     # noqa: E402
-import figures as FG                                                   # noqa: E402
-import summary as SM                                                   # noqa: E402
-from sherpa.analysis.sweep import common as C                          # noqa: E402
-from sherpa.analysis.sweep.archive import read_npz                     # noqa: E402
-from sherpa.run.executor import default_workers                        # noqa: E402
+import figures as FG  # noqa: E402
+import loader as L  # noqa: E402
+import summary as SM  # noqa: E402
+
+from sherpa.analysis.sweep import common as C  # noqa: E402
+from sherpa.analysis.sweep.archive import read_npz  # noqa: E402
+from sherpa.run.executor import default_workers  # noqa: E402
 
 # The reference point of the study: the slice every ladder and time course is drawn through.
 # A value between two simulated levels is snapped to the nearer one (and the snap is printed).

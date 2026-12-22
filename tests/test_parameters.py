@@ -2,8 +2,8 @@
 
 import pandas as pd
 import pytest
-
 from conftest import PARAMETERS
+
 from sherpa.parameters import code_categories, read_value, read_values
 
 

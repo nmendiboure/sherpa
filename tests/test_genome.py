@@ -2,10 +2,10 @@
 
 import numpy as np
 import pytest
+from conftest import BIN_SIZE, CHR_SIZE, DONOR_CHR, DONOR_START
 
 import sherpa.kmerization as km
 import sherpa.model.genome as gn
-from conftest import BIN_SIZE, CHR_SIZE, DONOR_CHR, DONOR_START
 from sherpa.model.donor import make_donor
 from sherpa.model.pairs import PairTable
 
