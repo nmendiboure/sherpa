@@ -1,3 +1,5 @@
+"""Score a simulated 4C profile: the share of each chromosome against the measured one."""
+
 from __future__ import annotations
 
 import re
@@ -40,15 +42,12 @@ class Exp4C:
 # --------------------------------------------------------------------------- #
 
 def build_grid(bins_names: Sequence[str], bin_size: int, dsb_bin_id: int,
-               donor_bins_names: Sequence[str], *, donor_neighbours: int = 3) -> Grid4C:
+               donor_bins_names: Sequence[str]) -> Grid4C:
     """Parse bins_meta into the arrays every 4C comparison needs.
 
     intra = the WHOLE chromosome that carries the DSB, derived from dsb_bin_id. This is the
     standard cis/trans (intra/inter) split of a viewpoint and matches how the experimental profile
-    is read (the DSB chromosome's total contact fraction). It is derived from dsb_bin_id ON PURPOSE
-    rather than from bins_meta's intra_bins_id/cis_bins_id, so the same code works on pre- and
-    post- intra/inter-refactor archives (the old batches store a +/-50 kb 'cis_bins_id' window,
-    which is a narrower, non-comparable definition).
+    is read (the DSB chromosome's total contact fraction).
 
     donor_bins_names are the bins_meta 'donor_<name>_bins' entries (e.g. ['2:470000']); we resolve
     them to indices so the same neutralisation is applied to sim and experiment.

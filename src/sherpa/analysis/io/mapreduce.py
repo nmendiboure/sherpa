@@ -1,3 +1,5 @@
+"""Go through the simulations of a batch in parallel: load each one, reduce it to a few numbers."""
+
 from __future__ import annotations
 
 import os
@@ -15,33 +17,25 @@ def _chunksize(n: int) -> int:
     return max(1, min(16, n // 256))
 
 
-def imap(worker, tasks, *, n_threads: int, desc: str = "[stream]"):
-    """Map `worker` over `tasks`, yielding results in order with a progress bar.
-
-    This is the ONE place the serial-vs-parallel choice lives, so every streaming
-    analysis behaves the same:
-      - n_threads <= 1 runs IN-PROCESS (a plain generator), so a Python/IDE
-        debugger can step into `worker` and any breakpoint inside the reduce fn
-        fires. This is the canonical single-step mode for the whole subsystem
-        (`-t 1`); a process pool can never be stepped into.
-      - n_threads > 1 uses a ProcessPoolExecutor (forkserver on Py3.14): `worker`
-        must be an importable module-level callable and its payload picklable.
-    """
+def imap(worker, tasks, *, n_workers: int, desc: str = "[stream]"):
+    """Map `worker` over `tasks`, yielding results in order with a progress bar. With one
+    worker everything runs in this process, so breakpoints work; with more, `worker` must be a
+    module-level function."""
     n = len(tasks)
-    if int(n_threads) <= 1:
+    if int(n_workers) <= 1:
         yield from tqdm((worker(t) for t in tasks), total=n,
                         desc=desc.ljust(16), unit="sim", ncols=110)
         return
-    with ProcessPoolExecutor(max_workers=int(n_threads)) as ex:
+    with ProcessPoolExecutor(max_workers=int(n_workers)) as ex:
         yield from tqdm(ex.map(worker, tasks, chunksize=_chunksize(n)),
                         total=n, desc=desc.ljust(16), unit="sim", ncols=110)
 
 
-def _run_one(task, *, filament, donors, what, strict, reduce_fn, ctx):
+def _run_one(task, *, filament, donors, what, reduce_fn, ctx):
     uid, sim_path, item = task
     try:
         sim = loader.load_simulation(uid=uid, batch_dir=os.path.dirname(sim_path),
-                                     filament=filament, donors=donors, what=what, strict=strict)
+                                     filament=filament, donors=donors, what=what)
         if not sim.ok:
             return uid, None, (sim.error or "load failed")
         return uid, reduce_fn(sim, item, ctx), None
@@ -58,10 +52,8 @@ def stream_map_reduce(
     reduce_fn: Callable[[loader.SimulationData, Any, Dict], Any],
     items: Optional[Mapping[str, Any]] = None,
     ctx: Optional[Mapping[str, Any]] = None,
-    n_threads: int = 8,
-    strict: bool = True,
+    n_workers: int = 8,
     desc: str = "[stream]",
-    flatten: bool = True,
 ) -> pd.DataFrame:
     """Load each sim's `what`, reduce it in-worker, collect the small rows.
 
@@ -71,15 +63,15 @@ def stream_map_reduce(
     items = items or {}
     ctx = dict(ctx or {})
     worker = partial(_run_one, filament=filament, donors=list(donors or []),
-                     what=list(what), strict=strict, reduce_fn=reduce_fn, ctx=ctx)
+                     what=list(what), reduce_fn=reduce_fn, ctx=ctx)
     tasks = [(u, sim_dirs[u], items.get(u)) for u in sorted(sim_dirs)]
 
     rows, n_fail = [], 0
-    for uid, rec, err in imap(worker, tasks, n_threads=n_threads, desc=desc):
+    for uid, rec, err in imap(worker, tasks, n_workers=n_workers, desc=desc):
         if rec is None:
             n_fail += 1
             continue
-        if flatten and isinstance(rec, list):
+        if isinstance(rec, list):
             rows.extend(rec)
         elif isinstance(rec, dict):
             rows.append(rec if "uid" in rec else {"uid": uid, **rec})

@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="kmerize -b 5kb -k 8 -g $PROJECT_DIR$/resources/genomes/lee2016/S288c-Leu2-pool24.fa -m $PROJECT_DIR$/resources/hicmap/AD265_AD266_S288c_1kb.mcool -o $PROJECT_DIR$/resources/kmerus" />
+    <option name="PARAMETERS" value="kmerize --binning 5kb -f $PROJECT_DIR$/resources/genomes/lee2016/S288c-Leu2-pool24.fa -m $PROJECT_DIR$/resources/hicmap/AD265_AD266_S288c_1kb.mcool -o $PROJECT_DIR$/resources/kmerus" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

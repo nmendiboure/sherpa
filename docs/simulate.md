@@ -48,8 +48,10 @@ If a run is interrupted or a set fails, launch the same command again: it runs o
 Index the genome, once per genome:
 
 ```bash
-sherpa kmerize -b 5kb -k 8 -g resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_S288c_1kb.mcool -o resources/kmerus
+sherpa kmerize -f resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_S288c_1kb.mcool -o resources/kmerus
 ```
+
+Bins of 5 kb by default; `--binning 10kb` for others.
 
 Then simulate:
 
@@ -75,7 +77,7 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 ### Cores
 
 Cells are independent, so they run in parallel: one cell per core. By default `sherpa` uses every
-physical core. The reference run (6,000 cells) takes about 45 s on 8 cores.
+physical core. The reference run (6,000 cells) takes about 20 s on 8 cores, figures included.
 
 ## 3. Run on a cluster
 
@@ -107,8 +109,8 @@ bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8 4
 | jobs | 8 | number of jobs; a power of 2 for a scan |
 | at once | 4 | jobs running at the same time |
 
-Here the 8,192 sets of the scan become 8 jobs of 1,024 sets, in the folders `job_1` to `job_8`. For a `config/run/` yaml, give no
-number: it is one job.
+Here the 8,192 sets of the scan become 8 jobs of 1,024 sets, in the folders `job_1` to `job_8`. For
+a `config/run/` yaml, give no number: it is one job.
 
 | Cluster | Script |
 |---|---|

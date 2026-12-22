@@ -1,7 +1,9 @@
 #!/usr/bin/env python
-#
-#   python src/sherpa/analysis/sweep/Lys2_LY__k_on__k_off1/main.py -b <batch dir> [-o OUT]
-#     [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
+"""Pairing against dissociation: the figures of a grid k_on x k_off1.
+
+    python src/sherpa/analysis/sweep/Lys2_LY__k_on__k_off1/main.py -b BATCH_DIR [-o OUTPUT]
+        [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle --k-best 20]
+"""
 
 from __future__ import annotations
 
@@ -16,6 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
 import figures as FG                                                    # noqa: E402
 import summary as SM                                                    # noqa: E402
+from sherpa.analysis.sweep import common as C                           # noqa: E402
+from sherpa.analysis.sweep.archive import EVENTS, build_table, open_batch, read_npz  # noqa: E402
+from sherpa.run.executor import default_workers                         # noqa: E402
 
 # The rates the model is run at elsewhere (config/run/Lys2_LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.
@@ -24,14 +29,9 @@ REF = {"k_on": 1.2, "k_off1": 0.7}
 X, Y = "k_on", "k_off1"
 
 
-def _nearest(levels, value):
-    lv = np.asarray(sorted(set(np.asarray(levels, float))), float)
-    return float(lv[int(np.argmin(np.abs(lv - float(value))))])
-
-
 def _ref(dfp, param, override=None):
     want = float(override) if override is not None else REF[param]
-    got = _nearest(dfp[param], want)
+    got = C.nearest(dfp[param].unique(), want)
     if not np.isclose(got, want):
         print(f"[kon]   {param}: reference {want:g} is not a simulated level, using {got:g}")
     return got
@@ -149,26 +149,39 @@ def report_best(best, observables, n_scored):
     print("[kon]   they span " + ",  ".join(f"{p} {lo:g}-{hi:g}" for p, (lo, hi) in span.items()))
 
 
-def ecdf_rows(dfp, uid2tar, fil, donor, ref, n=8):
+def _first_passage_curves(sim, batch):
+    ecdf = read_npz(sim, f"{batch.filament}_ecdf_aggr.npz")
+    return {event: ecdf[f"{batch.donor}_{event}"] for event in EVENTS}
+
+
+def ecdf_rows(batch, ref, n=8):
     """The two ECDF ladders: kon swept at the reference koff1, then koff1 at reference kon."""
     rows = []
     for swept, held in ((X, Y), (Y, X)):
-        curves = {}
-        for lv in L.levels(dfp[swept], n):
-            tar = L.uid_at(dfp, uid2tar, {swept: lv, held: ref[held]})
-            if tar:
-                curves[float(lv)] = L.load_ecdf(tar, fil, donor)
+        sims = {level: batch.sim_at({swept: level, held: ref[held]})
+                for level in C.levels(batch.params[swept].unique(), n)}
+        curves = {level: _first_passage_curves(sim, batch) for level, sim in sims.items() if sim}
         if curves:
             rows.append((swept, held, ref[held], curves))
     return rows
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description="kon/koff1 sweep figures (microhomology sampling)")
-    ap.add_argument("-b", "--batch", required=True, help="batch dir (jobs are merged)")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/sweep)")
-    ap.add_argument("--fmt", default="pdf", help="figure format")
-    ap.add_argument("-t", "--threads", type=int, default=8)
+def _sampling_table(batch, path, args):
+    """One row per simulation, kept in `path` for the next time."""
+    if path.is_file() and not args.recompute:
+        return pd.read_csv(path, sep="\t", dtype={"uid": str})
+    table = build_table(batch, L.sampling_row, args.workers)
+    table.to_csv(path, sep="\t", index=False)
+    return table
+
+
+def _parse_args():
+    ap = argparse.ArgumentParser(description="figures of a grid k_on x k_off1")
+    ap.add_argument("-b", "--batch", required=True, help="the grid, cut in jobs or not")
+    ap.add_argument("-o", "--output", help="folder of the figures (default: <batch>/sweep)")
+    ap.add_argument("--format", default="pdf", help="format of the figures (default: pdf)")
+    ap.add_argument("-w", "--workers", type=int, default=default_workers(),
+                    help="number of worker processes (default: one per physical core)")
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
     ap.add_argument("--ref-kon", type=float, default=None)
     ap.add_argument("--ref-koff1", type=float, default=None)
@@ -178,39 +191,38 @@ def main(argv=None):
     ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
                     metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
                                         f"{', '.join(L.OBSERVABLES)} (default: dlc dle)")
-    ap.add_argument("-k", "--k-best", type=int, default=20,
+    ap.add_argument("--k-best", type=int, default=20,
                     help="how many best-fitting theta to mark (default: 20)")
     ap.add_argument("--trend", action="store_true",
                     help="draw the binned median and p10-p90 band on the throughput panels")
-    args = ap.parse_args(argv)
-
-    sel = list(dict.fromkeys(args.joint_best))
+    args = ap.parse_args()
     if args.k_best < 1:
-        ap.error("-k/--k-best must be at least 1")
+        ap.error("--k-best must be at least 1")
+    return args
 
-    out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "sweep"
+
+def main():
+    args = _parse_args()
+    sel = list(dict.fromkeys(args.joint_best))
+    out = Path(args.output or Path(args.batch).expanduser().resolve() / "sweep")
     out.mkdir(parents=True, exist_ok=True)
 
-    df, meta = L.build_table(args.batch, out / "sampling_table.tsv",
-                             n_threads=args.threads, recompute=args.recompute)
-    dfp, uid2tar, fil, donor, n_cells, dt_s = L.resolve_batch(args.batch)
-    df = add_derived(df, n_cells)
+    batch = open_batch(args.batch)
+    dfp, n_cells = batch.params, batch.n_cells
+    df = add_derived(_sampling_table(batch, out / "sampling_table.tsv", args), n_cells)
     ref = {X: _ref(dfp, X, args.ref_kon), Y: _ref(dfp, Y, args.ref_koff1)}
-    
+
     held = {p: float(dfp[p].iloc[0]) for p in ("k_jump1_max", "k_jump2", "tau_open", "k_dloop")
             if p in dfp.columns}
-    print(f"[kon] {len(df)} sims · {df[X].nunique()} x {df[Y].nunique()} grid · donor={donor} "
+    print(f"[kon] {len(df)} sims · {df[X].nunique()} x {df[Y].nunique()} grid · donor={batch.donor} "
           f"· n_cells={n_cells} -> {out}")
-    print(f"[kon]   held: " + ", ".join(f"{p}={v:g}" for p, v in held.items()))
+    print("[kon]   held: " + ", ".join(f"{p}={v:g}" for p, v in held.items()))
     report(df, ref)
 
     # resolved first: the turnover figure shades the koff1 band the experiments accept
     pareto = best = None
     if args.pareto:
-        try:
-            pareto = L.load_pareto(args.pareto, sel, dfp, (X, Y))
-        except (FileNotFoundError, ValueError, KeyError, pd.errors.ParserError) as e:
-            ap.error(f"--pareto: {e}")
+        pareto = L.load_pareto(args.pareto, sel, dfp, (X, Y))
         k = min(args.k_best, len(pareto))
         if k < args.k_best:
             print(f"[kon]   only {k} theta scored, showing all of them")
@@ -218,29 +230,28 @@ def main(argv=None):
         report_best(best, sel, len(pareto))
         best.sort_values("d_joint").to_csv(out / "jointfit_best.tsv", sep="\t", index=False)
 
-    made = [FG.fig_sampling(df, X, Y, out, args.fmt),
-            FG.fig_outcomes(df, X, Y, out, args.fmt),
-            FG.fig_load(df, X, Y, out, args.fmt),
-            FG.fig_efficiency(df, X, Y, out, args.fmt),
-            FG.fig_speed(df, X, Y, out, args.fmt),
-            FG.fig_control(df, X, Y, out, args.fmt, trend=args.trend),
-            FG.fig_tradeoff(df, X, Y, out, args.fmt),
-            FG.fig_turnover(df, X, Y, out, args.fmt, best=best,
+    made = [FG.fig_sampling(df, X, Y, out, args.format),
+            FG.fig_outcomes(df, X, Y, out, args.format),
+            FG.fig_load(df, X, Y, out, args.format),
+            FG.fig_efficiency(df, X, Y, out, args.format),
+            FG.fig_speed(df, X, Y, out, args.format),
+            FG.fig_control(df, X, Y, out, args.format, trend=args.trend),
+            FG.fig_tradeoff(df, X, Y, out, args.format),
+            FG.fig_turnover(df, X, Y, out, args.format, best=best,
                             fit_label=f"fits {FG.C.obs_text(sel)}")]
 
     if pareto is not None:
-        made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.fmt))
+        made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.format))
 
     # every quantity the Results text quotes, recomputed from the same table the figures use
     npath, ntab = SM.write(df, X, Y, n_cells, out, ref=ref, best=best, observables=sel)
     print(f"[kon] {len(ntab)} quoted numbers -> {npath.name}")
 
-    rows = ecdf_rows(dfp, uid2tar, fil, donor, ref)
+    rows = ecdf_rows(batch, ref)
     if rows:
-        made.append(FG.fig_first_passage(rows, out, args.fmt, dt_s=dt_s))
+        made.append(FG.fig_first_passage(rows, out, args.format, dt_s=batch.dt_seconds))
     print(f"[kon] {len([m for m in made if m])} figures -> {out}")
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

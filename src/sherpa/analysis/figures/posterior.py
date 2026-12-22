@@ -1,3 +1,5 @@
+"""The figures of the parameters that fit: their ranges, the directions the data constrain."""
+
 from __future__ import annotations
 
 from pathlib import Path

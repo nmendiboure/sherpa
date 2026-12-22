@@ -21,6 +21,16 @@ DLOOP_ROWS = 256                 # room for the D-loops of a cell, more if it is
 
 # --- Inputs ---------------------------------------------------------------------------------
 
+def to_pairs(table, genome) -> Pairs:
+    # The locus of a pair is on the chromosome of its bin, on the strand of the pair.
+    bin_chr = [int(name.split(":")[0]) for name in genome.bins_names]
+    rows = np.array([[genome.seq_row.get((c, strand), -1) for strand in (0, 1)] for c in bin_chr],
+                    np.int16)
+    pair_bin = np.repeat(np.arange(len(bin_chr)), np.diff(table.bin_ptr))
+    return Pairs(site=table.site, pos=table.pos, seq=rows[pair_bin, table.strand],
+                 donor=table.donor, bin_ptr=table.bin_ptr)
+
+
 def to_inputs(filament, genome) -> Inputs:
     """`filament`: the template of the run, its donors already bound."""
     table = filament.pairs
@@ -33,16 +43,6 @@ def to_inputs(filament, genome) -> Inputs:
         contacts=Contacts(hic=filament.hicmap, n_pairs=table.bin_pairs,
                           landing=np.setdiff1d(np.arange(len(genome.bins_names)),
                                                np.array(genome.blacklist_bins_idx, np.int64))))
-
-
-def to_pairs(table, genome) -> Pairs:
-    # The locus of a pair is on the chromosome of its bin, on the strand of the pair.
-    bin_chr = [int(name.split(":")[0]) for name in genome.bins_names]
-    rows = np.array([[genome.seq_row.get((c, strand), -1) for strand in (0, 1)] for c in bin_chr],
-                    np.int16)
-    pair_bin = np.repeat(np.arange(len(bin_chr)), np.diff(table.bin_ptr))
-    return Pairs(site=table.site, pos=table.pos, seq=rows[pair_bin, table.strand],
-                 donor=table.donor, bin_ptr=table.bin_ptr)
 
 
 def to_params(rates, **others) -> Params:
@@ -81,17 +81,29 @@ def warm_up(inputs: Inputs) -> None:
     run_cell(0, inputs, params, np.zeros(1, DLOOP), new_records(0, 1), np.zeros(1, COUNTS))
 
 
-def simulate(seed: int, inputs: Inputs, params: Params, tracker, occupancy, genome) -> None:
-    """Run one cell and write it in its tracker and its occupancy map."""
-    room = DLOOP_ROWS
-    while True:
-        rows, counts = np.zeros(room, DLOOP), np.zeros(1, COUNTS)
-        records = new_records(params.n_steps, len(tracker.donors), tracker, occupancy)
-        n_dloops = run_cell(seed, inputs, params, rows, records, counts)
-        if n_dloops >= 0:
-            break
-        room *= 8                # same seed, so the same cell, with more room
-    fill_tracker(tracker, records, counts[0], rows[:n_dloops], params, genome)
+def dloop_columns(dloops, genome, donors: list[str]) -> dict[str, np.ndarray]:
+    """The D-loops of a cell, one array per column. type: the name of the donor, "H" elsewhere."""
+    place = {row: chr_strand for chr_strand, row in genome.seq_row.items()}
+    chr_strand = np.array([place[row] for row in dloops["seq"].tolist()], int).reshape(-1, 2)
+    bin_start = np.array([int(name.split(":")[1]) for name in genome.bins_names])
+    t_start, t_end = dloops["t0"], np.maximum(dloops["t_off"], dloops["t_dext"])
+    columns = {
+        "t_microhomology": dloops["t_fragment"],
+        "t_creation": t_start,
+        "t_disruption": dloops["t_off"],
+        "t_dext": dloops["t_dext"],
+        "t_clip": dloops["t_clip"],
+        "time_to_dloop": t_start - dloops["t_fragment"] + 1,
+        "period": np.where(t_end >= 0, t_end - t_start + 1, -1),      # -1: still there at the end
+        "size": dloops["end"] - dloops["start"] + 1,
+        "n_mismatches": dloops["n_mm"],
+        "tail_3p": dloops["tail_3p"],
+        "chr": chr_strand[:, 0],
+        "strand": chr_strand[:, 1],
+        "bin": bin_start[dloops["bin"]],
+    }
+    return {**{name: values.astype(np.int32) for name, values in columns.items()},
+            "type": np.array(["H", *donors], "U16")[dloops["donor"] + 1]}
 
 
 def fill_tracker(tracker, records: Records, count, dloops, params: Params, genome) -> None:
@@ -104,30 +116,17 @@ def fill_tracker(tracker, records: Records, count, dloops, params: Params, genom
     tracker.donor_n_bp_total, tracker.donor_DLC = records.donor_bp, records.donor_dlc
     if count.t_stop < params.n_steps:
         tracker.t_stop = int(count.t_stop)
+    tracker.dloops = dloop_columns(dloops, genome, tracker.donors)
 
-    place = {row: chr_strand for chr_strand, row in genome.seq_row.items()}
-    for i, d in enumerate(dloops):
-        t0, t_end = int(d.t0), int(max(d.t_off, d.t_dext))
-        chr_, strand = place[int(d.seq)]
-        tracker.dloops[i] = {
-            "t_microhomology": int(d.t_fragment),
-            "t_creation": t0,
-            "t_disruption": int(d.t_off),
-            "t_dext": int(d.t_dext),
-            "t_clip": int(d.t_clip),
-            "tail_3p": int(d.tail_3p),
-            "time_to_dloop": t0 - int(d.t_fragment) + 1,
-            "period": t_end - t0 + 1 if t_end >= 0 else -1,
-            "size": int(d.end - d.start) + 1,
-            "n_mismatches": int(d.n_mm),
-            "chr": chr_,
-            "strand": strand,
-            "bin": int(genome.bins_names[d.bin].split(":")[1]),
-            "type": tracker.donor_name_of(int(d.donor)),
-        }
 
-    tracker.extensions = sorted(((int(d.t_dext), int(d.donor)) for d in dloops if d.t_dext >= 0),
-                                key=lambda extension: extension[0])
-    if tracker.extensions:
-        tracker.t_1st_dext, donor = tracker.extensions[0]
-        tracker.donor_1st_dext = tracker.donor_name_of(donor)
+def simulate(seed: int, inputs: Inputs, params: Params, tracker, occupancy, genome) -> None:
+    """Run one cell and write it in its tracker and its occupancy map."""
+    room = DLOOP_ROWS
+    while True:
+        rows, counts = np.zeros(room, DLOOP), np.zeros(1, COUNTS)
+        records = new_records(params.n_steps, len(tracker.donors), tracker, occupancy)
+        n_dloops = run_cell(seed, inputs, params, rows, records, counts)
+        if n_dloops >= 0:
+            break
+        room *= 8                # same seed, so the same cell, with more room
+    fill_tracker(tracker, records, counts[0], rows[:n_dloops], params, genome)

@@ -1,3 +1,5 @@
+"""Which parameters matter: random forests, entropy of the accepted sets, principal directions."""
+
 from __future__ import annotations
 
 from typing import Dict, Mapping, Optional, Sequence, Tuple

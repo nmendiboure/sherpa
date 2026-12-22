@@ -1,15 +1,15 @@
+"""Read what the analyses need of one simulation, from its records/aggregated/."""
+
 from __future__ import annotations
 
 import io
 import os
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple, Literal
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
-
-ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins", "mi"]
 
 _AGGR = "records/aggregated"
 

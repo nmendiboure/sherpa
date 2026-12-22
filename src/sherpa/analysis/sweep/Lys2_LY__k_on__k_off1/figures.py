@@ -1,3 +1,5 @@
+"""The figures of the k_on x k_off1 grid."""
+
 from __future__ import annotations
 
 from pathlib import Path

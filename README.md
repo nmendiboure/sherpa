@@ -53,8 +53,8 @@ bash bash/unpack_resources.sh
 bash bash/run_local.sh config/run/Lys2_LY.yaml
 ```
 
-It simulates 6,000 cells: an LY filament (2 kb) and its LYS2 donor. It takes about 3 minutes on 14
-cores. For a quick try with 100 cells:
+It simulates 6,000 cells: an LY filament (2 kb) and its LYS2 donor. It takes about 20 seconds
+on 8 cores, plus 15 the first time. For a quick try with 100 cells:
 
 ```bash
 NAME=quick EXTRA="-n 100" bash bash/run_local.sh config/run/Lys2_LY.yaml

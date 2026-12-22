@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Which theta reproduce SEVERAL constructs at once (L, LY, L500, Ty1LTR-LY, ...).
 
 Every construct is calibrated on its own data first (`sherpa calibrate`, one calib-<name>/ per
@@ -25,6 +23,8 @@ Everything is re-read from the calibrations' tables: nothing is re-scored, so a 
 in seconds and always agrees with the calibrations it names.
 """
 
+from __future__ import annotations
+
 import json
 import time
 from pathlib import Path
@@ -45,7 +45,7 @@ from sherpa.analysis.figures import posterior as FPOST
 from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.pipeline import sensitivity as S
 from sherpa.analysis.pipeline.config import AnalysisConfig
-from sherpa.analysis.pipeline.stages import _emit_posterior
+from sherpa.analysis.pipeline.stages import emit_posterior
 
 COMBINE_FILE = "combination.yaml"
 
@@ -177,7 +177,7 @@ def run(cfg) -> Dict:
             acc = m.loc[mask, ["uid"] + changing].reset_index(drop=True)
             n_accept[tag] = int(len(acc))
             accepted[tag] = acc
-            ents[tag] = _emit_posterior(pctx, post, tag, acc, logp, lo, hi, seed)
+            ents[tag] = emit_posterior(pctx, post, tag, acc, logp, lo, hi, seed)
     else:
         log("WARN", "CMB", "no parameter varies among the common theta: no posterior to read")
 

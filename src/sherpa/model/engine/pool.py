@@ -51,13 +51,6 @@ def discard(pool, key):
 
 
 @inline
-def clear(pool):
-    for i in range(pool.n[0]):
-        pool.where[pool.keys[i]] = -1
-    pool.n[0] = 0
-
-
-@inline
 def sample(pool, k, out):
     """Write k distinct members into `out`, every choice equally likely. Returns how many
     (all of them if k is larger than the pool).

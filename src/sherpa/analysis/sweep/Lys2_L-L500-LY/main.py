@@ -1,9 +1,12 @@
 #!/usr/bin/env python
-# Homology length: three filaments (LY 2.1 kb, L 1.0 kb, L500 0.5 kb) searching the same on-target
-# donor LYS2, nothing else varying.
-#
-#   python src/sherpa/analysis/sweep/Lys2_L-L500-LY/main.py -b <HPC/factors/Lys2_L500_L_LY> [-o OUT]
-#       [--exp-dlc LY=<tsv> --exp-dlc L=<tsv> --exp-dlc L500=<tsv>] [--sem]
+"""Homology length: three filaments (LY 2.1 kb, L 1.0 kb, L500 0.5 kb) searching the same donor
+LYS2, nothing else varying.
+
+    python src/sherpa/analysis/sweep/Lys2_L-L500-LY/main.py -b RUNS_DIR [-o OUTPUT]
+        [--exp-dlc LY=TSV L=TSV L500=TSV] [--sem]
+
+RUNS_DIR holds the three runs, in the folders Lys2_LY/, Lys2_L/ and Lys2_L500/.
+"""
 
 from __future__ import annotations
 
@@ -40,21 +43,25 @@ def summary(data, n_hours):
     return sm
 
 
-def main(argv=None):
+def _parse_args():
     ap = argparse.ArgumentParser(description="homology-length comparison (LY / L / L500)")
-    ap.add_argument("-b", "--batch", required=True, type=Path, help="dir holding Lys2_LY / Lys2_L / Lys2_L500")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/comparison_figures)")
+    ap.add_argument("-b", "--batch", required=True, type=Path, 
+                    help="the folder that holds the runs Lys2_LY, Lys2_L and Lys2_L500")
+    ap.add_argument("-o", "--output", help="folder of the figures (default: <batch>/sweep)")
     ap.add_argument("--donor", default="LYS2", help="donor locus (default: LYS2)")
     ap.add_argument("--crosslinker", type=int, default=500, help="crosslink density of the DLC curve")
     ap.add_argument("--n-hours", type=float, default=8.0, help="simulated duration in h (default: 8)")
-    ap.add_argument("--exp-dlc", action="append", default=[], metavar="LABEL=TSV",
-                    help="in vivo DLC (time_hour/mean/sd) of one substrate, repeatable")
+    ap.add_argument("--exp-dlc", nargs="+", action="extend", default=[], metavar="LABEL=TSV",
+                    help="in vivo DLC (time_hour/mean/sd) of each substrate")
     ap.add_argument("--sem", action="store_true", help="error bar = sd/sqrt(n) where the tsv has n > 1")
-    ap.add_argument("--fmt", default="pdf", help="figure format")
-    args = ap.parse_args(argv)
+    ap.add_argument("--format", default="pdf", help="format of the figures (default: pdf)")
+    return ap.parse_args()
 
+
+def main():
+    args = _parse_args()
     batch = args.batch.expanduser().resolve()
-    out = Path(args.out) if args.out else batch / "comparison_figures"
+    out = Path(args.output or batch / "sweep")
     out.mkdir(parents=True, exist_ok=True)
 
     data = L.build_all(batch, donor=args.donor, crosslinker=args.crosslinker, n_hours=args.n_hours)
@@ -69,13 +76,12 @@ def main(argv=None):
               f"D-loop ext. {d['dext_pct']:5.1f}%  1st-D-loop {med:>7}  size {d['size_bp']:3.0f} bp")
     p, t = summary(data, args.n_hours).write(out)
 
-    made = [FG.fig_dlc(data, out, args.fmt, n_hours=args.n_hours, exp=exp),
-            FG.fig_summary(data, out, args.fmt, n_hours=args.n_hours),
-            FG.fig_size_spectrum(data, out, args.fmt),
-            FG.fig_kinetics(data, out, args.fmt, n_hours=args.n_hours)]
+    made = [FG.fig_dlc(data, out, args.format, n_hours=args.n_hours, exp=exp),
+            FG.fig_summary(data, out, args.format, n_hours=args.n_hours),
+            FG.fig_size_spectrum(data, out, args.format),
+            FG.fig_kinetics(data, out, args.format, n_hours=args.n_hours)]
     print(f"[len] {len(made)} figures + {len(t)} quoted numbers ({p.name}) -> {out}")
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

@@ -69,7 +69,7 @@ that holds the mask: they most likely come from its 190 bp after LYS2, but fall 
 the middle of the fragment is. On regions with data, this estimate is off by
 about 15 % for the other chromosomes and 20 % on the same one. Every other value is measured.
 
-The map shipped up to 1.3.0 (`AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool`) was
+The map shipped before 2.0.0 (`AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool`) was
 built with the fragments of another genome. Its positions are shifted, by up to 12 kb after the
 rDNA. Do not use it, nor any kmerus built on it.
 

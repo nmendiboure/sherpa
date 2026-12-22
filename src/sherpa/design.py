@@ -1,80 +1,67 @@
-"""The design of a study: which parameter sets are simulated, and their identity.
+"""The design of a study: its parameter sets, and the uid that names each one.
 
-A yaml gives each parameter a value or a list; create_dataset turns it into parameter sets
-(sequential, factorial or a scrambled Sobol design), each named by a uid hashed from its values.
-The seed of every cell derives from that uid (uid_to_seed_int). Also the parameter metadata the
-analyses need: categorical levels and the parameters sampled on a log scale.
+A yaml gives each parameter a value or a list. Three functions turn it into parameter sets, one
+per command:
+
+    run_sets     `sherpa run`:  the lists matched one to one
+    grid_sets    `sherpa grid`: every combination of the lists
+    scan_sets    `sherpa scan`: Sobol points spread over the lists
+
+The uid of a set is a hash of its values (parameters_uid); the seed of every cell derives from it.
+The analyses read here which parameters are categorical and which follow a log scale.
 """
 
 from __future__ import annotations
 
 import hashlib
 import itertools
-from typing import Any, Dict, List, Optional, Tuple
+from collections import Counter
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 from scipy.stats import qmc
 
 # ----------------------------------------------------------------------------
-# Parameter dictionary
+# The parameters
 # ----------------------------------------------------------------------------
-# Primary user-facing inputs:
-#   n_hours            target simulated duration (h)
-#   dt                 integration timestep (s)
-#   capture_every_min  recording stride (min)
-#
-# Derived (computed by kinetics.build_time_grid, echoed back into the
-# parameters dict for traceability; do NOT vary them independently in
-# Sobol / factorial sweeps):
-#   n_timepoints   = snap(round(n_hours * 3600 / dt), multiple_of=capture_every)
-#   capture_every  = round(capture_every_min * 60 / dt)            # in steps
-#
-# k_* are first-order rates in 1/min; kinetics.TimeGrid
-# converts them to per-step probabilities.
-DF_PARAMS = (
-    pd.DataFrame(
-        [
-            # -------- param --------        # type      # cat
-            ("capture_every",                "int",      "discrete"),
-            ("capture_every_min",            "float",    "continuous"),
-            ("dt",                           "float",    "continuous"),
-            ("hic_epsilon",                  "float",    "continuous"),
-            ("kmer_spacing",                 "int",      "discrete"),
-            ("koff1_adj",                    "float",    "continuous"),
-            ("l_half",                       "float",    "continuous"),
-            ("l_ref",                        "float",    "continuous"),
-            ("l_commit",                     "int",      "discrete"),
-            ("l_flap",                       "int",      "discrete"),
-            ("mm_gap_rad51",                 "int",      "discrete"),
-            ("s_mm",                         "float",    "continuous"),
-            ("n_cells",                      "int",      "discrete"),
-            ("n_hours",                      "float",    "continuous"),
-            ("n_timepoints",                 "int",      "discrete"),
-            ("tau_cut",                      "float",    "continuous"),
-            ("v_resec",                      "float",    "continuous"),
-            ("tau_open",                     "float",    "continuous"),
-            ("k_on",                         "float",    "continuous"),
-            ("k_off1",                       "float",    "continuous"),
-            ("k_dloop",                      "float",    "continuous"),
-            ("k_off2",                       "float",    "continuous"),
-            ("k_dext",                       "float",    "continuous"),
-            ("k_clip",                       "float",    "continuous"),
-            ("k_stop",                       "float",    "continuous"),
-            ("rdh54_per_kb",                 "float",    "continuous"),
-            ("rdh54_blocks_elongation",      "bool",     "categorical"),
-            ("k_jump1_max",                  "float",    "continuous"),
-            ("k_jump2",                      "float",    "continuous"),
-            ("frags_on_move",                "str",      "categorical"),
-            ("dloops_on_move",               "str",      "categorical"),
-            ("seed_zero",                    "int",      "categorical"),
-        ],
-        columns=["param", "type", "cat"],
-    )
-    .set_index("param")
-    .sort_index()
-)
-
+# Every key of `parameters:` in the yaml, all required, but COMPUTED_PARAMS: those two follow
+# from n_hours, dt and capture_every_min (kinetics.build_time_grid) and are written back there.
+COMPUTED_PARAMS = ("capture_every", "n_timepoints")
+PARAM_TYPES: Dict[str, type] = {
+    "capture_every": int,
+    "capture_every_min": float,
+    "dt": float,
+    "hic_epsilon": float,
+    "kmer_spacing": int,
+    "koff1_adj": float,
+    "l_half": float,
+    "l_ref": float,
+    "l_commit": int,
+    "l_flap": int,
+    "mm_gap_rad51": int,
+    "s_mm": float,
+    "n_cells": int,
+    "n_hours": float,
+    "n_timepoints": int,
+    "tau_cut": float,
+    "v_resec": float,
+    "tau_open": float,
+    "k_on": float,
+    "k_off1": float,
+    "k_dloop": float,
+    "k_off2": float,
+    "k_dext": float,
+    "k_clip": float,
+    "k_stop": float,
+    "rdh54_per_kb": float,
+    "rdh54_blocks_elongation": bool,
+    "k_jump1_max": float,
+    "k_jump2": float,
+    "frags_on_move": str,
+    "dloops_on_move": str,
+    "seed_zero": int,
+}
 
 # Categorical parameters: their YAML values, in the order of their numeric code. The analyses
 # work on float tables (metrics, random forest, posterior, PCA), so code_categories replaces
@@ -129,60 +116,49 @@ LOG_PARAMS = frozenset({
 
 
 def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
-    """
-    Detect parameters that actually vary in the design.
-
-    We ignore columns that are purely metadata / fixed:
-    - uid
-    - n_cells
-    - capture_every
-    """
+    """{parameter: its values} for those that vary in the design."""
     ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
 
-    changing_params: Dict[str, List[float]] = {
+    return {
         col: sorted(df_params[col].dropna().unique().tolist())
         for col in df_params.columns
         if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
     }
 
-    return changing_params
 
-
-
-# Keys that must not feed the simulation UID hash.
-# - ``n_timepoints`` is now derived from (n_hours, dt) by TimeGrid; hashing
-#   it would double-count the time-discretization choice and conflict with
-#   the dataset-level merge logic. ``n_hours`` and ``dt`` remain hashed as
-#   primary inputs.
+# ----------------------------------------------------------------------------
+# The uid of a parameter set
+# ----------------------------------------------------------------------------
+# Not in the uid: they do not change the model (n_timepoints follows from n_hours and dt).
 _UID_IGNORE_KEYS = {
     "n_cells",
     "seed_zero",
     "capture_every",
     "capture_every_min",
-    "force_seed",
     "ksize",
     "binning",
     "n_timepoints",
 }
 
 
-def get_unique_hashuid(data: dict, size: int = 16, used: set = None) -> str:
-    """Return a hex string UID of `size` characters derived from `data`.
-
-    `size` is the number of hex characters (default 16 = 64 bits of entropy).
-    The parameter `force_seed` is excluded from the hash.
-    If `used` is provided, the UID is guaranteed unique within that set.
+def get_unique_hashuid(data: dict, used: set | None = None) -> str:
+    """16 hex characters (64 bits) derived from `data`, unique within `used` if it is given.
     """
-    exclude = ["force_seed"]
-    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
-    uid = hashlib.sha256(data_string.encode()).hexdigest()[:size]
+    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items()))
+    uid = hashlib.sha256(data_string.encode()).hexdigest()[:16]
 
     if used is not None:
         while uid in used:
             data_string += "_"
-            uid = hashlib.sha256(data_string.encode()).hexdigest()[:size]
+            uid = hashlib.sha256(data_string.encode()).hexdigest()[:16]
         used.add(uid)
     return uid
+
+
+def parameters_uid(params: dict, used: set = None) -> str:
+    """The uid of a parameter set: same model parameters, same uid."""
+    return get_unique_hashuid({k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS},
+                              used=used)
 
 
 def uid_to_seed_int(uid: str) -> int:
@@ -194,28 +170,63 @@ def uid_to_seed_int(uid: str) -> int:
     return int(uid[:8], 16)
 
 
-def _sanitize_param(k, v):
-    if k in DF_PARAMS.index:
-        if DF_PARAMS.loc[k, "type"] == "int":
-            return int(v)
-        elif DF_PARAMS.loc[k, "type"] == "float":
-            return float(v)
-        elif DF_PARAMS.loc[k, "type"] == "bool":
-            return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
-        elif DF_PARAMS.loc[k, "type"] == "str":
-            return str(v).strip().lower()
-    return v
-
-
-def _coherent(params: dict) -> bool:
+# ----------------------------------------------------------------------------
+# One parameter set
+# ----------------------------------------------------------------------------
+def coherent(params: dict) -> bool:
     """False for a parameter set the model refuses: D-loops dropped on a jump
     while the fragments, less stable, are kept (docs/parameters.md, 'Mobility').
-    The design generators skip such points, so a grid may list every value of
+    The designs skip such sets, so a grid may list every value of
     frags_on_move and dloops_on_move."""
     return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")
 
 
+def _sanitize_param(k, v):
+    """The value v of parameter k, in its type."""
+    kind = PARAM_TYPES.get(k)
+    if kind in (int, float):
+        return kind(v)
+    if kind is bool:
+        return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1")
+    if kind is str:
+        return str(v).strip().lower()
+    return v
 
+
+def _split_params(data: dict) -> tuple[dict, dict]:
+    """The parameters of the yaml: (those with one value, those with a list)."""
+    params = data["parameters"]
+    lists = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed = {k: v for k, v in params.items() if k not in lists}
+    print(f"[CMD] :: [INFO ] : {len(lists)} parameters with a list: {', '.join(lists) or '-'}")
+    return fixed, lists
+
+
+class _Design:
+    """The parameter sets kept so far: each one once, the incoherent ones skipped."""
+
+    def __init__(self, data: dict, fixed: dict):
+        self.data, self.fixed = data, fixed
+        self.uids: set[str] = set()
+        self.n_duplicates = self.n_incoherent = 0
+
+    def make(self, values: dict) -> Optional[dict]:
+        """The set with these values for the varied parameters, None if it is skipped."""
+        params = {k: _sanitize_param(k, v) for k, v in {**self.fixed, **values}.items()}
+        if not coherent(params):
+            self.n_incoherent += 1
+            return None
+        uid = parameters_uid(params)
+        if uid in self.uids:
+            self.n_duplicates += 1
+            return None
+        self.uids.add(uid)
+        return {**self.data, "parameters": params}
+
+
+# ----------------------------------------------------------------------------
+# Sobol points
+# ----------------------------------------------------------------------------
 def _next_pow2(n: int) -> int:
     """Smallest power of 2 >= max(n, 1)."""
     return 1 << max(0, (max(int(n), 1) - 1).bit_length())
@@ -255,17 +266,16 @@ def sobol_job(points: int, block: int = 0, job: int = 1, n_jobs: int = 1) -> tup
     return block * points + (job - 1) * per_job, per_job
 
 
-def check_sobol_block(n_points: int, cursor_start: int = 0) -> None:
+def _check_sobol_block(n_points: int, first: int = 0) -> None:
     """A Sobol block is balanced when it holds 2^m points and starts at a multiple of 2^m:
-    refuse anything else, naming the powers of 2 around a wrong n_points. sobol_job gives
-    such blocks; this guards create_dataset when it is called directly."""
+    refuse anything else, naming the powers of 2 around a wrong n_points."""
     if not _is_pow2(n_points):
         raise ValueError(f"a Sobol block must hold a power of 2 of points (got {n_points}): "
                          f"Sobol points are balanced only in blocks of 2^m. "
                          f"Choose {_pow2_choice(n_points)}.")
-    if cursor_start < 0 or cursor_start % n_points:
+    if first < 0 or first % n_points:
         raise ValueError(f"a Sobol block of {n_points} points must start at a multiple of "
-                         f"{n_points} (got {cursor_start})")
+                         f"{n_points} (got {first})")
 
 
 def _u_to_index(u: float, m: int) -> int:
@@ -279,260 +289,92 @@ def _u_to_index(u: float, m: int) -> int:
     return min(max(idx, 0), m - 1)
 
 
-def _qmc_grid_sampling(
-    data,
-    grids,
-    fixed_params,
-    param_keys,
-    ignore_keys,
-    list_datasets,
-    n_points: int,
-    cursor_start: int = 0,
-):
-    # MODE: qmc (scrambled Sobol). NOT a Saltelli design; cannot be used
-    # to compute variance-based Sobol indices Si / STi.
-    #
-    # Reads exactly the block [cursor_start, cursor_start + n_points) of the Sobol stream,
-    # n_points a power of 2 and cursor_start a multiple of it: such a block is balanced on its
-    # own, so job K of a study reads block K. Each point is snapped onto the grids of the yaml;
-    # a parameter set is kept once (grid collisions), unless incoherent. On the config/scan/ grids collisions are nil, so
-    # n_points points give n_points parameter sets.
-    check_sobol_block(n_points, cursor_start)
-
-    seed = int(data["parameters"]["seed_zero"])
-    sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
-    if cursor_start > 0:
-        sampler.fast_forward(cursor_start)
-    cursor_end = cursor_start + n_points
-
-    print(f"[CMD] :: [INFO ] : Sobol block [{cursor_start}, {cursor_end})  "
-          f"{n_points} points  d={len(param_keys)}  seed={seed}")
-
-    sample = sampler.random(n_points)
-
-    grid_arr = {k: np.asarray(grids[k]) for k in param_keys}
-    grid_len = {k: int(grid_arr[k].size) for k in param_keys}
-    for k in param_keys:
-        if grid_len[k] < 2:
-            raise ValueError(f"[CMD] Grid for '{k}' must contain at least 2 values.")
-
-    seen_in_draw: set = set()
-    n_added = 0
-    n_collisions = 0
-    n_incoherent = 0
-
-    for row in sample:
-        param_set = {key: grid_arr[key][_u_to_index(float(row[i]), grid_len[key])]
-                     for i, key in enumerate(param_keys)}
-
-        full_params = fixed_params.copy()
-        full_params.update(param_set)
-        full_params = {k: _sanitize_param(k, v) for k, v in full_params.items()}
-        if not _coherent(full_params):
-            n_incoherent += 1
-            continue
-
-        sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        uid = get_unique_hashuid(sub_dict)
-
-        if uid in seen_in_draw:
-            n_collisions += 1
-            continue
-
-        seen_in_draw.add(uid)
-        new_data = data.copy()
-        new_data["parameters"] = full_params
-        list_datasets.append(new_data)
-        n_added += 1
-
-    print(f"[CMD] :: [INFO ] : {n_added} parameter sets from {n_points} points  "
-          f"(grid collisions {n_collisions}, incoherent {n_incoherent})  next block at {cursor_end}")
-
-    try:
-        from collections import Counter
-        print("[CMD] :: [INFO ] : QMC marginal counts (per param):")
-        for k in param_keys:
-            vals = [d["parameters"][k] for d in list_datasets[-n_added:]]
-            c = Counter(vals)
-            print(f"  - {k:<18s}  n_levels={len(c):3d}  "
-                  f"min={min(c.values()):4d}  max={max(c.values()):4d}  "
-                  f"mean={np.mean(list(c.values())):6.2f}  "
-                  f"median={np.median(list(c.values())):6.2f}  "
-                  f"std={np.std(list(c.values())):6.2f}")
-    except Exception:
-        pass
-
-    meta = {
-        "cursor_start" : cursor_start,
-        "cursor_end"   : cursor_end,
-        "n_points"     : n_points,
-        "n_sets"       : n_added,
-        "n_collisions" : n_collisions,
-        "n_incoherent" : n_incoherent,
-    }
-    return list_datasets, meta
+def _print_levels(sets: list[dict], keys) -> None:
+    """How many sets each value of each parameter got: about the same number."""
+    if not sets:
+        return
+    print("[CMD] :: [INFO ] : Sets per value, for each parameter:")
+    for k in keys:
+        counts = Counter(d["parameters"][k] for d in sets).values()
+        print(f"  - {k:<18s}  {len(counts):3d} values, {min(counts):4d} to {max(counts):4d} sets each")
 
 
-def create_dataset(
-        data: dict,
-        mode: str = "sequential",
-        n_points: Optional[int] = None,
-        cursor_start: int = 0,
-        job: int = 1,
-        n_jobs: int = 1,
-) -> tuple[list[dict], Optional[dict]]:
-    """
-    Create a list of datasets (simulation parameter sets) using one of three modes.
+# ----------------------------------------------------------------------------
+# The three designs
+# ----------------------------------------------------------------------------
+def run_sets(data: dict) -> list[dict]:
+    """`sherpa run`: one set, or the lists of the yaml matched one to one."""
+    fixed, lists = _split_params(data)
+    if not lists:
+        return [data]
+    if len({len(v) for k, v in lists.items() if k not in _UID_IGNORE_KEYS}) > 1:
+        raise ValueError("`sherpa run` matches the lists one to one: they must have the same length")
+    design = _Design(data, fixed)
+    sets = [design.make(dict(zip(lists, values))) for values in zip(*lists.values())]
+    return [s for s in sets if s is not None]
 
-    Modes
-    -----
-    - "sequential" : 1-to-1 matching of parameter lists (`sherpa run`).
-    - "qmc"        : scrambled Sobol design snapped onto the discrete grids (`sherpa scan`).
-                     NOT a Saltelli design -- cannot compute variance-based Sobol indices.
-    - "factorial"  : full factorial design, every combination of the lists (`sherpa grid`).
 
-    QMC blocks
-    ----------
-    The Sobol stream is fully determined by (d, seed_zero, scramble=True). A draw reads the
-    block [cursor_start, cursor_start + n_points), n_points a power of 2 and cursor_start a
-    multiple of it, and keeps the distinct grid points of the block. Such blocks are balanced
-    on their own: each job reads one (sobol_job), and a later study goes on at the next one.
+def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
+    """`sherpa grid`: every combination of the lists, or the share of job K of N.
 
-    Factorial jobs
-    --------------
-    Job K of n_jobs keeps the combinations of rank K-1, K-1 + n_jobs, K-1 + 2*n_jobs, ... The
-    jobs cover the grid without overlap. The grid has no cap: its size is printed first.
-
-    Returns
-    -------
-    (list_datasets, qmc_meta)
-        qmc_meta is a dict for mode="qmc", None otherwise.
-    """
-
-    if mode not in {"sequential", "qmc", "factorial"}:
-        raise ValueError(
-            f"Invalid mode='{mode}'. "
-            "Allowed: sequential, qmc, factorial."
-        )
-
-    if mode == "qmc":
-        if n_points is None:
-            raise ValueError("Mode 'qmc' requires n_points.")
-        check_sobol_block(n_points, cursor_start)
-
+    Every job goes through the same grid in the same order and keeps one combination out of N:
+    the jobs share the grid without overlap, and take about the same time."""
     if not 1 <= job <= n_jobs:
         raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
-    if n_jobs > 1 and mode != "factorial":
-        raise ValueError(f"n_jobs > 1 is only for the factorial mode (got '{mode}')")
+    fixed, lists = _split_params(data)
+    if not lists:
+        return [data]
+    design = _Design(data, fixed)
+    sets, n_total = [], 0
+    for values in itertools.product(*lists.values()):
+        new = design.make(dict(zip(lists, values)))
+        if new is None:
+            continue
+        if n_total % n_jobs == job - 1:
+            sets.append(new)
+        n_total += 1
+    print(f"[CMD] :: [INFO ] : job {job}/{n_jobs}: {len(sets)} of the {n_total} combinations")
+    return sets
 
-    list_datasets: list[dict] = []
-    params = data["parameters"]
 
-    variable_params: dict[str, list] = {k: v for k, v in params.items() if isinstance(v, list)}
-    fixed_params: dict[str, Any]     = {k: v for k, v in params.items() if not isinstance(v, list)}
+def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Optional[dict]]:
+    """`sherpa scan`: the Sobol points [first, first + n_points), each snapped onto the lists.
 
-    if not variable_params:
-        print("[CMD] :: [INFO ] : No variable parameters found. Returning single dataset.")
+    The points depend only on seed_zero and the number of lists. n_points is a power of 2 and
+    `first` a multiple of it: such a block is balanced on its own (see sobol_job). It is not a
+    Saltelli design: variance-based Sobol indices cannot be computed from it.
+
+    Returns the sets and what sobol_design.json says of them (None if the yaml has no list)."""
+    _check_sobol_block(n_points, first)
+    fixed, lists = _split_params(data)
+    if not lists:
         return [data], None
+    for k, v in lists.items():
+        if len(v) < 2:
+            raise ValueError(f"the list of {k} must hold at least 2 values")
 
-    param_keys   = list(variable_params.keys())
-    param_values = list(variable_params.values())
+    seed = int(data["parameters"]["seed_zero"])
+    sampler = qmc.Sobol(d=len(lists), scramble=True, seed=seed)
+    if first > 0:
+        sampler.fast_forward(first)
+    grids = {k: np.asarray(v) for k, v in lists.items()}
+    design = _Design(data, fixed)
+    sets = []
+    for point in sampler.random(n_points):
+        new = design.make({k: grid[_u_to_index(float(u), len(grid))]
+                           for u, (k, grid) in zip(point, grids.items())})
+        if new is not None:
+            sets.append(new)
 
-    n_full = int(np.prod([len(v) for v in param_values]))
-    ignore_keys = _UID_IGNORE_KEYS
-
-    print(f"[CMD] :: [INFO ] : Found {len(param_keys)} variable parameters")
-    print(f"[CMD] :: [INFO ] : Full factorial size would be: {n_full}")
-
-    set_of_uid: set[str] = set()       # uids already in the design
-
-    # Precompute grids for combinatorial modes
-    grids = {k: np.asarray(variable_params[k]) for k in param_keys}
-
-    # ------------------------------------------------------------------
-    # MODE: SEQUENTIAL (1-to-1)
-    # ------------------------------------------------------------------
-    if mode == "sequential":
-        print("[CMD] :: [INFO ] : Using sequential mode (1-to-1 match across parameter lists)")
-        n_datasets = len(param_values[0])
-
-        if not all(len(v) == n_datasets for k, v in variable_params.items() if k not in ignore_keys):
-            raise ValueError("All parameter lists must have same length in sequential mode.")
-
-        n_added = 0
-        for i in range(n_datasets):
-            new_params = fixed_params.copy()
-            new_params.update({k: variable_params[k][i] for k in param_keys})
-
-            new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
-            if not _coherent(new_params):
-                continue
-            sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
-            uid = get_unique_hashuid(sub_dict)
-
-            if uid in set_of_uid:
-                continue
-
-            set_of_uid.add(uid)
-            new_data = data.copy()
-            new_data["parameters"] = new_params
-            list_datasets.append(new_data)
-            n_added += 1
-
-        print(f"[CMD] :: [INFO ] : {n_added} sequential datasets retained")
-        return list_datasets, None
-
-    # ------------------------------------------------------------------
-    # MODE: FACTORIAL (full grid, no reduction)
-    # ------------------------------------------------------------------
-    if mode == "factorial":
-        print("[CMD] :: [INFO ] : Using full factorial grid (no space reduction)")
-        n_retained = 0   # index in the full grid (identical in every job)
-        n_added    = 0   # kept by this job
-        for combo in itertools.product(*param_values):
-            new_params = fixed_params.copy()
-            new_params.update(dict(zip(param_keys, combo)))
-            new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
-            if not _coherent(new_params):
-                continue
-
-            sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
-            uid = get_unique_hashuid(sub_dict)
-
-            if uid in set_of_uid:
-                continue
-
-            set_of_uid.add(uid)
-
-            # Job K keeps one combination out of n_jobs. Every job enumerates the same grid in
-            # the same order, so the jobs are a disjoint cover of it. Interleaving keeps them
-            # balanced in time when the cost follows a parameter that varies slowly.
-            keep = n_retained % n_jobs == job - 1
-            n_retained += 1
-            if not keep:
-                continue
-
-            new_data = data.copy()
-            new_data["parameters"] = new_params
-            list_datasets.append(new_data)
-            n_added += 1
-
-        print(f"[CMD] :: [INFO ] : job {job}/{n_jobs}: {n_added} of the {n_retained} combinations")
-        return list_datasets, None
-
-    # ------------------------------------------------------------------
-    # MODE: qmc
-    # ------------------------------------------------------------------
-
-    list_datasets, qmc_meta = _qmc_grid_sampling(
-        data=data,
-        grids=grids,
-        fixed_params=fixed_params,
-        param_keys=param_keys,
-        ignore_keys=ignore_keys,
-        list_datasets=list_datasets,
-        n_points=n_points,
-        cursor_start=cursor_start,
-    )
-
-    return list_datasets, qmc_meta
+    print(f"[CMD] :: [INFO ] : Sobol points {first} to {first + n_points - 1}, seed {seed}: "
+          f"{len(sets)} parameter sets ({design.n_duplicates} duplicates, "
+          f"{design.n_incoherent} incoherent)")
+    _print_levels(sets, lists)
+    return sets, {
+        "cursor_start": first,
+        "cursor_end": first + n_points,
+        "n_points": n_points,
+        "n_sets": len(sets),
+        "n_collisions": design.n_duplicates,
+        "n_incoherent": design.n_incoherent,
+    }

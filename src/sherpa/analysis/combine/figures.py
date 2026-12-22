@@ -1,3 +1,7 @@
+"""The figures of `sherpa combine`: the best common parameter sets on the curves of each construct,
+and the density of the accepted ones.
+"""
+
 from __future__ import annotations
 
 import os
@@ -12,7 +16,7 @@ import pandas as pd
 
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.combine.load import CalibView, log
-from sherpa.analysis.figures.calibration import _exp_x
+from sherpa.analysis.figures.calibration import exp_x
 from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, apply_style, param_label, save,
                                            series_colours, set_label, shade, tidy)
 from sherpa.analysis.io.experiment import read_exp_curve
@@ -60,7 +64,7 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
                 if k == "dlc":
                     m = (sim.dlc or {}).get(v.donor) or {}
                     if xc.get(u) in m:
-                        drawn[u] = SC._smooth(np.asarray(m[xc[u]], float), k_smooth)
+                        drawn[u] = SC.smooth(np.asarray(m[xc[u]], float), k_smooth)
                 else:
                     c = (sim.ecdf or {}).get(f"{v.donor}_t_1st_dext")
                     if c is not None:
@@ -73,7 +77,7 @@ def _panels(views: Sequence[CalibView], uids: List[str]) -> list:
 def _draw_panel(ax, pnl, uids, cols, ok, *, picked: bool) -> None:
     """The WT curve of one panel and, behind it, the simulated curve of each of `uids`. Solid:
     that theta is accepted on this panel's observable; dashed: it is not."""
-    xe, xlab, xmax = _exp_x(pnl["exp"])
+    xe, xlab, xmax = exp_x(pnl["exp"])
     for u in reversed(uids):                      # best drawn last, on top
         c = pnl["curves"].get(u)
         if c is None:

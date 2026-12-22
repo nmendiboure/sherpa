@@ -34,24 +34,19 @@ FS = dict(title=9, label=8, cbar=8, tick=7, text=7, legend=7)
 # time read among the cells that got there is a median time, not a t1/2.
 TIME = "time (h)"
 CELLS = "fraction of cells"
-FRACTION = "Fraction"
 YIELD = "D-loop extension fraction with LYS2"
 T_HALF = "$t_{1/2}$ (h, among successes)"
 T_EXT = "Median extension time among successful cells (h)"
-T_EXT_SHORT = "Median extension time on LYS2 (h)"
 REACH, DLOOP, EXTEND = "Encountering LYS2", "D-loop with LYS2", "D-loop extension with LYS2"
 FIDELITY = "D-loop fidelity"
 CONV = "cells with a D-loop / cells reaching LYS2"
 CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
 ONTARGET_FRAC = "On-target D-loop fraction"
-FID_LEG, DLOOP_LEG, EXT_LEG = "fidelity", "fraction on LYS2", "extension on LYS2"
 DLC_Y, DLE_Y = "Proportion of D-loop", "Extended D-loops"
 OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 
 # fidelity green, yield blue: the pair every dose-response draws
-C_FID, C_YLD = S.C["4c2h"], S.C["dlc"]
 # target donor green, off-target sites crimson: the substrate colours of the paper figures
-C_ONTARGET, C_OFFTARGET = "#1a7d3f", "#d81e5b"
 
 _RC = {
     "axes.titlesize": FS["title"], "axes.titleweight": "bold", "axes.titlepad": 5.0,
@@ -155,18 +150,6 @@ def save(fig, path):
 
 def suptitle(fig, text):
     fig.suptitle(text, fontsize=FS["title"], fontweight="bold")
-
-
-def header(fig, axes, text):
-    """A ruled column header over a group of panels (e.g. "tau_open = 180 min")."""
-    axes = list(np.atleast_1d(axes).ravel())
-    fig.canvas.draw()
-    inv = fig.transFigure.inverted()
-    boxes = [inv.transform(ax.get_tightbbox()) for ax in axes]
-    x0, x1 = min(b[0, 0] for b in boxes), max(b[1, 0] for b in boxes)
-    y = max(b[1, 1] for b in boxes) + 0.01
-    fig.text(0.5 * (x0 + x1), y + 0.012, text, ha="center", va="bottom", fontsize=FS["title"])
-    fig.add_artist(plt.Line2D([x0, x1], [y, y], transform=fig.transFigure, color="0.15", lw=0.8))
 
 
 _LOC = {"lower left": (0.04, 0.04, "left", "bottom"), "lower right": (0.96, 0.04, "right", "bottom"),
@@ -323,21 +306,6 @@ def spread(df, by, metric, n=12):
         return np.nan
     g = d.groupby(pd.qcut(np.log10(d[by]), n, duplicates="drop"), observed=True)[metric]
     return float((g.quantile(0.9) - g.quantile(0.1)).median())
-
-
-def ratio(num, den):
-    """num/den with the den == 0 rows as nan rather than inf, so log bins stay finite."""
-    return (num / den).replace([np.inf, -np.inf], np.nan)
-
-
-def positive(df, *cols):
-    """Split off the rows a log axis cannot hold: returns (rows where every col > 0, the rest).
-    Everything here bins and plots in log space, so a 0 level (e.g. an k_stop = 0 'search never
-    stops' baseline) belongs beside the maps, not on them."""
-    keep = np.ones(len(df), bool)
-    for c in cols:
-        keep &= pd.to_numeric(df[c], errors="coerce").to_numpy(float) > 0
-    return df[keep], df[~keep]
 
 
 # ---------------------------------------------------------------------------------------

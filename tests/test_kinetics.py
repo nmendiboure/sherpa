@@ -18,14 +18,10 @@ def test_time_grid_snaps_to_capture_stride():
     assert tg.n_timepoints % tg.capture_every == 0
 
 
-def test_time_grid_refuses_inconsistent_capture():
-    with pytest.raises(ValueError):
-        kn.build_time_grid({"n_hours": 1, "dt": 2, "capture_every_min": 2, "capture_every": 10})
-
-
-def test_time_grid_needs_duration_and_step():
-    with pytest.raises(KeyError):
-        kn.build_time_grid({"n_hours": 1})
+def test_fast_rates_warn():
+    grid = kn.build_time_grid({"n_hours": 1, "dt": 6, "capture_every_min": 2})
+    with pytest.warns(RuntimeWarning, match="k_on=2.*biased"):
+        grid.warn_fast_rates({"k_on": 2.0, "k_off1": 0.5})
 
 
 def test_crosslink_capture():

@@ -1,14 +1,14 @@
-from __future__ import annotations
-
 """Read N calibration folders and put them on ONE theta axis.
 
 Each folder is one construct (L, LY, L500, Ty1LTR-LY, ...) calibrated on its own data. What joins
-them is the uid: it is the hash of the model parameters alone (commands._UID_IGNORE_KEYS leaves out
+them is the uid: it is the hash of the model parameters alone (design.parameters_uid leaves out
 n_cells and seed_zero, and the filament and donors are not parameters), so batches run from one
 `parameters` block simulate the same theta under the same uid. A theta missing from one batch (a
 smaller budget, a failed sim) simply drops out; batches drawn from different designs share almost
 nothing, and that is refused rather than combined on a handful of points.
 """
+
+from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
@@ -50,35 +50,23 @@ class CalibView:
         return f"{self.label}.{obs}"
 
 
-def _dof_from_threshold(thr: float, q: float) -> int:
-    """The dof a chi2_{n,q} threshold was read at. Only for a manifest written before jointfit
-    recorded its dof: the threshold is strictly increasing in n, so the match is exact."""
-    from scipy.stats import chi2
-    for n in range(1, 2001):
-        if np.isclose(chi2.ppf(q, n), thr, rtol=1e-9, atol=0.0):
-            return n
-    raise ValueError(f"no integer dof gives chi2 threshold {thr} at quantile {q}")
-
-
 def load_calibration(calib_dir) -> CalibView:
     calib = Path(calib_dir).expanduser().resolve()
     man_p, rec_p = calib / "run_manifest.json", calib / "calibration.yaml"
     if not man_p.is_file() or not rec_p.is_file():
         raise FileNotFoundError(f"{calib}: not a calibration folder (no run_manifest.json / "
-                                f"calibration.yaml) -- run `sherpa calibrate -b <batch> -n <name>` first")
+                                f"calibration.yaml) -- run `sherpa calibrate -b <batch> -N <name>` first")
     manifest = json.loads(man_p.read_text(encoding="utf-8"))
     record = yaml.safe_load(rec_p.read_text(encoding="utf-8")) or {}
     jf = next((s for s in manifest.get("stages", []) if s.get("name") == "jointfit"
                and s.get("status") == "ok"), None)
     if jf is None:
         raise FileNotFoundError(f"{calib}: its jointfit stage has not run -- "
-                                f"`sherpa calibrate -b <batch> -n {record.get('name', '<name>')}`")
-    q = float((record.get("settings") or {}).get("accept_quantile", 0.95))
+                                f"`sherpa calibrate -b <batch> -N {record.get('name', '<name>')}`")
     thresholds = {k[len("accept_"):]: float(v) for k, v in jf.items()
                   if k.startswith("accept_") and not k.startswith("accept_joint_")}
     observables = [c for c in CHANNELS if c in thresholds]
-    dof = {k: int(jf[f"dof_{k}"]) if f"dof_{k}" in jf else _dof_from_threshold(thresholds[k], q)
-           for k in observables}
+    dof = {k: int(jf[f"dof_{k}"]) for k in observables}
 
     batch = Path(record["batch_dir"]) if record.get("batch_dir") and \
         Path(record["batch_dir"]).is_dir() else calib.parent

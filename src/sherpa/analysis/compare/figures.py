@@ -1,7 +1,11 @@
+"""The figures of `sherpa compare`, one function each, in the order report.py calls them. The
+numbers come from metrics.py.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Sequence
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
@@ -449,8 +453,7 @@ def _pca_stage(spec: pd.DataFrame, stage: str) -> pd.DataFrame:
 
 
 def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
-                       title: Optional[str] = None, legend_loc: Optional[str] = None,
-                       x_norm: bool = False, name: str = "pca_spectrum_chain") -> List[Path]:
+                       name: str = "pca_spectrum_chain") -> List[Path]:
     """One curve per batch: what is left of the REFERENCE design's spread along each principal
     direction of that link, stiffest first.
 
@@ -473,20 +476,15 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     direction are different directions with no line between them. The reference batch's own prior
     curve is flat at 1.0 by construction and is drawn anyway, so the reference is visible.
 
-    `x_norm` puts rank on [0, 1] instead of 1..d. The integer index is the truer axis whenever
-    every link has the same width -- direction 3 IS direction 3, the same count of the same space
-    -- and it stays the default there. It stops being true the moment the links differ: a link
-    measured on nine parameters and one measured on seven have no third direction in common, and
-    an integer axis would silently pair them. When the table itself says the widths differ this
-    switches over on its own; `x_norm=True` forces it.
+    The axis is the rank 1..d when every link has the same width: direction 3 IS direction 3. A
+    link measured on nine parameters and one measured on seven have no third direction in common:
+    when the widths differ, the rank is put on [0, 1].
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
         return []
-    # Not an option the caller has to remember to pass: a mixed-width spectrum drawn on an integer
-    # axis is wrong, and the table knows which it is.
     widths = sorted({int(k) for k in sub["n_params"].unique()})
-    x_norm = bool(x_norm or len(widths) > 1)
+    x_norm = len(widths) > 1
     cols = series_colours(PCA_HUE, len(views))
     fig, ax, _ = new_figure(3.45, 2.55)
     ax.axhline(1.0, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=1)
@@ -495,7 +493,7 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
         g = sub[sub["batch"] == v.label].sort_values("direction")
         if not len(g):
             continue
-        xcol = "norm_rank" if (x_norm and "norm_rank" in g.columns) else "direction"
+        xcol = "norm_rank" if x_norm else "direction"
         x, y = g[xcol].to_numpy(float), g["ratio"].to_numpy(float)
         curves[v.label] = (x, y)
         seen += [float(np.nanmin(y)), float(np.nanmax(y))]
@@ -526,25 +524,19 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     # against one reference, and that is what makes them superposable. What differs between them is
     # the CLOUD measured, so that is what the title names and the axis does not.
     ax.set_ylabel(f"variance left, relative\nto {views[0].label}'s design", fontsize=8.5)
-    ax.set_title(title if title is not None
-                 else ("each batch's design" if stage == "prior" else f"each batch's {stage}"),
+    ax.set_title("each batch's design" if stage == "prior" else f"each batch's {stage}",
                  fontsize=8.5, color="0.30")
     _decade_ticks(ax.yaxis)
     # Upper left is free where the curves climb out of a low first direction. On the prior stage
-    # the reference batch is flat at 1 and runs straight through that corner, so the caller moves
-    # the legend rather than the figure quietly overprinting its own control curve.
-    # Upper left is free where the curves climb out of a low stiff end -- but only on the integer
-    # axis, where they climb across the whole panel. Normalised, they reach 1 well before the
-    # right edge and the free corner moves to the bottom right.
-    ax.legend(loc=legend_loc or ("lower right" if (stage == "prior" or x_norm) else "upper left"),
+    # the reference batch is flat at 1 and runs straight through that corner; normalised, the
+    # curves reach 1 well before the right edge: the free corner is then the bottom right.
+    ax.legend(loc=("lower right" if (stage == "prior" or x_norm) else "upper left"),
               fontsize=8, handlelength=1.3, labelspacing=0.25, ncol=2, columnspacing=1.0)
     tidy(ax, grid_axis="y")
     return [save(fig, Path(out) / f"{name}.pdf")]
 
 
-def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
-                        prior_stage: Optional[str] = "prior",
-                        name: str = "pca_free_directions") -> List[Path]:
+def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior") -> List[Path]:
     """The spectrum as ONE number per batch: how many directions' WORTH of the reference design's
     freedom each link still has, for the batch's DESIGN and for its best fits, on one axis.
 
@@ -563,8 +555,6 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     decomposition is the volume one, `log10_volume`, a determinant with no basis dependence.) Two
     bars state before and after and claim nothing about how the gap splits.
 
-    Pass `prior_stage=None` for the posterior alone, which is what this figure drew before.
-
     When the links do NOT all have the same width -- a chain that froze parameters gradually, so
     that its middle links are measured on more of them -- a count of directions is no longer one
     axis: the same bar height means "3 of 9" at one link and "3 of 7" at the next. The figure then
@@ -574,7 +564,7 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     sub = _pca_stage(spec, stage)
     if not len(sub):
         return []
-    pri = _pca_stage(spec, prior_stage) if prior_stage else pd.DataFrame()
+    pri = _pca_stage(spec, "prior")
     cols = series_colours(PCA_HUE, len(views))
     widths = sorted({int(k) for k in sub["n_params"].unique()})
     frac = len(widths) > 1
@@ -630,11 +620,10 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
                   labels=["design", "best 5%"], loc="upper right", fontsize=8, handlelength=1.0,
                   labelspacing=0.25, borderpad=0.1)
     tidy(ax, grid_axis="y")
-    return [save(fig, Path(out) / f"{name}.pdf")]
+    return [save(fig, Path(out) / "pca_free_directions.pdf")]
 
 
-def pca_stiff_plane_chain(views, plane: pd.DataFrame, cfg, out: Path, *,
-                          name: str = "pca_stiff_plane_chain") -> List[Path]:
+def pca_stiff_plane_chain(views, plane: pd.DataFrame, cfg, out: Path) -> List[Path]:
     """Every link's best fits in ONE fixed plane -- the two directions the LAST link pins hardest.
 
     What a spectrum cannot show: the campaign narrowed the allowed region AND moved it, and a
@@ -683,12 +672,10 @@ def pca_stiff_plane_chain(views, plane: pd.DataFrame, cfg, out: Path, *,
     ax.set_ylabel(f"2nd stiffest direction of {views[-1].label}", fontsize=8.5)
     ax.legend(loc="best", fontsize=8, handlelength=1.3, labelspacing=0.25)
     tidy(ax)
-    return [save(fig, Path(out) / f"{name}.pdf")]
+    return [save(fig, Path(out) / "pca_stiff_plane_chain.pdf")]
 
 
-def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "posterior",
-                       n_directions: int = 2, params: Optional[Sequence[str]] = None,
-                       name: str = "pca_loadings_chain") -> List[Path]:
+def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "posterior") -> List[Path]:
     """WHICH combination each link pinned: the signed loadings of the stiffest directions, one row
     per batch.
 
@@ -717,19 +704,16 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
     if not len(loads):
         return []
     sub = loads[loads["stage"] == stage]
-    dirs = [k for k in range(1, int(n_directions) + 1) if k in set(sub["direction"])]
+    dirs = [k for k in (1, 2) if k in set(sub["direction"])]
     if not len(sub) or not dirs:
         return []
-    if params is None:
-        # The FIRST link's set, not the last's: under a gradual chain the last link has the fewest
-        # parameters, and taking its list would drop from the figure every column the earlier links
-        # were still measuring. Ordered by the first link, which is the reference design's order.
-        seen_p: List[str] = []
-        for lab in [v.label for v in views]:
-            for q in sub[(sub["batch"] == lab) & (sub["direction"] == dirs[0])]["param"]:
-                if q not in seen_p:
-                    seen_p.append(q)
-        params = seen_p
+    # The parameters of every link, not only the last's: under a gradual chain the last link has the
+    # fewest. In the order of the first link, which is the reference design's.
+    params: List[str] = []
+    for v in views:
+        for q in sub[(sub["batch"] == v.label) & (sub["direction"] == dirs[0])]["param"]:
+            if q not in params:
+                params.append(q)
     labels = [v.label for v in views if v.label in set(sub["batch"])]
     # Scaled on the directions DRAWN, not on every direction in the table: the sloppy end usually
     # holds a direction that is almost one parameter on its own, and letting its loading of ~1 set
@@ -782,15 +766,14 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
     cb.set_label("signed loading, row-scaled" if row_scaled else "signed loading", fontsize=8.5)
     cb.ax.tick_params(labelsize=8)
     cb.outline.set_visible(False)
-    return [save(fig, Path(out) / f"{name}.pdf")]
+    return [save(fig, Path(out) / "pca_loadings_chain.pdf")]
 
 
 # --------------------------------------------------------------------------- #
 # the budget: who removed what, in one currency, over one reference space
 # --------------------------------------------------------------------------- #
 
-def narrowing_budget(views, budget: pd.DataFrame, out: Path, *,
-                     name: str = "narrowing_budget") -> List[Path]:
+def narrowing_budget(views, budget: pd.DataFrame, out: Path) -> List[Path]:
     """Every link's distance from the reference design, in decades of joint volume, split into
     what was DECIDED and what was MEASURED.
 
@@ -864,4 +847,4 @@ def narrowing_budget(views, budget: pd.DataFrame, out: Path, *,
               labels=[lab for _, lab, _ in segs], loc="lower left", bbox_to_anchor=(0.0, 1.01),
               ncol=3, fontsize=7.5, handlelength=1.0, columnspacing=0.9)
     tidy(ax, grid_axis="x")
-    return [save(fig, Path(out) / f"{name}.pdf")]
+    return [save(fig, Path(out) / "narrowing_budget.pdf")]

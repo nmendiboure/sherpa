@@ -1,3 +1,5 @@
+"""The numbers the text quotes from the mobility study."""
+
 from __future__ import annotations
 
 import numpy as np

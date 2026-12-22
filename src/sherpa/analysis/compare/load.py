@@ -1,3 +1,5 @@
+"""Read the calibrations to compare, and refuse those that were not scored on the same data."""
+
 from __future__ import annotations
 
 import json
@@ -60,15 +62,13 @@ def _read_manifest(calib: Path) -> dict:
     p = calib / "run_manifest.json"
     if not p.is_file():
         raise FileNotFoundError(f"{p}: not a calibration folder "
-                                f"(run `sherpa calibrate -b <batch> -n <name> ...` first)")
+                                f"(run `sherpa calibrate -b <batch> -N <name> ...` first)")
     return json.loads(p.read_text(encoding="utf-8"))
 
 
 def _read_calibration(calib: Path) -> dict:
-    """The calibration's own record of what it was scored on (pipeline/orchestrator.py writes it).
-    Empty when absent, so the comparison falls back on the thresholds alone."""
-    p = calib / "calibration.yaml"
-    return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.is_file() else {}
+    """The calibration's own record of what it was scored on (pipeline/orchestrator.py writes it)."""
+    return yaml.safe_load((calib / "calibration.yaml").read_text(encoding="utf-8"))
 
 
 def _thresholds(manifest: dict) -> Dict[str, float]:
@@ -120,7 +120,7 @@ def load_batch(calib_dir, cfg) -> BatchView:
     finds its design), else the folder's parent -- <batch>/calib-<name>."""
     calib = Path(calib_dir).expanduser().resolve()
     if not calib.is_dir():
-        raise FileNotFoundError(f"{calib}: missing (run `sherpa calibrate -b <batch> -n <name>` first)")
+        raise FileNotFoundError(f"{calib}: missing (run `sherpa calibrate -b <batch> -N <name>` first)")
     manifest = _read_manifest(calib)
     record = _read_calibration(calib)
     batch_dir = Path(record["batch_dir"]) if record.get("batch_dir") and \

@@ -1,3 +1,26 @@
+"""`sherpa compare`: tables, figures and compare_manifest.json. run, at the end, does it all from what
+`sherpa calibrate` wrote; nothing is scored again.
+
+The batches are compared in the order given. The first is the reference, X0: the design nothing had
+been learned from yet, and every entropy is read against it.
+
+    chi2_top_p_swarm              the best p % of each batch, per observable, in units of its threshold
+    joint_chi2_top_p              the same on the sum over the four observables
+    chi2_distribution_full_design the whole design, not its best p %
+    acceptance_yield              share of each design that is acceptable
+    constraint_chain              what is left of the uncertainty on each parameter at each link:
+                                  what the yaml narrowed, what the data pinned
+    constraint_chain_top_p        the same, with the best p % instead of the accepted sets
+    constraint_by_acceptance_set  which observable constrains each parameter
+    prior_narrowing               the ranges each yaml drew from
+    narrowing_budget              how much of the narrowing was decided, how much measured
+    pca_spectrum_chain            what is left along each principal direction (_prior: in the design).
+                                  Every parameter can look free while a combination of them is pinned
+    pca_free_directions           the same as one number per batch
+    pca_loadings_chain            which combination each link pinned
+    pca_stiff_plane_chain         the best fits in one plane: the narrowing and the move
+"""
+
 from __future__ import annotations
 
 import json

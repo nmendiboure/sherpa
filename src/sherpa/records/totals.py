@@ -18,7 +18,7 @@ import numpy as np
 
 from sherpa.model.tracker import savez_fast
 
-# the columns of the D-loops that the aggregation reads (tracker.dloops_to_arrays has them all)
+# the columns of the D-loops that the aggregation reads (Tracker.dloops has them all)
 DLOOP_COLUMNS = ("size", "period", "chr", "bin", "type", "t_creation", "t_dext",
                  "t_microhomology", "time_to_dloop", "tail_3p", "t_clip")
 
@@ -64,7 +64,7 @@ class Totals:
         self.dloops: dict[str, list] = {key: [] for key in ("cell", *DLOOP_COLUMNS)}
 
     def add(self, cell: int, traj, summary: dict, dloops) -> None:
-        """One more cell. traj, dloops: what tracker.trajectories and dloops_to_arrays return,
+        """One more cell. traj, dloops: Tracker.trajectories() and Tracker.dloops,
         or the npz they are saved in."""
         row = self.n
         for name, curve in self.curves.items():

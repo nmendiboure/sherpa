@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="compress -s $PROJECT_DIR$/outputs/run/Lys2_LY/a33873ddf308c343 -r" />
+    <option name="PARAMETERS" value="compress -s $PROJECT_DIR$/outputs/run/Lys2_LY/f04600d36dd9b814 -r" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

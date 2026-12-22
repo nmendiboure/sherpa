@@ -1,3 +1,7 @@
+"""The numbers of `sherpa compare`: best fits, acceptance, entropy of the parameters along the chain,
+principal directions (PCA), and what each batch narrowed.
+"""
+
 from __future__ import annotations
 
 import math
@@ -260,16 +264,12 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
     return out
 
 
-def order_params(chain: pd.DataFrame, views: Sequence[BatchView], *,
-                 stage: str = "posterior") -> List[str]:
+def order_params(chain: pd.DataFrame, views: Sequence[BatchView]) -> List[str]:
     """Row order for the constraint figure: most constrained at the end of the chain first, so
     the reader meets the parameters the campaign actually pinned before the ones it did not.
-
-    `stage` names the second link of the chain passed in -- `entropy_chain`'s `posterior_label`.
-    A chain built at fixed selectivity labels it "top 5%", and looking for "posterior" there would
-    silently fall through to the prior ordering rather than fail."""
+    `chain` must be the one read on the accepted sets, whose second stage is "posterior"."""
     last = views[-1].label
-    sub = chain[(chain["batch"] == last) & (chain["stage"] == stage)]
+    sub = chain[(chain["batch"] == last) & (chain["stage"] == "posterior")]
     if not len(sub) or sub["remaining"].isna().all():
         sub = chain[(chain["batch"] == last) & (chain["stage"] == "prior")]
     return list(sub.sort_values("remaining", na_position="last")["param"])
@@ -579,8 +579,7 @@ def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]
 
 
 def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
-                      stage: str = "posterior", posterior_sample=None,
-                      directions: Sequence[int] = (1, 2)) -> pd.DataFrame:
+                      stage: str = "posterior", posterior_sample=None) -> pd.DataFrame:
     """Every batch's `stage` sample projected into ONE fixed plane: the two stiffest directions of
     the LAST link, centred on the reference design's mean. One row per sim, columns batch/d1/d2.
 
@@ -605,10 +604,10 @@ def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
     # and every earlier link still varies all of it, so the plane is defined for every batch. A
     # chain that un-freezes a parameter would break that, and such a batch is skipped below rather
     # than projected onto an axis it has no value for.
-    params = list(sub[sub["direction"] == int(directions[0])]["param"])
+    params = list(sub[sub["direction"] == 1]["param"])
     frame = common_frame(views, params)
-    B = np.column_stack([sub[sub["direction"] == int(k)].set_index("param")
-                         .loc[params, "loading"].to_numpy(float) for k in directions])
+    B = np.column_stack([sub[sub["direction"] == k].set_index("param")
+                         .loc[params, "loading"].to_numpy(float) for k in (1, 2)])
     mu = _matrix(views[0].design, params, frame).mean(axis=0)
 
     rows = []
@@ -759,7 +758,7 @@ def _block_residual(views: Sequence[BatchView], ref_params: Sequence[str],
 def narrowing_budget(views: Sequence[BatchView], spec: pd.DataFrame, cfg, *,
                      explored: Optional[Sequence[str]] = None,
                      explored_by_batch: Optional[Dict[str, Sequence[str]]] = None,
-                     posterior_sample=None, prior_stage: str = "prior",
+                     posterior_sample=None,
                      data_stage: str = "posterior") -> pd.DataFrame:
     """The whole campaign priced in ONE currency: decades of log10 volume removed from the
     REFERENCE design's full parameter space, split by who removed them.
@@ -815,7 +814,7 @@ def narrowing_budget(views: Sequence[BatchView], spec: pd.DataFrame, cfg, *,
     rows = []
     for v in views:
         g_data = spec[(spec["batch"] == v.label) & (spec["stage"] == data_stage)]
-        g_pri = spec[(spec["batch"] == v.label) & (spec["stage"] == prior_stage)]
+        g_pri = spec[(spec["batch"] == v.label) & (spec["stage"] == "prior")]
         if not len(g_data) or not len(g_pri):
             continue
         frozen = [p for p in ref_params if p not in v.changing]

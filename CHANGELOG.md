@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+The same model, a new code: about 10 times faster, and nothing kept to read older results.
+**Install again (`pip install -e .`), rebuild the kmerus, simulate again.**
 
 ### A compiled engine
 
@@ -15,7 +18,6 @@ and its parameters do not change.
   the signature of the code.
 - The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
   `bins_contacts` becomes `bins_contacts_at` (snapshot × number of bins + bin) and `bins_contacts_nt`.
-  Cells of older versions cannot be aggregated any more.
 - With `-A` and without `-K`, a worker runs its cells in batches of up to 50 and writes one file per
   batch instead of three per cell. A scan takes 30 % less time, the results are the same.
 - The figures of a `run` with one parameter set, and of `sherpa aggregate`, are drawn on every core
@@ -23,6 +25,37 @@ and its parameters do not change.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
 
 How it works: [docs/development.md](docs/development.md).
+
+### Commands
+
+One option has the same name and the same meaning in every command.
+
+| Before | Now |
+|---|---|
+| `run`, `grid`, `scan`, `profile`: `--outdir` | `--output` (`-o` does not change) |
+| `kmerize -g`, `--genome` | `-f`, `--fasta` |
+| `kmerize -b 5kb` | `--binning`, 5kb by default |
+| `kmerize -k 8` | `--ksize`, 8 by default |
+| `importance`, `calibrate`: `-t`, `--threads` | `-w`, `--workers`: one per physical core by default |
+| `calibrate -n`, `combine -n` | `-N` |
+| `calibrate -s` | `--stages` |
+| `aggregate -f` | `--format` |
+| `compare --p_point` | `--p-point` |
+| `extract.sh`, written by `-C` | `sherpa extract` |
+| sweep scripts: `--out`, `--fmt`, `-t`, `-k` | `--output`, `--format`, `-w`, `--k-best` |
+
+### The yaml
+
+- A missing or an unknown parameter is refused.
+- `capture_every`, `strict_rates` and `force_seed` are removed. `capture_every_min` gives the interval
+  between two records.
+
+### Removed
+
+- Reading older results: folders `shard_K` and `part_K`, `.tar.gz` archives, cells and calibrations of
+  1.x. The module `analysis/compare/across.py`, which no command used.
+- In a merged batch, `manifest.tsv` gives the folders relative to it: the batch and its jobs can move
+  together.
 
 ### The Hi-C map
 
@@ -61,7 +94,7 @@ A yaml without one of these three keys is refused.
 | Before | Now |
 |---|---|
 | `scan --shard-id 2 --n-shards 8`, `grid --part-id 2 --n-parts 8` | `--job 3/8`: jobs are counted from 1 |
-| folders `shard_2`, `part_2` | `job_3`, created by `sherpa` (`merge` still reads the old ones) |
+| folders `shard_2`, `part_2` | `job_3`, created by `sherpa` |
 | `-E completed_datasets.tsv` | the same command again: it runs only what is missing |
 | `scan --block 1` | `scan: block: 1` in the yaml |
 | `--hyperthreads`, `aggregate --savez` | removed |

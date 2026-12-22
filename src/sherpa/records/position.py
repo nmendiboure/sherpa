@@ -38,33 +38,15 @@ mpl.rcParams.update(MPL_CARLITO_FONT)
 # plots.aggr.list keys, one per figure; the two TSVs are written whenever one is asked
 PLOTS = ("position_contact", "position_reference", "position_windows", "position_measured")
 
-
 DSB_WINDOW = 30_000
-
-
 DONOR_WINDOW = 20_000
-
-
 WINDOWS = [0, 10_000, 20_000, 30_000, 40_000, 50_000]   # 0 = the bin alone, what the model reads
-
-
 INTER_COLOR = "black"
-
-
 INTRA_COLOR = "0.6"
-
-
 FIT_COLOR = "#d81e5b"
-
-
 CONTACT = "total contact frequency"
-
-
 EXTENSION = "D-loop extension (%)"
-
-
 REL_EXTENSION = "relative D-loop extension (%)"
-
 
 
 def _parse_bin(name: str) -> tuple[int, int]:
@@ -261,12 +243,11 @@ def plot_measured(df, fil, plots_dir, plot_format) -> None:
 
 
 def run(meta: dict, ecdf_dict: dict, kmerus_path: str | None, aggr_dir: str, plot_format: str,
-        plots: list[str] = PLOTS, verbose: bool = True) -> None:
+        plots: list[str]) -> None:
+    """Write the two tables, then draw the figures named in `plots`."""
     if kmerus_path is None:
         print("[AGG] :: [WARN ] : position_* plots need the kmerus (aggregate -k KMERUS), skipped", flush=True)
         return
-    if verbose:
-        print("[AGG] :: [INFO ] : Position tables and plots (Lee 2016)", flush=True)
 
     fil = meta["filament_name"]
     plots_dir = meta["plots_dir"]

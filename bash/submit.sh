@@ -39,7 +39,7 @@ JOB=$(readlink -f "$JOB")
 command -v sbatch >/dev/null 2>&1 || die "no sbatch here: submit from a login node of the cluster"
 sherpa_setup
 [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once, from $SHERPA_SRC:
-  sherpa kmerize -b $BIN -k 8 -g ${FASTA#"$SHERPA_SRC"/} -m $HIC_MAP -o resources/kmerus"
+  sherpa kmerize --binning $BIN -f ${FASTA#"$SHERPA_SRC"/} -m $HIC_MAP -o resources/kmerus"
 sherpa_check_jobs
 NAME=${NAME:-$STEM}
 if [ "$COMMAND" = scan ] && [ "$BLOCK" -gt 0 ]; then NAME=${NAME}_block$BLOCK; fi

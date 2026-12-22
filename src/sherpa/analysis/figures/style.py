@@ -1,3 +1,5 @@
+"""The style every analysis figure shares: sizes, colours, names of the parameters."""
+
 # Every style choice, in one place. Nothing here draws.
 #
 # PAGE: A4, 2.5 cm side margins -> 16 cm text block = TEXT_WIDTH. No figure is ever wider, so it's
@@ -191,7 +193,7 @@ def series_cmap(colour: str) -> str:
     return min(SERIES_CMAPS, key=lambda a: abs(a[0] - deg))[1]
 
 
-def series_colours(colour: str, n: int, *, span: tuple = SERIES_SPAN) -> list:
+def series_colours(colour: str, n: int) -> list:
     """n colours for an ORDERED series in the colour family of `colour`, light first, dark last.
 
     Not one hue lightened and darkened -- that only varies lightness, and the middle members of a
@@ -201,7 +203,7 @@ def series_colours(colour: str, n: int, *, span: tuple = SERIES_SPAN) -> list:
     deficiency; the hue drift is what keeps neighbours apart in colour.
     """
     cmap = plt.get_cmap(series_cmap(colour))
-    lo, hi = (float(x) for x in span)
+    lo, hi = SERIES_SPAN
     if int(n) <= 1:
         return [tuple(cmap(hi)[:3])]
     return [tuple(cmap(lo + (hi - lo) * i / (int(n) - 1))[:3]) for i in range(int(n))]
@@ -262,12 +264,12 @@ def new_figure(width: float, height: float, *, colorbar: bool = False):
     return fig, fig.add_subplot(111), None
 
 
-def new_sheet(ncols: int, nrows: int, *, panel: tuple[float, float] = (2.60, 2.00)):
+def new_sheet(ncols: int, nrows: int):
     """A grid of small multiples for SCREENING, not for the manuscript: this is the one place
     allowed past TEXT_WIDTH, because a 20-panel sheet squeezed into 16 cm shows nothing. Returns
     (fig, flat list of axes) with shared axes; the caller switches off the panels it does not use."""
     apply_style()
-    fig, axes = plt.subplots(nrows, ncols, figsize=(panel[0] * ncols, panel[1] * nrows),
+    fig, axes = plt.subplots(nrows, ncols, figsize=(2.60 * ncols, 2.00 * nrows),
                              squeeze=False, sharex=True, sharey=True, layout="constrained")
     return fig, [a for row in axes for a in row]
 

@@ -6,7 +6,8 @@
 #   resources/kmerus/                 written by `sherpa kmerize`
 #
 # With --all, also the raw Hi-C contacts and the genome they were aligned on (~285 MB unpacked),
-# which no command needs: they are only there to rebuild the map (scratch/hic_scripts/rebuild_hic.py). Needs 7z (p7zip). Safe to run twice: existing files are kept.
+# which no command needs: they are only there to rebuild the map
+# (scratch/hic_scripts/rebuild_hic.py). Needs 7z (p7zip). Safe to run twice: existing files are kept.
 set -euo pipefail
 
 RES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../resources" && pwd)"

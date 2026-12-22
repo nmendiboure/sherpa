@@ -1,3 +1,5 @@
+"""The figures of `sherpa importance`: which parameters drive which outputs of the model."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -40,7 +42,7 @@ def order_targets(imp: pd.DataFrame) -> list[str]:
 # figures
 # --------------------------------------------------------------------------- #
 
-def _matrix(D: Mapping, out: Path, *, kind: str, name: str, gamma: float = 0.5) -> list[Path]:
+def _matrix(D: Mapping, out: Path, *, kind: str, name: str) -> list[Path]:
     """Shared body of the two sensitivity matrices, rows = observables, columns = parameters.
 
     kind='imp' is permutation importance (MAGNITUDE) on a PowerNorm(gamma<1): each row sums to 1
@@ -71,7 +73,7 @@ def _matrix(D: Mapping, out: Path, *, kind: str, name: str, gamma: float = 0.5) 
     else:
         cap = float(np.nanmax(M)) or 1.0
         im = ax.imshow(M, cmap=CMAP_IMP, aspect="auto",
-                       norm=mcolors.PowerNorm(gamma=gamma, vmin=0.0, vmax=cap))
+                       norm=mcolors.PowerNorm(gamma=0.5, vmin=0.0, vmax=cap))
         label = "Normalised permutation importance"
     ax.set_xticks(range(len(params)))
     ax.set_xticklabels([param_label(p) for p in params], rotation=90, fontsize=8)

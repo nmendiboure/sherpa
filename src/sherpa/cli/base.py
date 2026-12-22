@@ -1,12 +1,10 @@
-"""What every command shares: the help formatter, the command base class, exit codes.
-"""
+"""What every command shares: its base class, the format of its help, two small checks."""
 
 from __future__ import annotations
 
 import argparse
 import os
 import textwrap
-
 
 
 class AbstractCommand:
@@ -47,15 +45,14 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
         return text
 
 
-def check_if_exists(path: str) -> None:
-    """Check if the file exists"""
+def require(path: str) -> None:
+    """Refuse a file or folder that does not exist."""
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
 
 
-def _exit_if_failed(failed_uids: list[str]) -> None:
-    """End with status 1 if a simulation failed, so that Slurm and the `if [ $? -ne 0 ]` of
-    the bash/ scripts see the job as failed. The orchestrator has already
-    finished everything else and logged the failed uids."""
+def exit_if_failed(failed_uids: list[str]) -> None:
+    """End with status 1 if a simulation failed, so that Slurm and the bash/ scripts see it. The
+    orchestrator has finished everything else and logged the failed uids."""
     if failed_uids:
         raise SystemExit(1)

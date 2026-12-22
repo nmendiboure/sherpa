@@ -1,13 +1,9 @@
-from __future__ import annotations
+"""Three filaments, one variable: the length of the homology the broken end shares with the donor
+LYS2. No repeats here: every D-loop extension is on LYS2. The data is three runs, not a grid: each
+filament is read straight from the records/aggregated/ of its run.
+"""
 
-# Three filaments, one variable: the length of the homology the broken end shares with the on-target
-# donor LYS2 (chr2). No repeats here -- every D-loop extension is on LYS2 (any == LYS2), so this is a
-# clean dose-response of homology length on D-loop formation, size, kinetics and D-loop extension.
-#   LY   -- longest homology (~2.1 kb)   green
-#   L    -- medium           (~1.0 kb)   crimson
-#   L500 -- shortest         (0.5 kb)    orange
-# Standalone from the sweep-family loader (the data is 3 fixed configs, not a parameter grid): each
-# filament is one aggregated record set, read straight off records/aggregated.
+from __future__ import annotations
 
 from pathlib import Path
 
@@ -15,21 +11,13 @@ import numpy as np
 import pandas as pd
 import yaml
 
-# (short label, candidate folder names, colour). Order = longest -> shortest homology, so the legend
+# (short label, folder, colour). Order = longest -> shortest homology, so the legend
 # reads LY, L, L500 and the green LY is drawn last (on top). Colours are the manuscript's length code.
 FILAMENTS = [
-    ("LY",   ("Lys2-LY", "Lys2_LY"),     "#1a7d3f"),   # full homology   -- green
-    ("L",    ("Lys2_L", "Lys2-L"),       "#d81e5b"),   # medium          -- crimson
-    ("L500", ("Lys2_L500", "Lys2-L500"), "#f28e1c"),   # 500 bp          -- orange
+    ("LY",   "Lys2_LY",      "#1a7d3f"),   # full homology   -- green
+    ("L",    "Lys2_L",        "#d81e5b"),   # medium          -- crimson
+    ("L500", "Lys2_L500", "#f28e1c"),   # 500 bp          -- orange
 ]
-
-
-def _dataset_dir(batch, candidates):
-    for name in candidates:
-        p = Path(batch) / name
-        if p.is_dir():
-            return p
-    return None
 
 
 def _agg_dir(dataset_dir):
@@ -55,11 +43,8 @@ def _median_crossing(curve, n_hours):
     return float(t[np.searchsorted(curve, 0.5)]), False
 
 
-def load_filament(batch, candidates, *, donor="LYS2", crosslinker=500, n_hours=8.0):
-    """The readouts for one filament length, or None if its folder is absent."""
-    dataset_dir = _dataset_dir(batch, candidates)
-    if dataset_dir is None:
-        return None
+def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
+    """The readouts for one filament length."""
     agg = _agg_dir(dataset_dir)
     fil = _one(agg, "*_dloops.tsv*").name.split("_dloops")[0]
 
@@ -124,12 +109,12 @@ def load_filament(batch, candidates, *, donor="LYS2", crosslinker=500, n_hours=8
 def build_all(batch, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     """[(label, colour, data)] for every filament folder present under `batch`, LY -> L -> L500."""
     out = []
-    for label, candidates, colour in FILAMENTS:
-        d = load_filament(batch, candidates, donor=donor, crosslinker=crosslinker, n_hours=n_hours)
-        if d is None:
-            print(f"[len] {label}: no dataset folder under {batch}, skipping")
-            continue
-        out.append((label, colour, d))
+    for label, folder, colour in FILAMENTS:
+        if (Path(batch) / folder).is_dir():
+            out.append((label, colour, load_filament(Path(batch) / folder, donor=donor,
+                                                     crosslinker=crosslinker, n_hours=n_hours)))
+        else:
+            print(f"[len] {label}: no {folder}/ in {batch}, skipped")
     if not out:
-        raise FileNotFoundError(f"no filament datasets under {batch}")
+        raise FileNotFoundError(f"none of the three runs in {batch}")
     return out

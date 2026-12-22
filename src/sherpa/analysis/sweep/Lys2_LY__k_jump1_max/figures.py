@@ -1,3 +1,5 @@
+"""The figures of the mobility study."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,8 +1,7 @@
 """The command line, as the cluster scripts use it.
 
 These tests pin what each command RECEIVES for a given command line, not how it is
-parsed: `parse` hides the parser. They were written against docopt and still hold with
-argparse, so the bash/ scripts keep working.
+parsed: `parse` hides the parser.
 """
 
 import sys
@@ -33,7 +32,7 @@ RUN_REQUIRED = ["-f", "g.fa", "-k", "kmerus", "-o", "out", "-y", "conf.yaml"]
 
 def test_run_defaults():
     a = parse("run", RUN_REQUIRED)
-    assert (a["fasta"], a["kmerus"], a["outdir"], a["yaml"]) == ("g.fa", "kmerus", "out", "conf.yaml")
+    assert (a["fasta"], a["kmerus"], a["output"], a["yaml"]) == ("g.fa", "kmerus", "out", "conf.yaml")
     assert a["cells"] is None
     assert a["name"] is None and a["tmpdir"] is None
     assert a["workers"] is None
@@ -125,7 +124,7 @@ def test_options_are_not_abbreviated():
 def test_aggregate():
     a = parse("aggregate", ["-s", "sim"])
     assert (a["simu"], a["format"], a["kmerus"]) == ("sim", "pdf", None)
-    assert parse("aggregate", ["-s", "sim", "-f", "png", "-k", "km"])["format"] == "png"
+    assert parse("aggregate", ["-s", "sim", "--format", "png", "-k", "km"])["format"] == "png"
 
 
 def test_compress():
@@ -134,12 +133,12 @@ def test_compress():
 
 
 def test_kmerize():
-    a = parse("kmerize", ["-b", "5kb", "-g", "g.fa", "-k", "8", "-m", "m.mcool", "-o", "out"])
-    assert (a["binning"], a["genome"], a["ksize"], a["mcool"], a["output"]) == \
-        ("5kb", "g.fa", 8, "m.mcool", "out")
+    a = parse("kmerize", ["--binning", "10kb", "-f", "g.fa", "--ksize", "8", "-m", "m.mcool", "-o", "out"])
+    assert (a["binning"], a["fasta"], a["ksize"], a["mcool"], a["output"]) == \
+        ("10kb", "g.fa", 8, "m.mcool", "out")
     assert not a["force"] and not a["plot_hic"] and not a["balanced"]
-    # -k defaults to 8, as its help says
-    assert parse("kmerize", ["-b", "5kb", "-g", "g.fa", "-m", "m.mcool", "-o", "out"])["ksize"] == 8
+    a = parse("kmerize", ["-f", "g.fa", "-m", "m.mcool", "-o", "out"])
+    assert (a["binning"], a["ksize"]) == ("5kb", 8)
 
 
 def test_repeatable_options_take_one_or_several_values():
@@ -150,30 +149,42 @@ def test_repeatable_options_take_one_or_several_values():
 
 def test_merge_and_extract_take_several_batches():
     assert parse("merge", ["-o", "out", "-b", "b1", "-b", "b2"])["batch"] == ["b1", "b2"]
-    a = parse("extract", ["-b", "b1", "-b", "b2", "--keep-tar", "--workers", "4"])
+    a = parse("extract", ["-b", "b1", "-b", "b2", "--keep-tar", "-w", "4"])
     assert (a["batch"], a["keep_tar"], a["workers"]) == (["b1", "b2"], True, 4)
     assert parse("extract", ["-b", "b1"])["workers"] is None
 
 
 def test_importance():
     a = parse("importance", ["-b", "batch"])
-    assert (a["batch"], a["output"], a["threads"], a["explain"], a["recompute"]) == \
-        ("batch", None, 8, False, False)
+    assert (a["batch"], a["output"], a["workers"], a["explain"], a["recompute"]) == \
+        ("batch", None, None, False, False)
 
 
 def test_calibrate():
-    a = parse("calibrate", ["-b", "batch", "-n", "DLC_JS", "--dlc", "dlc.tsv", "-t", "1"])
-    assert (a["batch"], a["name"], a["dlc"], a["dle"], a["threads"]) == \
+    a = parse("calibrate", ["-b", "batch", "-N", "DLC_JS", "--dlc", "dlc.tsv", "-w", "1"])
+    assert (a["batch"], a["name"], a["dlc"], a["dle"], a["workers"]) == \
         ("batch", "DLC_JS", "dlc.tsv", None, 1)
     assert a["stages"] == "all" and a["dlc_smoothing_k"] is None and not a["sem"]
-    assert parse("calibrate", ["-b", "b", "-n", "N", "--4c2h", "x.tsv"])["exp_4c_2h"] == "x.tsv"
+    assert parse("calibrate", ["-b", "b", "-N", "N", "--4c2h", "x.tsv"])["exp_4c_2h"] == "x.tsv"
 
 
 def test_compare_and_combine():
     a = parse("compare", ["-o", "out", "-c", "c1", "-c", "c2"])
     assert (a["calib"], a["p_point"], a["set"], a["donor"]) == (["c1", "c2"], 5, "all", None)
-    a = parse("combine", ["-o", "out", "-n", "L_LY", "-c", "c1", "-c", "c2"])
+    a = parse("combine", ["-o", "out", "-N", "L_LY", "-c", "c1", "-c", "c2"])
     assert (a["name"], a["min_common"], a["top"], a["same_y"]) == ("L_LY", 30, 10, False)
+
+
+def test_an_option_means_the_same_in_every_command():
+    """-w is the workers everywhere, -N the name...: one short option, one long name, and back."""
+    parsers = main.build_parser()._subparsers._group_actions[0].choices
+    shorts, longs = {}, {}
+    for parser in parsers.values():
+        for option in parser._actions:
+            if len(option.option_strings) == 2:
+                short, long = option.option_strings
+                assert shorts.setdefault(short, long) == long
+                assert longs.setdefault(long, short) == short
 
 
 @pytest.mark.parametrize("command", COMMANDS)

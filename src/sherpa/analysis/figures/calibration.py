@@ -1,3 +1,5 @@
+"""The figures of the fit: simulated curves and 4C profiles against the measured ones."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +15,7 @@ from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_fi
                                            param_label, save, set_label, tidy)
 
 
-def _exp_x(exp: pd.DataFrame):
+def exp_x(exp: pd.DataFrame):
     """Hours when the curve carries them, the 0-1 fraction otherwise. A biologist reads hours.
 
     The third value is the time at time_frac = 1, i.e. where the END of the simulated curve goes,
@@ -41,7 +43,7 @@ def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
     if not fits or exp is None:
         return []
     col = channel_colour(channel, C["dlc"])
-    xe, xlab, xmax = _exp_x(exp)
+    xe, xlab, xmax = exp_x(exp)
     sims = [np.asarray(f["curve"], float) for f in fits]
     fig, ax, _ = new_figure(3.20, 2.50)
     for c in sims:
@@ -110,8 +112,8 @@ def _panel_title(f, drawn: str, picked_by: str | None, detail: str) -> str:
             f"{set_label(drawn)} #{f['rank']}  {detail}")
 
 
-def _sheet_axes(n: int, ncols: int):
-    ncols = max(1, min(int(ncols), n))
+def _sheet_axes(n: int):
+    ncols = min(4, n)
     fig, axes = new_sheet(ncols, -(-n // ncols))
     return fig, axes, ncols
 
@@ -130,7 +132,7 @@ def _label_sheet(axes, n: int, ncols: int, *, xlab: str, ylab: str) -> None:
         axes[i].set_ylabel(ylab, fontsize=8)
 
 
-def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int = 4) -> list[Path]:
+def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path) -> list[Path]:
     """Small multiples of a DLC or DLE channel: one panel per fit, so each candidate is judged on
     its own instead of inside the overlay's ribbon. A SCREENING sheet, not a manuscript figure.
 
@@ -146,10 +148,10 @@ def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int 
         return []
     picked_by = None if picker == channel else picker
     col = channel_colour(channel, C["dlc"])
-    xe, xlab, xmax = _exp_x(exp)
+    xe, xlab, xmax = exp_x(exp)
     m, sd = exp["mean"].to_numpy(float), np.nan_to_num(exp["sd"].to_numpy(float))   # no sd: no bar
     n = len(fits)
-    fig, axes, ncols = _sheet_axes(n, ncols)
+    fig, axes, ncols = _sheet_axes(n)
     for a, f in zip(axes, fits):
         if f.get("raw") is not None:
             raw = np.asarray(f["raw"], float)
@@ -167,7 +169,7 @@ def _curves_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int 
     return [save(fig, out / f"{_grid_name(channel, picker)}.pdf")]
 
 
-def _fourc_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int = 4) -> list[Path]:
+def _fourc_grid(fits, exp, *, channel: str, picker: str, out: Path) -> list[Path]:
     """The same small multiples for a 4C timepoint, each panel a fourc_profile: WT (black) and the
     sim (colour) share of contacts per chromosome, the DSB chromosome shaded. What the chi^2
     scores is exactly these shares, so a panel shows WHICH chromosomes a candidate misses and
@@ -180,7 +182,7 @@ def _fourc_grid(fits, exp, *, channel: str, picker: str, out: Path, ncols: int =
     x = np.arange(len(e))
     dsb = int(np.argmax(e))
     n = len(fits)
-    fig, axes, ncols = _sheet_axes(n, ncols)
+    fig, axes, ncols = _sheet_axes(n)
     for a, f in zip(axes, fits):
         a.bar(x - 0.20, e, width=0.40, color=C["exp"], zorder=2)
         a.bar(x + 0.20, f["perc"], width=0.40, color=col, zorder=2)

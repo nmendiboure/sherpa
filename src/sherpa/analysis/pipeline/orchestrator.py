@@ -1,3 +1,7 @@
+"""`sherpa importance` and `sherpa calibrate`: read the batch and the measured data once, then run
+the stages of stages.py in order. A calibration folder remembers its data and settings.
+"""
+
 from __future__ import annotations
 
 import dataclasses
@@ -94,8 +98,7 @@ def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[s
         step_4c = yaml.safe_load(f)["plots"]["aggr"].get("step_4c_hour", [2, 4, 6, 8])
 
     donor_bins = [b for d in donors for b in bm.get(f"donor_{d}_bins", [])]
-    grid = FC.build_grid(bm["bins_names"], bm["bin_size"], bm["dsb_bin_id"], donor_bins,
-                         donor_neighbours=cfg.fourc_donor_neighbours)
+    grid = FC.build_grid(bm["bins_names"], bm["bin_size"], bm["dsb_bin_id"], donor_bins)
 
     channels: List[Dict[str, Any]] = []
     for tag, hour, path in wanted:
@@ -144,7 +147,7 @@ def resolve_calibration(cfg: AnalysisConfig, *, recompute: bool = False
     down in its calibration.yaml. This reads that record back and holds the run to it.
 
       - no experiment on the command line: the recorded ones are used (and the recorded --sem),
-        so `calibrate -n NAME -s figures` redraws a calibration without retyping its files;
+        so `calibrate -N NAME --stages figures` redraws a calibration without retyping its files;
       - no --dlc-smoothing-k: the recorded one is used, else DLC_SMOOTHING_K;
       - experiments or settings that differ from the record: the folder would end up holding fit/
         from one data set and posterior/ from another, so without --recompute the run is refused.
@@ -189,7 +192,7 @@ def resolve_calibration(cfg: AnalysisConfig, *, recompute: bool = False
     if diff and not recompute:
         raise ValueError(f"{out} is a calibration on other experiments or settings:\n  - "
                          + "\n  - ".join(diff)
-                         + f"\nOne folder is one calibration: pick another -n NAME, or pass "
+                         + f"\nOne folder is one calibration: pick another -N NAME, or pass "
                            f"--recompute to overwrite this one")
     return cfg, ident, diff
 
@@ -226,7 +229,7 @@ class AnalysisContext:
 
 
 def _merge_stages(prev: List[dict], cur: List[dict]) -> List[dict]:
-    """The stage entries of run_manifest.json after this run. A run with -s writes only the stages
+    """The stage entries of run_manifest.json after this run. A run with --stages writes only the stages
     it ran, and a cached stage only says "cached": overwriting the file with that alone would lose
     what the earlier run measured (jointfit's acceptance thresholds, which `compare` reads back).
     So an entry is replaced only by a stage that actually ran (ok / error / skipped); a stage this
@@ -240,12 +243,9 @@ def _merge_stages(prev: List[dict], cur: List[dict]) -> List[dict]:
 
 
 class AnalysisOrchestrator:
-    """Runs the stage list sequentially -- the analysis-side analogue of run/'s
-    SimulationsOrchestrator. Resolves the batch once into an AnalysisContext, then loops over
-    Stage objects: no MPI, no thread pool. The only parallelism is the process pool inside
-    io.mapreduce.imap, so cfg.n_threads <= 1 keeps everything single-process and debuggable.
-    Also handles [ANA] logging, requires/produces checks, skip-if-cached, per-stage seeds, and
-    run_manifest.json."""
+    """Runs the stages one after the other: loads the batch once (AnalysisContext), skips the
+    stages whose results exist, writes run_manifest.json. Only the reading of the simulations
+    is parallel (io/mapreduce.py)."""
 
     def __init__(self, cfg: AnalysisConfig, stages, *, recompute: bool = False):
         self.cfg, self.identity, self.stale = resolve_calibration(cfg, recompute=recompute)
@@ -298,7 +298,7 @@ class AnalysisOrchestrator:
         if orphans:
             log("WARN", "ORC", f"{len(orphans)} sim(s) in params but missing on disk -> dropped")
         log("INFO", "ORC", f"{len(ctx.sim_dirs)} sims · donors={ctx.donors} · "
-                           f"{len(self.stages)} stages · threads={self.cfg.n_threads} · out={ctx.out}")
+                           f"{len(self.stages)} stages · workers={self.cfg.n_workers} · out={ctx.out}")
         error_bar = {}
         for kind, exp in (("DLC", ctx.exp_dlc), ("DLE", ctx.exp_dle)):
             if exp is None:
@@ -316,7 +316,7 @@ class AnalysisOrchestrator:
                 log("INFO", "ORC", f"4C {ch['tag']}: exp intra={ch['exp'].intra:.3f} · "
                                    f"dropped {ch['exp'].dropped_mass * 100:.1f}% (non-model seqs) · row {ch['row']}")
         manifest = {"analysis": "calibration" if self.cfg.is_calibration() else "importance",
-                    "name": self.cfg.calib_name, "seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
+                    "name": self.cfg.calib_name, "seed": self.cfg.seed, "n_workers": self.cfg.n_workers,
                     "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
                     "donors": ctx.donors, "error_bar": error_bar, "stages": []}
 

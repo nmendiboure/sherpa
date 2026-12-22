@@ -283,8 +283,6 @@ def test_pool_behaves_like_a_set():
         members = pool.keys[:pool.n[0]].tolist()
         assert len(members) == len(reference) and set(members) == reference
         assert pl.contains(pool, key) == (key in reference)
-    pl.clear(pool)
-    assert pool.n[0] == 0 and (pool.where == -1).all()
 
 
 @njit

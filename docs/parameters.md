@@ -3,6 +3,9 @@
 Every key of a configuration file, its unit and its role. Values are those of
 [config/run/Lys2_LY.yaml](../config/run/Lys2_LY.yaml). The formulas are in [model.md](model.md).
 
+Every parameter must be in the yaml: a missing or an unknown one is refused, so a typo cannot go
+unnoticed. Options such as `drop` are written exactly as below.
+
 ## Time
 
 | Key | Value | Unit | Role |
@@ -135,7 +138,7 @@ Only in `config/scan/`.
 
 | Key | Value | Unit | Role |
 |---|---|---|---|
-| `format` | pdf | – | file format |
+| `format` | pdf | – | file format: pdf, png or svg |
 | `traj: n` | 5 | cells | cells drawn one by one |
 | `crosslinkers` | 250, 500, 1000, 2000 | bp | mean distance between crosslinks, one DLC curve each |
 | `dlc_smoothing` | 1 | records | moving average on the DLC; 1 = none |

@@ -1,3 +1,5 @@
+"""Score a simulated curve (DLC, DLE) against the measured one: chi2, and what is accepted."""
+
 from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
@@ -6,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 
-def _smooth(y: np.ndarray, k: int) -> np.ndarray:
+def smooth(y: np.ndarray, k: int) -> np.ndarray:
     """Centred moving average of half-width k; the window shrinks at the edges (no padding bias)."""
     y = np.asarray(y, dtype=float)
     k = int(k)
@@ -75,7 +77,7 @@ def chi2_curve(curve: np.ndarray, exp: pd.DataFrame, *, max_weight_ratio: float 
     Lower = better, and a correct model scores ~n_timepoints, not ~0. sigma does not depend on
     the candidate, so this is a weighted Euclidean distance: two sims are directly comparable."""
     t_frac, mean, _sd = _exp_arrays(exp)
-    c = _smooth(curve, k_smoothing)
+    c = smooth(curve, k_smoothing)
     if c.size < 2:
         return float("inf")
     sim = np.interp(t_frac, np.linspace(0.0, 1.0, c.size), c)

@@ -1,3 +1,7 @@
+"""The outputs of the model that `sherpa importance` explains: from the records of one simulation to
+one row of numbers (process_single_uid).
+"""
+
 from __future__ import annotations
 
 import re

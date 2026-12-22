@@ -17,7 +17,6 @@ class Genome:
     """
 
     __slots__ = (
-        "_dsb_bin_idx",
         "bases",
         "binsize",
         "bins_names",
@@ -54,7 +53,6 @@ class Genome:
         self.bins_to_idx: dict[str, int] = {name: i for i, name in enumerate(self.bins_names)}
         self.blacklist_bins_idx: list[int] = list(blacklist_idx or [])
         self.intra_bins_idx: list[int] = []
-        self._dsb_bin_idx: int = -1
 
         print(f"[GNM] :: [DONE ] : Successful creation of {self.name} genome", flush=True)
 
@@ -77,10 +75,6 @@ class Genome:
         This is the sshic convention (Dumont 2024), used to MEASURE contacts only: the filament
         is confined to the DSB bin itself (engine/events.py, jump).
         """
-        # One process reuses this genome for every cell.
-        if dsb_bin_idx == self._dsb_bin_idx:
-            return
         dsb_chr = self.bins_names[dsb_bin_idx].split(":")[0]
         self.intra_bins_idx = [i for i, name in enumerate(self.bins_names)
                                if name.split(":")[0] == dsb_chr]
-        self._dsb_bin_idx = dsb_bin_idx

@@ -1,3 +1,5 @@
+"""The settings of `sherpa combine`."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

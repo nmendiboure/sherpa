@@ -12,6 +12,7 @@ import glob
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from os.path import basename, exists, isdir, join
@@ -146,18 +147,37 @@ def test_batches_give_the_same_results_as_single_cells(monkeypatch, tiny_genome,
     assert aggregated(batches) == aggregated(single)
 
 
+def test_contacts_on_the_broken_chromosome(monkeypatch, tiny_genome, make_config, tmp_path):
+    """Counted from the first cell of the first batch: the totals exist before the cell does."""
+    import sherpa.records.aggregate as ag
+    pooled, pool_cells = [], ag._pool_cells
+    monkeypatch.setattr(ag, "_pool_cells", lambda meta: pooled.append(pool_cells(meta)) or pooled[-1])
+    run(monkeypatch, tiny_genome, make_config(n_cells=3), tmp_path / "batches", "-A", "-w", "1")
+    run(monkeypatch, tiny_genome, make_config(n_cells=3), tmp_path / "single", "-A", "-K", "-w", "1")
+    batches, single = pooled
+    assert single.nt_intra.any()
+    np.testing.assert_array_equal(batches.nt_intra, single.nt_intra)
+
+
+@pytest.mark.parametrize("change, message", [({"k_onn": 1.0}, "unknown: k_onn"),
+                                             ({"frags_on_move": "Keep"}, "frags_on_move must be")])
+def test_a_wrong_yaml_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        run(monkeypatch, tiny_genome, make_config(**change), tmp_path / "out")
+
+
 def test_totals_of_the_cells(monkeypatch, tiny_genome, make_config, tmp_path):
     """Merging the files of two batches leaves exactly what adding the cells one by one does. The
     contacts on the broken chromosome, which only a figure shows, are counted again from the matrix."""
     from sherpa.records.aggregate import _load_metadata, _pool_cells
     from sherpa.records.totals import batch_path
     (sim,) = sim_dirs(run(monkeypatch, tiny_genome, make_config(n_cells=7), tmp_path / "out", "-K"))
-    meta = _load_metadata(sim, verbose=False)
+    meta = _load_metadata(sim)
     whole = _pool_cells(meta)
     for cells in ([0, 1, 2], [3, 4, 5, 6]):
         part = _pool_cells(meta | {"cells_list": cells, "n_cells": len(cells)})
         part.save(batch_path(meta["trajs_dir"], meta["filament_name"], cells[0]))
-    merged = _pool_cells(_load_metadata(sim, verbose=False))
+    merged = _pool_cells(_load_metadata(sim))
 
     def content(totals):
         return {**vars(totals), "dloops": {k: np.concatenate(v) for k, v in totals.dloops.items()}}
@@ -262,7 +282,7 @@ def test_records_do_not_depend_on_the_number_of_workers(monkeypatch, tiny_genome
 
 
 @pytest.mark.parametrize("key", ["k_off2", "l_ref", "s_mm"])
-def test_a_yaml_before_k_off2_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, key):
+def test_a_yaml_without_a_parameter_is_refused(monkeypatch, tiny_genome, make_config, tmp_path, key):
     import yaml
     config = make_config()
     with open(config) as fh:
@@ -270,7 +290,7 @@ def test_a_yaml_before_k_off2_is_refused(monkeypatch, tiny_genome, make_config, 
     del conf["parameters"][key]
     with open(config, "w") as fh:
         yaml.safe_dump(conf, fh)
-    with pytest.raises(ValueError, match=f"{key} missing"):
+    with pytest.raises(ValueError, match=f"missing: {key}"):
         run(monkeypatch, tiny_genome, config, tmp_path / "out")
 
 
@@ -415,20 +435,32 @@ def test_the_same_command_resumes_its_batch(monkeypatch, tiny_genome, make_confi
     assert sorted(again["uid"]) == sorted(first["uid"])
 
 
+def test_a_merged_batch_moves_with_its_jobs(monkeypatch, tiny_genome, make_config, tmp_path):
+    """manifest.tsv is relative: the study can be moved, and a missing simulation is an error."""
+    here, there = tmp_path / "here", tmp_path / "there"
+    batch = run(monkeypatch, tiny_genome, make_config(k_on=[0.6, 1.2], n_cells=2), here, "grid", "-A")
+    sherpa(monkeypatch, "merge", "-o", here / "merged", "-b", batch)
+    os.rename(here, there)
+    sherpa(monkeypatch, "importance", "-b", there / "merged", "-w", "1")
+    assert exists(there / "merged" / "importance" / "importance_table.tsv")
+
+    shutil.rmtree(sim_dirs(there / os.path.relpath(batch, here))[0])
+    with pytest.raises(FileNotFoundError, match="1 of the 2 simulations"):
+        sherpa(monkeypatch, "importance", "-b", there / "merged", "-w", "1")
+
+
 def test_importance_on_a_batch_too_small_to_rank(monkeypatch, tiny_genome, make_config, tmp_path):
     """Two simulations, far below the forest's minimum: importance ends without error, writes
-    the table header, draws nothing. A header-less table left by an older run is skipped too."""
+    the table header, draws nothing."""
     config = make_config(k_on=[0.6, 1.2], n_cells=2)
     batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "grid", "-A")
     ana = tmp_path / "ana"
-    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-w", "1")
     table = ana / "importance" / "importance_table.tsv"
     assert pd.read_csv(table, sep="\t").empty
     assert list(pd.read_csv(table, sep="\t").columns)[:2] == ["target", "param"]
     assert not glob.glob(str(ana / "importance" / "*.pdf"))
-
-    table.write_text("\n")                                 # what the old code wrote
-    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-t", "1")   # cached table, figures only
+    sherpa(monkeypatch, "importance", "-b", batch, "-o", ana, "-w", "1")   # cached table, figures only
 
 
 def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path):
@@ -442,7 +474,7 @@ def test_aggregate_draws_figures(monkeypatch, tiny_genome, make_config, tmp_path
 
     batch = run(monkeypatch, tiny_genome, config, tmp_path / "out", "--keep-traj")
     (sim,) = sim_dirs(batch)
-    sherpa(monkeypatch, "aggregate", "-s", sim, "-f", "png", "-k", tiny_genome["kmerus"])
+    sherpa(monkeypatch, "aggregate", "-s", sim, "--format", "png", "-k", tiny_genome["kmerus"])
     assert glob.glob(join(sim, "plots", "**", "*.png"), recursive=True)
 
 
@@ -494,17 +526,17 @@ def crash(monkeypatch, when, how="raise"):
 
     import sherpa.model.simulation as sm
     import sherpa.run.executor as ex
-    init = sm.Simu.__init__
+    init = sm.CellSimulation.__init__
 
     def crashing_init(self, *args, **kwargs):
         init(self, *args, **kwargs)
-        if when(kwargs["cell_id"], kwargs["dataset"]["parameters"]):
+        if when(self.cell_id, self.params):
             if how == "kill":
                 assert ex.worker_id() > 0, "would kill the test process"
                 os.kill(os.getpid(), signal.SIGKILL)
-            raise KeyError(f"test crash on cell {kwargs['cell_id']}")
+            raise KeyError(f"test crash on cell {self.cell_id}")
 
-    monkeypatch.setattr(sm.Simu, "__init__", crashing_init)
+    monkeypatch.setattr(sm.CellSimulation, "__init__", crashing_init)
 
 
 def test_compress_extract_merge_from_the_command_line(monkeypatch, tiny_genome, make_config,
@@ -536,7 +568,7 @@ def test_compress_extract_merge_from_the_command_line(monkeypatch, tiny_genome, 
     sherpa(monkeypatch, "merge", "-o", merged, "-b", batch)
     manifest = pd.read_csv(join(merged, "manifest.tsv"), sep="\t", dtype={"uid": str})
     assert manifest["uid"].tolist() == [uid]
-    assert os.path.samefile(manifest["sim_path"].iloc[0], join(batch, uid))
+    assert os.path.samefile(join(merged, manifest["sim_path"].iloc[0]), join(batch, uid))
 
 
 @pytest.mark.parametrize("workers", ["1", "3"])
@@ -612,3 +644,16 @@ def test_a_pool_that_keeps_dying_stops_the_run(monkeypatch, capsys, tiny_genome,
     assert exit_.value.code == 1
     assert completed_uids(join(tmp_path / "out", "batch")) == []
     assert "the worker pool broke 3 times: stopping" in capsys.readouterr().out
+
+
+def test_a_broken_archive_is_kept(monkeypatch, tiny_genome, make_config, tmp_path):
+    """extract unpacks the others, leaves nothing half unpacked, and ends with an error."""
+    batch = run(monkeypatch, tiny_genome, make_config(k_on=[0.6, 1.2], n_cells=1), tmp_path,
+                "grid", "-C")
+    broken, good = sorted(glob.glob(join(batch, "*.tar")))
+    with open(broken, "r+b") as fh:
+        fh.truncate(os.path.getsize(broken) // 2)
+    with pytest.raises(SystemExit):
+        sherpa(monkeypatch, "extract", "-b", batch, "-w", "1")
+    assert exists(broken) and not exists(good)
+    assert [d + ".tar" for d in sim_dirs(batch)] == [good]

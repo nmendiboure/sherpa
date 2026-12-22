@@ -10,7 +10,7 @@
 | `records/` | pooling, archiving and merging the results |
 | `plots/` | figures of a simulation |
 | `analysis/` | importance, calibration, comparison |
-| `design.py` | parameter sets of a grid or a scan |
+| `design.py` | parameters of the yaml, sets of a grid or a scan |
 | `kmerization.py` | index of the genome |
 
 | To change… | Open |
@@ -24,6 +24,10 @@
 | the sequences and bins, the donors | `model/genome.py`, `model/donor.py` |
 | what is added up over the cells | `records/totals.py` |
 | DLC, DLE, 4C of a simulation | `records/aggregate.py` |
+| the figures of a simulation | `records/figures.py`, `plots/` |
+| what is checked in the yaml | `run/prepare.py` |
+| which sets a job runs, which are done | `run/plan.py` |
+| the names of the files and folders | `records/layout.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
 
@@ -33,7 +37,15 @@ To understand the model, read in this order:
 2. `model/engine/loop.py`: the loop over time;
 3. `model/engine/events.py`: the events, in the order of the steps of model.md.
 
-In the other files, the small functions come first and the main one last.
+## How a file is laid out
+
+- A docstring says what the file is for.
+- Constants, then classes, then functions. The small functions come first, in the order they are
+  called, and the main one last: to discover a file, start from its end.
+- In a class, the public methods come first, then the private ones in the order they are called.
+- A name that starts with `_` is used only in its file.
+- One name means the same thing everywhere: `-o` is the output, `-N` the name, `-w` the workers,
+  `-b` a batch, `-s` a simulation.
 
 ## The compiled engine
 

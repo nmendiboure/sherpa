@@ -1,4 +1,4 @@
-"""Design of experiments: create_dataset in its three modes."""
+"""Design of experiments: the parameter sets of run, grid and scan."""
 
 import pandas as pd
 import pytest
@@ -17,8 +17,7 @@ def _values(datasets, *keys):
 
 
 def _uids(datasets):
-    return {design.get_unique_hashuid({k: v for k, v in d["parameters"].items()
-                                   if k not in design._UID_IGNORE_KEYS}) for d in datasets}
+    return {design.parameters_uid(d["parameters"]) for d in datasets}
 
 
 # --- small helpers -----------------------------------------------------------
@@ -35,9 +34,9 @@ def test_next_pow2(n, expected):
 
 
 def test_coherent_refuses_drop_dloops_keep_frags():
-    assert not design._coherent({"dloops_on_move": "drop", "frags_on_move": "keep"})
-    assert design._coherent({"dloops_on_move": "keep", "frags_on_move": "keep"})
-    assert design._coherent({"dloops_on_move": "drop", "frags_on_move": "drop"})
+    assert not design.coherent({"dloops_on_move": "drop", "frags_on_move": "keep"})
+    assert design.coherent({"dloops_on_move": "keep", "frags_on_move": "keep"})
+    assert design.coherent({"dloops_on_move": "drop", "frags_on_move": "drop"})
 
 
 def test_sanitize_param_casts_to_declared_type():
@@ -48,67 +47,63 @@ def test_sanitize_param_casts_to_declared_type():
     assert design._sanitize_param("not_a_param", "x") == "x"
 
 
-# --- sequential ----------------------------------------------------------------
+# --- run ----------------------------------------------------------------
 
 def test_no_variable_parameter_gives_one_dataset():
     data = _data(k_on=1.2)
-    datasets, meta = design.create_dataset(data)
-    assert datasets == [data] and meta is None
+    assert design.run_sets(data) == design.grid_sets(data) == [data]
+    assert design.scan_sets(data, 8) == ([data], None)
 
 
-def test_sequential_pairs_lists_one_to_one():
-    datasets, _ = design.create_dataset(_data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3]))
+def test_run_pairs_lists_one_to_one():
+    datasets = design.run_sets(_data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3]))
     assert _values(datasets, "k_on", "k_dloop") == [(1.0, 0.1), (2.0, 0.2), (3.0, 0.3)]
 
 
-def test_sequential_refuses_lists_of_unequal_length():
+def test_run_refuses_lists_of_unequal_length():
     with pytest.raises(ValueError, match="same length"):
-        design.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]))
+        design.run_sets(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]))
 
 
-# --- factorial -----------------------------------------------------------------
+# --- grid -----------------------------------------------------------------
 
-def test_factorial_is_the_full_grid():
-    datasets, _ = design.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]),
-                                     mode="factorial")
+def test_grid_is_the_full_grid():
+    datasets = design.grid_sets(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2, 0.3]))
     assert sorted(_values(datasets, "k_on", "k_dloop")) == [
         (k, d) for k in (1.0, 2.0) for d in (0.1, 0.2, 0.3)]
 
 
-def test_factorial_skips_incoherent_moves():
-    datasets, _ = design.create_dataset(_data(frags_on_move=["drop", "keep"],
-                                           dloops_on_move=["drop", "keep"]),
-                                     mode="factorial")
+def test_grid_skips_incoherent_moves():
+    datasets = design.grid_sets(_data(frags_on_move=["drop", "keep"],
+                                           dloops_on_move=["drop", "keep"]))
     assert ("keep", "drop") not in _values(datasets, "frags_on_move", "dloops_on_move")
     assert len(datasets) == 3
 
 
-def test_factorial_has_no_cap():
-    datasets, _ = design.create_dataset(_data(k_on=[float(i) for i in range(50)],
-                                              k_dloop=[float(i) for i in range(100)]),
-                                        mode="factorial")
+def test_grid_has_no_cap():
+    datasets = design.grid_sets(_data(k_on=[float(i) for i in range(50)],
+                                              k_dloop=[float(i) for i in range(100)]))
     assert len(datasets) == 5000
 
 
-def test_factorial_jobs_are_a_disjoint_cover():
+def test_grid_jobs_are_a_disjoint_cover():
     data = _data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3, 0.4])
-    full, _ = design.create_dataset(data, mode="factorial")
-    jobs = [_uids(design.create_dataset(data, mode="factorial",
-                                      job=k, n_jobs=3)[0]) for k in (1, 2, 3)]
+    full = design.grid_sets(data)
+    jobs = [_uids(design.grid_sets(data, k, 3)) for k in (1, 2, 3)]
     assert set.union(*jobs) == _uids(full)
     assert sum(len(p) for p in jobs) == len(full)
 
 
-# --- qmc -----------------------------------------------------------------------
+# --- scan -----------------------------------------------------------------------
 
-QMC_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
+SCAN_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
                 tau_cut=[10.0, 20.0, 30.0, 40.0])
 
 
-def test_qmc_is_pinned():
+def test_scan_is_pinned():
     """The scrambled Sobol stream decides which points a batch holds, and later jobs
     continue it block by block: a change of scipy that moves it breaks that continuity."""
-    datasets, meta = design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8)
+    datasets, meta = design.scan_sets(_data(**SCAN_DATA), 8)
     assert _values(datasets, "k_on", "k_dloop", "tau_cut") == [
         (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0), (1.0, 0.1, 40.0),
         (1.0, 0.4, 30.0), (1.5, 0.1, 10.0), (2.0, 0.3, 40.0), (0.5, 0.2, 20.0)]
@@ -116,41 +111,40 @@ def test_qmc_is_pinned():
                     "n_collisions": 0, "n_incoherent": 0}
 
 
-def test_qmc_block_is_balanced():
+def test_scan_block_is_balanced():
     """8 points on 4-level grids: every level of every parameter exactly twice."""
-    datasets, _ = design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8)
-    for key in QMC_DATA:
+    datasets, _ = design.scan_sets(_data(**SCAN_DATA), 8)
+    for key in SCAN_DATA:
         counts = pd.Series([d["parameters"][key] for d in datasets]).value_counts()
         assert sorted(counts) == [2, 2, 2, 2]
 
 
-def test_qmc_blocks_continue_the_stream():
+def test_scan_blocks_continue_the_stream():
     """Block [8, 16) holds the points a draw of 16 meets at ranks 8..15: what --job and
     `scan: block:` rely on to extend a study without redrawing it."""
     fine = [i / 1000 for i in range(1000)]          # fine grids: no snapping collision
     data = _data(k_on=fine, k_dloop=fine)
-    whole, _ = design.create_dataset(data, mode="qmc", n_points=16)
-    later, meta = design.create_dataset(data, mode="qmc", n_points=8, cursor_start=8)
+    whole, _ = design.scan_sets(data, 16)
+    later, meta = design.scan_sets(data, 8, 8)
     assert _values(later, "k_on", "k_dloop") == _values(whole, "k_on", "k_dloop")[8:]
     assert (meta["cursor_start"], meta["cursor_end"]) == (8, 16)
 
 
-def test_qmc_counts_grid_collisions():
+def test_scan_counts_grid_collisions():
     """Two levels each: 8 points fall on at most 4 grid points, each kept once."""
-    datasets, meta = design.create_dataset(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2]),
-                                           mode="qmc", n_points=8)
+    datasets, meta = design.scan_sets(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2]), 8)
     assert len(datasets) == meta["n_sets"] == 4 and meta["n_collisions"] == 4
 
 
 @pytest.mark.parametrize("n_points, match", [(6, "8"), (18000, "16384 or 32768"), (0, "power of 2")])
-def test_qmc_refuses_a_number_of_points_that_is_not_a_power_of_2(n_points, match):
+def test_scan_refuses_a_number_of_points_that_is_not_a_power_of_2(n_points, match):
     with pytest.raises(ValueError, match=match):
-        design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=n_points)
+        design.scan_sets(_data(**SCAN_DATA), n_points)
 
 
-def test_qmc_refuses_a_block_off_its_boundary():
+def test_scan_refuses_a_block_off_its_boundary():
     with pytest.raises(ValueError, match="start at a multiple of 8"):
-        design.create_dataset(_data(**QMC_DATA), mode="qmc", n_points=8, cursor_start=4)
+        design.scan_sets(_data(**SCAN_DATA), 8, 4)
 
 
 @pytest.mark.parametrize("points, block", [(8192, 0), (8192, 1), (16, 3)])
@@ -175,8 +169,3 @@ def test_jobs_cut_the_study_into_equal_balanced_blocks(points, block, n_jobs):
 def test_sobol_job_refuses_what_would_unbalance_the_study(points, block, job, n_jobs, match):
     with pytest.raises(ValueError, match=match):
         design.sobol_job(points, block, job, n_jobs)
-
-
-def test_jobs_outside_factorial_is_refused():
-    with pytest.raises(ValueError, match="factorial"):
-        design.create_dataset(_data(k_on=[1.0, 2.0]), mode="qmc", n_points=2, n_jobs=2)

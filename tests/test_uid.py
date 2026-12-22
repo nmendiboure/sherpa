@@ -11,9 +11,9 @@ def test_uid_is_pinned():
     assert design.get_unique_hashuid({"k_on": 1.2, "k_off1": 0.7, "seed_zero": 1999}) == "459e1287c23be91d"
 
 
-def test_uid_ignores_key_order_and_force_seed():
+def test_uid_ignores_key_order():
     a = design.get_unique_hashuid({"k_on": 1.2, "k_off1": 0.7})
-    b = design.get_unique_hashuid({"k_off1": 0.7, "k_on": 1.2, "force_seed": 42})
+    b = design.get_unique_hashuid({"k_off1": 0.7, "k_on": 1.2})
     assert a == b
 
 
@@ -23,7 +23,6 @@ def test_uid_depends_on_values():
 
 def test_uid_size():
     assert len(design.get_unique_hashuid({"x": 1})) == 16
-    assert len(design.get_unique_hashuid({"x": 1}, size=8)) == 8
 
 
 def test_uid_unique_within_used_set():

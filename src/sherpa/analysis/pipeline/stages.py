@@ -1,3 +1,7 @@
+"""The stages of the analyses, one class each, in the order they run: importance, or fit,
+noisefloor, jointfit, posterior, then figures. Each one reads what the previous ones wrote.
+"""
+
 from __future__ import annotations
 
 import os
@@ -194,7 +198,7 @@ class ImportanceStage(Stage):
                 what=["stats", "dloops"], reduce_fn=M.reduce_metrics,
                 items={u: dfp_i.loc[u].to_dict() for u in uids},
                 ctx={"changing": ctx.changing, "donors": ctx.donors, "n_cells": ctx.n_cells},
-                n_threads=ctx.cfg.n_threads, desc="[importance]")
+                n_workers=ctx.cfg.n_workers, desc="[importance]")
             n_drop = int(df.attrs.get("n_failed", 0))   # sims that failed to load
             df.to_csv(table_p, sep="\t", index=False)
         if not all(p in df.columns for p in ctx.changing):
@@ -261,7 +265,7 @@ class FitStage(Stage):
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                      "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
                      "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
-                n_threads=ctx.cfg.n_threads, desc="[fit]")
+                n_workers=ctx.cfg.n_workers, desc="[fit]")
             n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
             # Attach each sim's input design parameters (the θ that varies across the batch) so every
             # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
@@ -328,7 +332,7 @@ class FitStage(Stage):
             ctx={"grid4c": ctx.grid4c, "fourc_channels": ctx.fourc_channels, "n_cells": ctx.n_cells,
                  "cv": ctx.cfg.fourc_cv, "floor_frac": ctx.cfg.fourc_floor_frac,
                  "donor_neighbours": ctx.cfg.fourc_donor_neighbours},
-            n_threads=ctx.cfg.n_threads, desc="[fit 4c]")
+            n_workers=ctx.cfg.n_workers, desc="[fit 4c]")
         metrics["n_dropped_4c"] = int(f4.attrs.get("n_failed", 0))
         if not len(f4):
             bits.append("4C: no sims scored")
@@ -800,7 +804,7 @@ def _norm_pos(p, v, logp, lo, hi):
     return float(S.to_unit_scale(v, p, logp, lo, hi))
 
 
-def _emit_posterior(ctx, d, stem, accepted, logp, lo, hi, seed):
+def emit_posterior(ctx, d, stem, accepted, logp, lo, hi, seed):
     """One ABC posterior for a given acceptance set: write the raw accepted sample (corner-plot
     fodder), and -- if the set is large enough to support one -- the per-parameter posterior table
     (mode/median/q10/q90 + entropy vs its null) and the identifiability figure. Returns the
@@ -892,7 +896,7 @@ class PosteriorStage(Stage):
                 acc = m[masks[tag]].reset_index(drop=True)
                 key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
                 summary[key] = int(len(acc))
-                ents[tag] = _emit_posterior(ctx, d, f"{tag}_{donor}", acc, logp, lo, hi, seed)
+                ents[tag] = emit_posterior(ctx, d, f"{tag}_{donor}", acc, logp, lo, hi, seed)
             if ents.get("dlc") is not None and ents.get("dle") is not None:
                 self._write_preference(ctx, d, donor, ents, logp, lo, hi)
         thin = [k for k, v in summary.items() if v < int(ctx.cfg.min_accept_entropy)]
@@ -963,7 +967,7 @@ class ImportanceFiguresStage(_FiguresStage):
         imp_p = ctx.out / "importance_table.tsv"
         try:
             imp = pd.read_csv(imp_p, sep="\t")
-        except (FileNotFoundError, pd.errors.EmptyDataError):   # no stage output, or an old header-less one
+        except FileNotFoundError:               # no stage output
             imp = None
         if imp is not None and not imp.empty:                    # too few sims: nothing to draw
             D["imp"] = imp
@@ -1085,7 +1089,7 @@ class CalibrationFiguresStage(_FiguresStage):
                 if xc not in m:
                     return None
                 raw = np.asarray(m[xc], float)
-                f.update(xc=xc, curve=SC._smooth(raw, k), raw=raw if k > 0 else None)
+                f.update(xc=xc, curve=SC.smooth(raw, k), raw=raw if k > 0 else None)
             elif tag == "dle":
                 c = (sim.ecdf or {}).get(f"{donor}_t_1st_dext")
                 if c is None:

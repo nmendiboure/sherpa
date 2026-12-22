@@ -1,3 +1,6 @@
+"""The figures of `sherpa importance` and `sherpa calibrate`. render_all draws them; the list of
+those that go in each folder is here, the drawing in behaviour, calibration and posterior.
+"""
 
 from __future__ import annotations
 

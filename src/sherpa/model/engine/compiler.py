@@ -25,11 +25,11 @@ from numba.core import config
 ENGINE = Path(__file__).parent
 
 
-def signature(folder: Path = ENGINE) -> str:
+def signature() -> str:
     """Changes with any file of the engine, and with what else changes the machine code."""
     h = hashlib.sha256()
     h.update(f"{numba.__version__} {np.__version__} {config.BOUNDSCHECK}".encode())
-    for path in sorted(folder.glob("*.py")):
+    for path in sorted(ENGINE.glob("*.py")):
         h.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return h.hexdigest()[:16]
 

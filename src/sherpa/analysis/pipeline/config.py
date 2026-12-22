@@ -1,3 +1,5 @@
+"""The settings of `sherpa importance` and `sherpa calibrate`."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -43,7 +45,7 @@ class AnalysisConfig:
 
     # --- reproducibility ---
     seed: int = 42                          # master seed; each stage uses seed + its index
-    n_threads: int = 8                      # worker processes; <=1 => fully serial & PyCharm-debuggable
+    n_workers: int = 1                      # worker processes; 1 = all in this process (breakpoints work)
     explain: bool = False                   # importance stage: also write SHAP + 2-way PDP deep-dives (slower)
 
     # --- scoring ---
@@ -65,7 +67,7 @@ class AnalysisConfig:
     #   not fitted per sim. (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
 
     k_smoothing: Optional[int] = None
-    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring (score._smooth;
+    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring (score.smooth;
     #   0 = the raw curve). Denoises the stochastic curve; depends only on the curve, so the score
     #   stays batch-independent. None = the value the calibration folder recorded, else
     #   DLC_SMOOTHING_K: orchestrator.resolve_calibration settles it before any stage reads it.
@@ -185,7 +187,5 @@ class AnalysisConfig:
         return int(self.seed) + int(zlib.crc32(str(stage_name).encode()) % 100_000)
 
     def rf_n_jobs(self) -> int:
-        """Force single-process forests when the run is serial, so `-t 1` is genuinely
-        steppable in PyCharm/pydev (sklearn's n_jobs is a second parallel axis that would
-        otherwise fork-join under the debugger). Mirrors how KFold(shuffle=True) is baked in."""
-        return 1 if int(self.n_threads) <= 1 else int(self.n_threads)
+        """Processes of the random forests: 1 with `-w 1`, so that a debugger can follow."""
+        return max(1, int(self.n_workers))

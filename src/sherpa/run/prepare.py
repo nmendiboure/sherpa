@@ -1,30 +1,48 @@
 """Everything a run needs before its first cell: parameters, genome, kmerus, filament, donors.
+
+prepare_inputs, at the end, does it all. The checks before it refuse a wrong yaml here, once,
+instead of in every cell.
 """
 
 import os
 import re
 import shutil
-from datetime import datetime
-from os.path import join
+from os.path import basename, join
+from typing import NamedTuple
 
 import numpy as np
 import yaml
 
-import sherpa.design as dsg
+import sherpa.design as design
 import sherpa.kmerization as km
 import sherpa.model.donor as dn
 import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
-from sherpa.design import _coherent
 from sherpa.model.engine.bridge import to_inputs
 
 
-def _require(path: str) -> None:
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"File not found: {path}")
+PLOT_FORMATS = ("pdf", "png", "svg", "jpeg", "tiff", "eps")
 
 
+class Inputs(NamedTuple):
+    """What every cell of a batch shares."""
+
+    yaml_data: dict
+    kmerus_path: str
+    genome: gn.Genome
+    filament: fl.Filament
+    donors: list[dn.Donor]
+    batch_dir: str
+
+
+def _log(tag: str, message: str) -> None:
+    print(f"[CMD] :: [{tag:<5}] : {message}", flush=True)
+
+
+# ----------------------------------------------------------------------
+# The yaml
+# ----------------------------------------------------------------------
 def _override_n_cells(yaml_data: dict, cells: int, batch_yaml: str) -> None:
     """--cells: run `cells` cells per simulation instead of the yaml's n_cells. The copy of the
     yaml in the batch says so too, comments kept. n_cells is not part of the uid."""
@@ -39,209 +57,143 @@ def _override_n_cells(yaml_data: dict, cells: int, batch_yaml: str) -> None:
         raise ValueError(f"no n_cells line in {batch_yaml}")
     with open(batch_yaml, "w", encoding="utf-8") as fh:
         fh.write(text)
-    print(f"[CMD] :: [INFO ] : --cells: {cells} cells per simulation instead of the yaml's",
-          flush=True)
+    _log("INFO", f"--cells: {cells} cells per simulation instead of the yaml's")
 
 
-def prepare_simulation_data(args):
-    """Common setup for the run, scan and profile commands."""
-    now = datetime.now()
-    current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
+def _check_keys(yaml_data: dict) -> None:
+    """Every parameter is given, none is unknown: a misspelt one would be ignored."""
+    given, known = set(yaml_data["parameters"]), set(design.PARAM_TYPES) - set(design.COMPUTED_PARAMS)
+    problems = [f"{what}: {', '.join(sorted(keys))}"
+                for what, keys in (("missing", known - given), ("unknown", given - known)) if keys]
+    if problems:
+        raise ValueError(f"parameters of the yaml, {'; '.join(problems)}. "
+                         f"They are all described in docs/parameters.md.")
+    if yaml_data["plots"]["format"] not in PLOT_FORMATS:
+        raise ValueError(f"plots: format: must be one of {', '.join(PLOT_FORMATS)}, "
+                         f"got {yaml_data['plots']['format']!r}")
 
-    path_to_yaml   = str(args.yaml)
-    path_to_fasta  = str(args.fasta)
-    path_to_kmerus = str(args.kmerus)
-    path_to_outdir = str(args.outdir)
-    path_to_tmpdir = getattr(args, "tmpdir", None)
-    batch_name      = getattr(args, "name", None)
-    if batch_name:
-        path_to_batch = join(path_to_outdir, batch_name)
-    else:
-        path_to_batch = join(path_to_outdir, current_time)
 
-    _require(path_to_yaml)
-    _require(path_to_fasta)
-    _require(path_to_kmerus)
-    os.makedirs(path_to_batch, exist_ok=True)
-    shutil.copy(path_to_yaml, path_to_batch)
-
-    with open(path_to_yaml, encoding="utf-8") as yaml_file:
-        yaml_data = yaml.safe_load(yaml_file)
-
-    cells = getattr(args, "cells", None)
-    if cells is not None:
-        _override_n_cells(yaml_data, cells, join(path_to_batch, os.path.basename(path_to_yaml)))
-
-    kmerus: km.Kmerus = km.Kmerus(path_to_kmerus)
-    ksize = kmerus.ksize
-    binning = kmerus.bin_size
-    print("[CMD] :: [INFO ] : K-mer size:", ksize, flush=True)
-    print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
-    if km.sha1_file(path_to_fasta) != kmerus.meta["fasta"]["sha1"]:
-        print(f"[CMD] :: [WARN ] : {path_to_fasta} differs from the fasta the kmerus was built on "
-              f"({kmerus.meta['fasta']['file']})", flush=True)
-
-    hicmap: np.ndarray = kmerus.hic
-    chr_bins: list[str] = kmerus.chr_bins
-    zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
-
-    # Creating genome — use cooler bins directly so indices match the kmer/hic matrices
-    genome: gn.Genome = gn.Genome(
-        fasta_path=path_to_fasta,
-        binsize=binning,
-        blacklist_idx=zero_contacts_bins,
-        chr_bins=chr_bins,
-    )
-
-    # Creating filament
-    flt_conf                = yaml_data["filament"]
-    flt_name, flt_sequence  = flt_conf["name"], flt_conf["sequence"]
-    dsb_chr, dsb_pos        = flt_conf["dsb_pos"].split(":")
-    dsb_bin                 = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
-    dsb_bin_idx             = genome.bins_to_idx[dsb_bin]
-
-    params                  = yaml_data["parameters"]
-
-    # Yamls written up to 1.2.1 have no k_off2, and say l_mid for l_ref and reject_stringency_S
-    # for s_mm: refuse them here, not in every cell.
-    missing = [k for k in ("k_off2", "l_ref", "s_mm") if k not in params]
-    if missing:
-        raise ValueError(
-            f"{' and '.join(missing)} missing from the yaml: D-loop reversal has its own rate, "
-            "k_off2, at the matched length l_ref (formerly l_mid), and no longer follows k_dext; "
-            "s_mm (formerly reject_stringency_S) is its factor per mismatch. "
-            "k_off2 = k_dext with l_ref = the old l_mid gives the rates of 1.2.1."
-        )
-
-    # ------------------------------------------------------------------
-    # Time grid. build_time_grid resolves capture_every from either
-    # capture_every_min (preferred) or capture_every (legacy steps),
-    # raises if both are present and inconsistent, and snaps n_timepoints
-    # to a multiple of capture_every. We echo all derived values back into
-    # params so parameters_space.tsv / aggregate / plots see concrete ints.
-    # ------------------------------------------------------------------
-    time_grid               = kn.build_time_grid(params)
-    n_timepoints            = time_grid.n_timepoints
-    capture_every           = time_grid.capture_every
-    params["n_timepoints"]      = n_timepoints
-    params["capture_every"]     = capture_every
-    params["capture_every_min"] = capture_every * time_grid.dt_minutes
-
-    kmer_spacing            = params["kmer_spacing"]
-    hic_epsilon             = params["hic_epsilon"]
-
-    print(
-        f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}"
-        f" (eff={time_grid.effective_n_hours:.4f}), "
-        f"dt={time_grid.dt_seconds}s ({time_grid.dt_minutes:.4f} min), "
-        f"n_timepoints={n_timepoints}, "
-        f"capture_every={capture_every} steps "
-        f"(= {params['capture_every_min']:.2f} min)",
-        flush=True,
-    )
-
-    # Calibration diagnostics: emitted once here, not per Simu,
-    # to keep the logs readable. Elongation has no rate (a fragment jumps
-    # to its wall), so there is no per-step Bernoulli to check. For Sobol sweeps where a rate is a
-    # list, we diagnose the worst-case value to catch grid boundaries.
-    def _worst_case(v):
-        if isinstance(v, list):
-            return max(float(x) for x in v) if v else 0.0
-        return float(v)
-
-    for key, levels in dsg.CATEGORICAL_LEVELS.items():
-        vals = params.get(key)
-        vals = vals if isinstance(vals, list) else [vals]
-        bad = [v for v in vals if str(v).strip().lower() not in levels]
+def _check_moves(params: dict) -> None:
+    """Refuse an unknown value of a categorical parameter, and a pair the model refuses."""
+    for key, levels in design.CATEGORICAL_LEVELS.items():
+        values = params[key] if isinstance(params[key], list) else [params[key]]
+        bad = [v for v in values if v not in levels]
         if bad:
             raise ValueError(f"{key} must be one of {list(levels)}, got {bad}.")
-    fixed_move = {k: str(params[k]).strip().lower() for k in ("frags_on_move", "dloops_on_move")
-                  if k in params and not isinstance(params[k], list)}
-    if len(fixed_move) == 2 and not _coherent(fixed_move):
+    if not design.coherent(params):
         raise ValueError(
             "dloops_on_move: drop with frags_on_move: keep would let the fragments "
             "survive a jump that the D-loops, more stable, do not. Keep the D-loops "
-            "too, or drop the fragments. (In a sweep, such points are skipped.)"
+            "too, or drop the fragments. (In a grid or a scan, such sets are skipped.)"
         )
 
-    bernoulli_rates: dict[str, float] = {
-        k: _worst_case(params[k])
-        for k in ("k_on", "k_off1",
-                  "k_dloop", "k_jump1_max", "k_jump2", "k_dext", "k_clip", "k_stop")
-        if k in params
-    }
-    # koff2 is fastest on the shortest clean joint (l_commit matched nt).
-    if all(k in params for k in ("k_off2", "l_commit", "l_ref", "l_half")):
-        def _lowest(v):
-            return min(float(x) for x in v) if isinstance(v, list) else float(v)
-        bernoulli_rates["koff2(l_commit)"] = (
-            _worst_case(params["k_off2"])
-            * 2.0 ** ((_worst_case(params["l_ref"]) - _lowest(params["l_commit"]))
-                      / _lowest(params["l_half"]))
-        )
-    # strict_rates (YAML, default False): when True a "severe" tau-leaping
-    # bias (mu >= 0.5) raises here and aborts the run at setup instead of
-    # silently producing >20%-biased trajectories. Recommended for sweeps.
-    strict_rates = bool(params.get("strict_rates", False))
-    time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
 
-    # Filament onset (t_cut ~ Exp(tau_cut), then a resection front that
-    # exposes the tract from its 3' end at v_resec) and the opening of the
-    # cis confinement. A non-positive tau makes the exponential degenerate;
-    # a tract still unresected at the horizon silently yields a run where
-    # most of it never searches rather than an error.
-    def _extremes(v):
-        vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
-        return min(vals), max(vals)
+def _set_time_grid(params: dict) -> kn.TimeGrid:
+    """Write the number of steps and the recording stride among the parameters: the tables,
+    the aggregation and the figures read them there."""
+    grid = kn.build_time_grid(params)
+    params["n_timepoints"] = grid.n_timepoints
+    params["capture_every"] = grid.capture_every
+    params["capture_every_min"] = grid.capture_every * grid.dt_minutes
+    _log("INFO", f"Time grid -> n_hours={grid.n_hours} (eff={grid.effective_n_hours:.4f}), "
+                 f"dt={grid.dt_seconds}s ({grid.dt_minutes:.4f} min), "
+                 f"n_timepoints={grid.n_timepoints}, capture_every={grid.capture_every} steps "
+                 f"(= {params['capture_every_min']:.2f} min)")
+    return grid
 
-    cut_tau_lo, cut_tau_hi = _extremes(params["tau_cut"])
-    resec_lo, _            = _extremes(params["v_resec"])
-    tau_open_lo, _         = _extremes(params["tau_open"])
-    if cut_tau_lo <= 0.0 or resec_lo <= 0.0:
-        raise ValueError(
-            f"tau_cut ({params['tau_cut']} min) and v_resec "
-            f"({params['v_resec']} nt/min) must be > 0."
-        )
-    if tau_open_lo <= 0.0:
-        raise ValueError(
-            f"tau_open ({params['tau_open']}) must be > 0 min. It is the "
-            f"Hill midpoint of the cis-confinement gate; 0 would divide by "
-            f"zero at t = t_cut. To disable the gate, set it very small."
-        )
-    horizon_min = float(params["n_hours"]) * 60.0
-    # Mean time to a fully resected tract = mean(t_cut) + size/v_resec; tau
-    # IS the mean of an exponential. flt_sequence is in scope here (read
-    # from the YAML above).
-    resected_avg_hi = cut_tau_hi + len(flt_sequence) / resec_lo
-    if resected_avg_hi >= horizon_min:
-        print(
-            f"[PRP] :: [WARN ] : mean full resection ({resected_avg_hi:.0f} min = "
-            f"tau_cut {cut_tau_hi:.0f} + {len(flt_sequence)}nt / v_resec "
-            f"{resec_lo:.0f}) >= the {horizon_min:.0f} min horizon: most cells "
-            f"never expose the whole filament.",
-            flush=True,
-        )
 
-    filament: fl.Filament = fl.Filament(
-        name=flt_name,
-        sequence=flt_sequence,
-        ksize=ksize,
-        kmer_spacing=kmer_spacing,
-    )
+def _extremes(value) -> tuple[float, float]:
+    """(lowest, highest) of a parameter, given as one value or a list."""
+    values = [float(v) for v in value] if isinstance(value, list) else [float(value)]
+    return min(values), max(values)
 
-    filament.setup_shared_data(
-        kmerus=kmerus,
-        hicmap=hicmap,
-        dsb_bin_id=dsb_bin_idx,
-        hic_epsilon=hic_epsilon
-    )
 
-    # Creating donor(s)
-    donors: list[dn.Donor] = [dn.make_donor(i, conf, genome, ksize)
-                              for i, conf in enumerate(yaml_data["donors"])]
-    # Which donor each (site, locus) pair lands in, read once for the whole run
+def _check_rates(params: dict, grid: kn.TimeGrid) -> None:
+    """Warn when a rate, at its highest, is too fast for the time step. Elongation has no rate:
+    a fragment jumps to its wall."""
+    rates = {k: _extremes(params[k])[1] for k in ("k_on", "k_off1", "k_dloop", "k_jump1_max",
+                                                  "k_jump2", "k_dext", "k_clip", "k_stop")}
+    # koff2 is fastest on the shortest joint, l_commit matched nt
+    lengths = _extremes(params["l_ref"])[1] - _extremes(params["l_commit"])[0]
+    rates["koff2(l_commit)"] = (_extremes(params["k_off2"])[1]
+                                * 2.0 ** (lengths / _extremes(params["l_half"])[0]))
+    grid.warn_fast_rates(rates)
+
+
+def _check_onset(params: dict, filament_size: int) -> None:
+    """The cut (tau_cut), the resection (v_resec) and the opening of the search (tau_open).
+    Warn when most cells would never expose the whole filament."""
+    slowest_cut = _extremes(params["tau_cut"])[1]
+    slowest_resection = _extremes(params["v_resec"])[0]
+    if _extremes(params["tau_cut"])[0] <= 0.0 or slowest_resection <= 0.0:
+        raise ValueError(f"tau_cut ({params['tau_cut']} min) and v_resec "
+                         f"({params['v_resec']} nt/min) must be > 0.")
+    if _extremes(params["tau_open"])[0] <= 0.0:
+        raise ValueError(f"tau_open ({params['tau_open']}) must be > 0 min. To open the search "
+                         f"from the start, set it very small.")
+    horizon = float(params["n_hours"]) * 60.0
+    resected = slowest_cut + filament_size / slowest_resection
+    if resected >= horizon:
+        _log("WARN", f"mean full resection ({resected:.0f} min = tau_cut {slowest_cut:.0f} + "
+                     f"{filament_size}nt / v_resec {slowest_resection:.0f}) >= the {horizon:.0f} min "
+                     f"horizon: most cells never expose the whole filament.")
+
+
+# ----------------------------------------------------------------------
+# The genome and the filament
+# ----------------------------------------------------------------------
+def _load_genome(fasta: str, kmerus: km.Kmerus) -> gn.Genome:
+    """The genome, on the bins of the kmerus. The bins without any contact are blacklisted."""
+    if km.sha1_file(fasta) != kmerus.meta["fasta"]["sha1"]:
+        _log("WARN", f"{fasta} differs from the fasta the kmerus was built on "
+                     f"({kmerus.meta['fasta']['file']})")
+    no_contact = list(np.where(np.all(kmerus.hic == 0., axis=0))[0])
+    return gn.Genome(fasta_path=fasta, binsize=kmerus.bin_size, blacklist_idx=no_contact,
+                     chr_bins=kmerus.chr_bins)
+
+
+def _make_filament(yaml_data: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.Filament:
+    conf, params = yaml_data["filament"], yaml_data["parameters"]
+    chrom, pos = conf["dsb_pos"].split(":")
+    dsb_bin = f"{chrom}:{int(pos) // kmerus.bin_size * kmerus.bin_size}"
+    filament = fl.Filament(name=conf["name"], sequence=conf["sequence"], ksize=kmerus.ksize,
+                           kmer_spacing=params["kmer_spacing"])
+    filament.setup_shared_data(kmerus=kmerus, hicmap=kmerus.hic,
+                               dsb_bin_id=genome.bins_to_idx[dsb_bin],
+                               hic_epsilon=params["hic_epsilon"])
+    _log("INFO", f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+    return filament
+
+
+# ----------------------------------------------------------------------
+# All of it
+# ----------------------------------------------------------------------
+def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
+                   cells: int | None = None) -> Inputs:
+    """Create the batch folder with its copy of the yaml, check the parameters and build what the
+    cells share. `cells` replaces the yaml's n_cells."""
+    os.makedirs(batch_dir, exist_ok=True)
+    shutil.copy(yaml_path, batch_dir)
+    with open(yaml_path, encoding="utf-8") as fh:
+        yaml_data = yaml.safe_load(fh)
+    if cells is not None:
+        _override_n_cells(yaml_data, cells, join(batch_dir, basename(yaml_path)))
+
+    params = yaml_data["parameters"]
+    _check_keys(yaml_data)
+    _check_moves(params)
+    grid = _set_time_grid(params)
+    _check_rates(params, grid)
+    _check_onset(params, len(yaml_data["filament"]["sequence"]))
+
+    kmerus = km.Kmerus(kmerus_path)
+    _log("INFO", f"K-mers of {kmerus.ksize} nt, bins of {kmerus.bin_size} bp")
+    genome = _load_genome(fasta, kmerus)
+    filament = _make_filament(yaml_data, kmerus, genome)
+    genome.set_intra_bins(filament.dsb_bin_id)
+    donors = [dn.make_donor(i, conf, genome, kmerus.ksize)
+              for i, conf in enumerate(yaml_data["donors"])]
+    # which donor each (site, locus) pair lands in, read once for the whole run
     filament.bind_donors(donors, genome.bins_names)
     filament.engine_inputs = to_inputs(filament, genome)
-
-    print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
-    return yaml_data, genome, filament, donors, ksize, binning, path_to_batch, path_to_tmpdir
+    return Inputs(yaml_data, kmerus_path, genome, filament, donors, batch_dir)

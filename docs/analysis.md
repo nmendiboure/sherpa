@@ -23,7 +23,7 @@ Results: `<batch>/importance/`.
 ## Calibration
 
 ```bash
-sherpa calibrate -b outputs/scan/Lys2_LY_merged -n DLC_DLE_AP --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv" --dle "resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
+sherpa calibrate -b outputs/scan/Lys2_LY_merged -N DLC_DLE_AP --dlc "resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv" --dle "resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv"
 ```
 
 Each parameter set gets a distance to the measured curves:
@@ -47,11 +47,11 @@ Results: `<batch>/calib-<NAME>/`, one folder per stage.
 
 | Option | Role |
 |---|---|
-| `-n NAME` | name of the calibration |
+| `-N NAME` | name of the calibration |
 | `--dlc`, `--dle` | measured DLC, measured DLE |
 | `--4c2h`, `--4c4h` | measured 4C at 2 h and 4 h |
 | `--sem` | use the standard error instead of the standard deviation |
-| `-s figures --recompute` | redraw the figures only |
+| `--stages figures --recompute` | redraw the figures only |
 
 A curve measured once (the CAN1 curves) has no error bar: it can be drawn, not fitted alone.
 
@@ -67,7 +67,7 @@ how much the accepted range shrinks from one scan to the next.
 ## Combining several constructs
 
 ```bash
-sherpa combine -o outputs/combine -n L_LY_JS -c outputs/scan/Lys2_L/calib-DLC_JS -c outputs/scan/Lys2_LY/calib-DLC_JS
+sherpa combine -o outputs/combine -N L_LY_JS -c outputs/scan/Lys2_L/calib-DLC_JS -c outputs/scan/Lys2_LY/calib-DLC_JS
 ```
 
 Calibrate each construct first. `combine` keeps the parameter sets accepted by all of them. It
@@ -78,6 +78,9 @@ works on the yamls of `config/scan/`, which simulate the same sets.
 ```bash
 python src/sherpa/analysis/sweep/Lys2_LY__k_on__k_off1/main.py -b outputs/grid/Lys2_LY__k_on__k_off1
 ```
+
+The results are read as they are, extracted or still in `.tar`. The figures go to `<batch>/sweep/`,
+or to `-o`; `-h` lists the other options.
 
 | Script of `src/sherpa/analysis/sweep/` | Shows |
 |---|---|

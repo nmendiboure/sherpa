@@ -1,13 +1,13 @@
+"""The numbers the text quotes from the k_on x k_off1 grid."""
+
 from __future__ import annotations
 
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from sherpa.analysis.sweep import common as C
 
-import loader as LD
 
 
 def _envelope(df, key, metric="P__t_1st_dext", n=12):
@@ -23,7 +23,7 @@ def _speed_range(df, x, y, tcol, pcol, n_levels=7, min_p=0.10):
     d.loc[d[pcol] < min_p, tcol] = np.nan
     curves = [d[np.isclose(d[y], lv)].groupby(x)[tcol].median().sort_index()
               .rolling(3, center=True, min_periods=1).median()
-              for lv in LD.levels(np.sort(d[y].dropna().unique()), n_levels)]
+              for lv in C.levels(np.sort(d[y].dropna().unique()), n_levels)]
     v = pd.concat(curves).dropna() / 60.0
     return float(v.max()), float(v.min())
 
@@ -193,27 +193,3 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
 
 def write(df, x, y, n_cells, outdir, ref=None, best=None, observables=("dlc", "dle")):
     return table(df, x, y, n_cells, ref=ref, best=best, observables=observables).write(outdir)
-
-
-def main(argv=None):
-    """Rebuild the summary from an existing sampling_table.tsv, without re-reading any tar."""
-    import argparse
-    from main import add_derived, X, Y
-
-    ap = argparse.ArgumentParser(description="numbers quoted from the kon/koff1 sweep")
-    ap.add_argument("table", help="sampling_table.tsv written by the sweep")
-    ap.add_argument("-j", "--jointfit", default=None, help="jointfit_best.tsv, for the 4E rows")
-    ap.add_argument("-o", "--out", default=None, help="output dir (default: next to the table)")
-    ap.add_argument("-n", "--n-cells", type=int, default=4000)
-    a = ap.parse_args(argv)
-
-    df = add_derived(pd.read_csv(a.table, sep="\t"), a.n_cells)
-    best = pd.read_csv(a.jointfit, sep="\t") if a.jointfit else None
-    out = Path(a.out) if a.out else Path(a.table).parent
-    p, t = write(df, X, Y, a.n_cells, out, best=best)
-    print(f"[kon] {len(t)} quoted numbers -> {p}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
