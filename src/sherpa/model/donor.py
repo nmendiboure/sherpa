@@ -17,7 +17,7 @@ class Donor(NamedTuple):
     strand: int
     start: int               # on its own strand
     end: int
-    bins: list[int]          # start of the Hi-C bins that hold its two ends
+    bins: list[int]          # start of the Hi-C bins it lies in
     bins_str: list[str]      # the same bins, as "<chr>:<start>"
 
 
@@ -30,7 +30,7 @@ def make_donor(id: int, conf: dict, genome: Genome, ksize: int) -> Donor:
     if strand == 1:
         ends = [genome.chr_sizes[chr_] - pos - ksize for pos in ends]
 
-    # dict.fromkeys: one bin only if both ends share it, order kept
-    bins = list(dict.fromkeys(pos // genome.binsize * genome.binsize for pos in ends))
+    first, last = sorted(pos // genome.binsize for pos in ends)
+    bins = [i * genome.binsize for i in range(first, last + 1)]
     return Donor(id=id, name=conf["name"], chr=chr_, strand=strand, start=start, end=end,
                  bins=bins, bins_str=[f"{chr_}:{b}" for b in bins])

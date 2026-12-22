@@ -84,23 +84,20 @@ class PairTable:
     def bind_donors(self, donors: list[dn.Donor], bins_names: list[str]) -> None:
         """Which donor each pair lands in, once.
 
-        Whether a locus belongs to a donor depends only on the pair (chromosome and bin of
-        its locus, strand, start), so it is read here for all pairs rather than at every
-        association. The first matching donor in list order wins.
+        Whether a locus belongs to a donor depends only on the pair (chromosome, strand and
+        start of its locus), so it is read here for all pairs rather than at every association.
+        The first matching donor in list order wins.
         """
         counts = np.diff(self.bin_ptr)
         pair_bin = np.repeat(np.arange(len(counts)), counts)
         bin_chr = np.array([int(b[:b.index(":")]) for b in bins_names], dtype=np.int64)
-        bin_start = np.array([int(b[b.index(":") + 1:]) for b in bins_names], dtype=np.int64)
         chrom = bin_chr[pair_bin]
-        start = bin_start[pair_bin]
 
         if len(donors) > 127:
             raise ValueError(f"{len(donors)} donors: the pair table stores donor ids on int8.")
         donor_of = np.full(len(self.pos), -1, dtype=np.int8)
         for donor in donors:
             hit = ((donor_of < 0) & (chrom == donor.chr) & (self.strand == donor.strand)
-                   & np.isin(start, donor.bins) & (self.pos >= donor.start)
-                   & (self.pos <= donor.end))
+                   & (self.pos >= donor.start) & (self.pos <= donor.end))
             donor_of[hit] = donor.id
         self.donor = donor_of

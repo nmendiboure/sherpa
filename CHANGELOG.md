@@ -187,6 +187,9 @@ fragments (`false`, `false` in 1.1).
 | the first extension ends the run | the search goes on, stopped after the first extension at `k_stop` |
 | DLC = D-loop length / 500, capped at 1 | DLC = `1 − exp(−L / xc)` for several crosslink spacings xc |
 
+With bins of 1 kb, the middle of a donor longer than two bins was counted as off-target: half of LYS2.
+The cells do not change, only what is counted on the donor. Bins of 5 kb were right.
+
 ### Outputs
 
 | 1.0 | 1.2.0 |
