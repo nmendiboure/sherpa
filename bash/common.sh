@@ -86,12 +86,11 @@ sherpa_check_jobs() {
     esac
 }
 
-sherpa_conda() {
-    command -v sherpa >/dev/null 2>&1 && return
-    local root=${CONDA_ROOT:-$(conda info --base 2>/dev/null || echo "$HOME/miniforge3")}
+# The environment: .venv, made by `uv sync`, on every machine.
+sherpa_env() {
+    [ -x "$SHERPA_SRC/.venv/bin/sherpa" ] || die "no .venv in $SHERPA_SRC: run uv sync there"
     # shellcheck source=/dev/null
-    source "$root/etc/profile.d/conda.sh"
-    conda activate "${CONDA_ENV:-sherpa_env}"
+    source "$SHERPA_SRC/.venv/bin/activate"
 }
 
 # One Slurm job: the yaml, or job K of N.
@@ -137,7 +136,7 @@ sherpa_job() {
 
     # one thread per worker: the workers already fill the cores
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_MAX_THREADS=1
-    sherpa_conda
+    sherpa_env
 
     echo "[$(date)] $COMMAND $k/$N_JOBS on $(hostname), ${SLURM_CPUS_PER_TASK:-?} workers"
     echo "          yaml   $YAML"

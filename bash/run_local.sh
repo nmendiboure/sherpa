@@ -22,7 +22,7 @@ if [ -n "${1:-}" ]; then YAML=$1; fi
 BIN=${2:-5kb}
 sherpa_setup
 [ -f "$SHERPA_SRC/$HIC_MAP" ] || die "no Hi-C map: run bash/unpack_resources.sh first"
-sherpa_conda
+sherpa_env
 
 if [ ! -d "$KMERUS" ]; then
     sherpa kmerize --binning "$BIN" -f "$FASTA" -m "$SHERPA_SRC/$HIC_MAP" -o "$SHERPA_SRC/resources/kmerus"

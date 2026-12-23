@@ -107,7 +107,7 @@ where Arial is not installed. The PDFs keep their text as text, so it can be edi
 ## Tests
 
 ```bash
-pip install -e ".[test]"
+uv sync --extra test
 ```
 
 ```bash

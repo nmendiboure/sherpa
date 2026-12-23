@@ -26,7 +26,7 @@ simulates this search in budding yeast, cell by cell, from the break to the exte
 
 ## Installation
 
-You need Linux or macOS, [Miniforge](https://github.com/conda-forge/miniforge) and `7z`
+You need Linux or macOS, [uv](https://docs.astral.sh/uv/getting-started/installation/) and `7z`
 (`sudo apt install p7zip-full` or `brew install p7zip`).
 
 ```bash
@@ -34,11 +34,14 @@ git clone https://github.com/nmendiboure/sherpa.git
 ```
 
 ```bash
-cd sherpa && mamba env create -f environment.yml
+cd sherpa && uv sync
 ```
 
+`uv sync` installs Python 3.14 and the exact versions of `uv.lock` in `.venv/`. The scripts of `bash/`
+find it by themselves; to type `sherpa` commands, activate it:
+
 ```bash
-mamba activate sherpa_env && pip install -e .
+source .venv/bin/activate
 ```
 
 Unpack the genomes and the Hi-C map:

@@ -89,7 +89,11 @@ PyCharm, a launcher needs *Emulate terminal in output console*: those of `.run/`
 
 A large grid or scan is cut into **jobs**. Each job takes one node and uses all its cores.
 
-Install SHERPA on the cluster as on your machine ([README](../README.md)), and index the genome.
+Install SHERPA on the cluster as on your machine ([README](../README.md)), and index the genome. uv
+needs no administrator rights: it installs in your home.
+
+Run `uv sync` where there is internet, usually the login node: the jobs only activate `.venv` and
+download nothing. If the home has a small quota, set `UV_CACHE_DIR` to a larger storage before.
 Then write the paths of the cluster once:
 
 ```bash
@@ -99,7 +103,6 @@ cp bash/site.example.sh bash/site.sh
 | Line of `bash/site.sh` | Role |
 |---|---|
 | `OUTDIR` | where the results go |
-| `CONDA_ROOT`, `CONDA_ENV` | conda and its environment |
 | `SBATCH_ACCOUNT` | Slurm account, if the cluster needs one |
 
 Submit:

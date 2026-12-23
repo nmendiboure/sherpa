@@ -3,7 +3,7 @@
 ## 2.0.0
 
 The same model, a new code: about 10 times faster, and nothing kept to read older results.
-**Install again (`pip install -e .`), rebuild the kmerus, simulate again.**
+**Install again (`uv sync`), rebuild the kmerus, simulate again.**
 
 ### A compiled engine
 
@@ -24,6 +24,12 @@ and its parameters do not change.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
 
 How it works: [docs/development.md](docs/development.md).
+
+### Installation
+
+[uv](https://docs.astral.sh/uv/) replaces conda: `uv sync` installs Python and the versions of `uv.lock`
+in `.venv/`. The dependencies are now in `pyproject.toml`; `requirements.txt` and
+`environment.yml` are gone. The scripts of `bash/` activate `.venv`, on a machine as on a cluster.
 
 ### Commands
 

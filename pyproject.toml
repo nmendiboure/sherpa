@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sherpa"
 description = "Stochastic Homology Exploration and Recognition Pathway Analysis"
-dynamic = ["dependencies", "version"]
+dynamic = ["version"]
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -22,7 +22,21 @@ classifiers = [
     "Operating System :: Unix",
     "Operating System :: MacOS"
 ]
-requires-python = "~=3.14"
+requires-python = ">=3.14"
+dependencies = [
+    "biopython==1.88",
+    "cooler==0.12.1",
+    "matplotlib==3.11.2",
+    "numba==0.68.1",
+    "numpy==2.5.5",
+    "pandas==3.1.2",
+    "pyyaml==6.0.4",
+    "scikit-learn==1.10.0",
+    "scipy==1.18.1",
+    "shap==0.54.1",
+    "threadpoolctl==3.8.0",
+    "tqdm==4.70.1",
+]
 
 [project.urls]
 Homepage = "https://github.com/nmendiboure/sherpa"
@@ -46,4 +60,9 @@ pythonpath = ["src", "tests"]
 
 [tool.setuptools.dynamic]
 version = {attr = "sherpa.__version__"}
-dependencies = {file = "requirements.txt"}
+
+[tool.uv]
+# uv.lock covers the systems SHERPA runs on
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
+# the version is read in the code: install again when it changes
+cache-keys = [{file = "pyproject.toml"}, {file = "src/sherpa/__init__.py"}]

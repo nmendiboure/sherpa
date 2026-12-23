@@ -5,9 +5,5 @@
 # Outputs: large storage on a cluster (default: outputs/ in the clone).
 # OUTDIR=/<large storage>/sherpa-outputs
 
-# Conda (default: `conda info --base`, else ~/miniforge3) and the environment.
-# CONDA_ROOT=$HOME/miniforge3
-# CONDA_ENV=sherpa_env
-
 # Slurm account, when the cluster asks for one (IFB: the project name).
 # export SBATCH_ACCOUNT=<project>

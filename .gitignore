@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *.so
 
-# Packaging (pip install -e ., python -m build)
+# Packaging (uv sync, uv build)
 build/
 dist/
 *.egg-info/
