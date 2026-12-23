@@ -5,9 +5,7 @@ into Results, save them, draw them (figures.py). It runs in one process, except 
 `sherpa run -A` queues it on its workers once the last cell of a simulation is back.
 """
 
-import json
 import os
-import re
 import time
 from os.path import basename, exists, join
 from typing import NamedTuple
@@ -107,13 +105,12 @@ def _read_yaml(path: str) -> dict:
 
 
 def _load_metadata(simu_dir: str) -> dict:
-    """The settings of the simulation, its bins and the files of its cells."""
+    """The settings of the simulation, its bins and the files of its batches of cells."""
     records = join(simu_dir, "records")
-    trajs, stats = join(records, "trajectories"), join(records, "statistics")
-    for path in (trajs, stats):
-        if not exists(path):
-            raise FileNotFoundError(f"{path} not found: the files of the cells are removed once "
-                                    f"aggregated. To keep them, run with -K.")
+    batches = batch_files(join(records, "batches"))
+    if not batches:
+        raise FileNotFoundError(f"no batch of cells in {join(records, 'batches')}: they are removed "
+                                f"once aggregated. To keep them, run with -K.")
 
     data = _read_yaml(join(simu_dir, f"{basename(simu_dir)}.yaml"))
     params, aggr, donors = data["parameters"], data["plots"]["aggr"], data["donors"]
@@ -122,13 +119,9 @@ def _load_metadata(simu_dir: str) -> dict:
 
     bins = _read_yaml(join(simu_dir, "bins_meta.yaml"))
 
-    batches = batch_files(trajs)
-    if batches:
-        cells = [c for path in batches for c in cells_of(path)]
-    else:
-        cells = sorted(int(m[1]) for name in os.listdir(trajs) if (m := re.search(r"cell_(\d+)", name)))
+    cells = [c for path in batches for c in cells_of(path)]
     if len(set(cells)) != len(cells):
-        raise ValueError(f"{trajs}: the same cells are in several files. Run this simulation again.")
+        raise ValueError(f"{records}: the same cells are in several batches. Run this simulation again.")
 
     return {
         # the filament, the donors, the time
@@ -146,11 +139,8 @@ def _load_metadata(simu_dir: str) -> dict:
         "dsb_bin_id": bins["dsb_bin_id"],
         "intra_bins_ids": bins["intra_bins_id"],
         # the cells
-        "cells_list": cells,
         "n_cells": len(cells),
         "batch_files": batches,
-        "trajs_dir": trajs,
-        "stats_dir": stats,
         "aggr_dir": join(records, "aggregated"),
         "plots_dir": join(simu_dir, "plots"),
         # `plots: aggr:` of the yaml. The density 1 is the raw DLC, kept for reference
@@ -165,22 +155,12 @@ def _load_metadata(simu_dir: str) -> dict:
 
 
 def _pool_cells(meta: dict) -> Totals:
-    """Every cell of the simulation, from the files of the batches or else of the cells."""
-    donors, name = meta["donor_names"], meta["filament_name"]
-    cells = Totals(donors, meta["n_cells"], meta["n_dumps"], meta["n_bins"],
+    """Every cell of the simulation, from the files of its batches."""
+    cells = Totals(meta["donor_names"], meta["n_cells"], meta["n_dumps"], meta["n_bins"],
                    meta["intra_bins_ids"])
-    if meta["batch_files"]:
-        for path in meta["batch_files"]:
-            with np.load(path) as batch:
-                cells.merge(batch)
-        return cells
-
-    for c in meta["cells_list"]:
-        with open(join(meta["stats_dir"], f"{name}_stats_cell_{c}.json"), encoding="utf-8") as f:
-            summary = json.load(f)["summary"]
-        with np.load(join(meta["trajs_dir"], f"{name}_track_traj_cell_{c}.npz")) as traj, \
-                np.load(join(meta["stats_dir"], f"{name}_dloops_cell_{c}.npz")) as dloops:
-            cells.add(c, traj, summary, dloops)
+    for path in meta["batch_files"]:
+        with np.load(path) as batch:
+            cells.merge(batch)
     return cells
 
 

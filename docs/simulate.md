@@ -68,7 +68,7 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 | `-n N` | N cells instead of `n_cells`, for a quick try |
 | `-w N` | N cores instead of all |
 | `-C` | archive each result as `.tar` |
-| `-K` | keep the files of each cell |
+| `-K` | also write the files of each cell, and keep every record |
 | `-p N` | scan only: N sets instead of the yaml's `points` |
 | `--job 3/8` | grid and scan: cut the study into 8 jobs, run the third |
 
@@ -154,6 +154,18 @@ outputs/run/Lys2_LY/
     plots/                    the figures
     records/aggregated/       the numbers behind them
 ```
+
+The cells run in batches of up to 50. What stays in `records/` depends on the options:
+
+| Options | `batches/`: one file per batch | `trajectories/`, `statistics/`: files of each cell | `aggregated/` |
+|---|---|---|---|
+| `-A` | removed once aggregated | – | yes |
+| `-A -K` | yes | yes | yes |
+| none | yes | – | – |
+| `-K` | yes | yes | – |
+
+`sherpa aggregate -s <uid folder>` reads `batches/` only: it aggregates a simulation run without `-A`,
+or draws its figures again after `-A -K`.
 
 The `uid` is the identifier of a parameter set: same parameters, same uid, in any command. It leaves
 out `n_cells`, `seed_zero` and `dump_every`, and does not know the filament, the donors, the genome

@@ -9,6 +9,7 @@ import pandas as pd
 import sherpa.cli as cli
 import sherpa.model.kinetics as kn
 from sherpa.model.rates import Rates
+from sherpa.records.totals import batch_files, cells_of
 
 
 def sherpa(*argv):
@@ -40,8 +41,13 @@ def completed(batch) -> list[str]:
 # --- A simulation ------------------------------------------------------------------------------
 
 def cell_files(sim) -> list:
-    """The curves of its cells: one file each with -K, one per batch of cells otherwise."""
+    """The curves of its cells, written with -K only."""
     return sorted((sim / "records" / "trajectories").glob("*.npz"))
+
+
+def cells_in_batches(sim) -> list[int]:
+    """The cells added up in the files of its batches."""
+    return sorted(cell for path in batch_files(sim / "records" / "batches") for cell in cells_of(path))
 
 
 def is_aggregated(sim) -> bool:
@@ -49,9 +55,11 @@ def is_aggregated(sim) -> bool:
 
 
 def fingerprint(sim, folder="*") -> dict[str, str]:
-    """{file: digest of its content} for its records, or those of one folder."""
+    """{file: digest of its content} for its records, or those of one folder. Without its batches:
+    how the cells are cut depends on the number of workers."""
     return {str(path.relative_to(sim)): _digest(path)
-            for path in sorted((sim / "records").glob(f"{folder}/*"))}
+            for path in sorted((sim / "records").glob(f"{folder}/*"))
+            if path.parent.name != "batches"}
 
 
 def _digest(path) -> str:

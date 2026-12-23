@@ -2,8 +2,8 @@
 
 One queue of (simulation, batch of cells) tasks feeds a pool of worker processes
 (run/executor.py). A batch is at most MAX_BATCH cells, that its worker runs one after the other.
-With -A and without -K the worker adds up their records and writes one file for the batch
-(records/totals.py); otherwise it writes the files of each cell.
+It adds up their records and writes one file for the batch (records/totals.py), the only one the
+aggregation reads. With -K it also writes the files of each cell.
 
 Whatever the design, one simulation of 10 000 cells or 4000 simulations of 300, every worker
 stays busy to the end. A worker binds the filament to a simulation's parameters only when it
@@ -121,7 +121,7 @@ class SimulationsOrchestrator:
     and finish_simulation, through the two tasks above."""
 
     def __init__(self, inputs: Inputs, plan: Plan, *, cells_to_draw=(), n_workers: int = 1,
-                 aggregate: bool = False, compress: bool = False, keep_traj: bool = True,
+                 aggregate: bool = False, compress: bool = False, keep_traj: bool = False,
                  tmp_dir: str | None = None, show_bar: bool = False):
         self.inputs: Inputs             = inputs
         self.plan: Plan                 = plan
@@ -134,8 +134,6 @@ class SimulationsOrchestrator:
         self._compress: bool            = compress or bool(tmp_dir)
         self._keep_traj: bool           = keep_traj
 
-        # the files of each cell are needed only if they are kept: otherwise the batches add them up
-        self._add_up: bool              = self._aggregate and not self._keep_traj
         size = max(1, min(MAX_BATCH, self.n_cells // (BATCHES_PER_WORKER * self.n_workers)))
         self._batches: list[range]      = cut_batches(self.n_cells, size, self.cells_to_draw)
 
@@ -248,7 +246,7 @@ class SimulationsOrchestrator:
         self._started[i] = True
         dirs = self._make_data_dirs(self._simulation_dir(i))
         # left by a run that stopped before its aggregation, maybe cut in other batches
-        for path in batch_files(dirs["trajs"]):
+        for path in batch_files(dirs["batches"]):
             os.remove(path)
         _log("START", f"[{_now()}] Simulation {self.plan.uids[i]}")
 
@@ -342,19 +340,20 @@ class SimulationsOrchestrator:
             self._bind_filament(dataset["parameters"])
             self._bound_uid = uid
         directories = self._data_dirs(self._simulation_dir(i))
-        totals = self._new_totals(dataset["parameters"], len(cells)) if self._add_up else None
+        totals = self._new_totals(dataset["parameters"], len(cells))
         errors = []
         for cell in cells:
             try:
                 sm.CellSimulation(
                     uid, cell, dataset, self.inputs.genome, self.inputs.filament,
-                    self.inputs.donors, directories, worker=ex.worker_id(),
-                    make_plot=cell in self.cells_to_draw, verbose=self._verbose, totals=totals,
+                    self.inputs.donors, directories, totals, keep_files=self._keep_traj,
+                    worker=ex.worker_id(), make_plot=cell in self.cells_to_draw,
+                    verbose=self._verbose,
                 ).run()
             except Exception:
                 errors.append(traceback.format_exc())
-        if totals is not None and totals.n:
-            totals.save(batch_path(directories["trajs"], self.inputs.filament.name, cells[0]))
+        if totals.n:
+            totals.save(batch_path(directories["batches"], self.inputs.filament.name, cells[0]))
         return "\n".join(errors) or None
 
     def finish_simulation(self, i: int, complete: bool) -> None:
@@ -389,18 +388,20 @@ class SimulationsOrchestrator:
         return {
             "simu": base,
             "records": os.path.join(base, "records"),
+            "batches": os.path.join(base, "records", "batches"),
             "trajs": os.path.join(base, "records", "trajectories"),
             "stats": os.path.join(base, "records", "statistics"),
             "occup": os.path.join(base, "records", "occupancy"),
             "plots": os.path.join(base, "plots"),
         }
 
-    @classmethod
-    def _make_data_dirs(cls, base: str) -> dict[str, str]:
-        """Create the directory tree of one simulation and return it."""
-        data_dirs = cls._data_dirs(base)
-        for path in data_dirs.values():
-            os.makedirs(path, exist_ok=True)
+    def _make_data_dirs(self, base: str) -> dict[str, str]:
+        """Create the directory tree of one simulation and return it. The two folders of the
+        cells only with -K."""
+        data_dirs = self._data_dirs(base)
+        for key, path in data_dirs.items():
+            if self._keep_traj or key not in ("trajs", "stats"):
+                os.makedirs(path, exist_ok=True)
         return data_dirs
 
     def _describe(self, i: int, simulation_dir: str) -> None:
@@ -429,20 +430,20 @@ class SimulationsOrchestrator:
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str],
                             aggregated: bool) -> None:
-        """Apply the keep/remove policy and the optional archiving. The records of each cell
-        are removed only if this simulation was `aggregated`: otherwise they are all there is."""
+        """Apply the keep/remove policy and the optional archiving. Without -K, the
+        records of the cells are removed if this simulation was `aggregated`: otherwise they are
+        all there is."""
         if self._keep_traj and not self._compress:
             return
 
         if not self._keep_traj and not aggregated:
-            _log("INFO", f"Individual records kept: they are removed only once aggregated. "
+            _log("INFO", f"Batches of cells kept: they are removed only once aggregated. "
                          f"Run `sherpa aggregate` on {simulation_dir} later.")
         elif not self._keep_traj:
-            for key, what in (("trajs", "trajectories (npz matrices)"),
-                              ("stats", "statistics (json files)"),
-                              ("occup", "occupancy (npz matrices)")):
-                _log("PRUNE", f"Removing individual {what} ({data_dirs[key]})")
-                arc.remove_folder(data_dirs[key])
+            _log("PRUNE", f"Removing the records of the cells, now aggregated ({data_dirs['records']})")
+            for key in ("batches", "trajs", "stats", "occup"):
+                if os.path.isdir(data_dirs[key]):
+                    arc.remove_folder(data_dirs[key])
 
         if self._compress:
             _log("TAR", f"Compressing simulation folder: {simulation_dir}")

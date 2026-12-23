@@ -33,7 +33,7 @@ def _add_batches(p) -> None:
 class Aggregate(AbstractCommand):
     """
     Pool the cells of one simulation into records/aggregated/ and draw its figures. `-A` does it
-    at the end of a run: this command is for a simulation run without it, or, if its cells were
+    at the end of a run: this command is for a simulation run without it, or, if its records were
     kept (`-K`), to draw the figures again.
     """
 

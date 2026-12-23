@@ -5,7 +5,7 @@ import signal
 
 import pytest
 from helpers import (
-    cell_files,
+    cells_in_batches,
     completed,
     fingerprint,
     is_aggregated,
@@ -16,7 +16,6 @@ from helpers import (
 
 import sherpa.model.simulation as sm
 import sherpa.run.executor as ex
-from sherpa.records.totals import cells_of
 
 
 def crash(monkeypatch, when, how="raise"):
@@ -57,8 +56,7 @@ def test_a_failed_cell_fails_its_simulation_only(monkeypatch, capsys, run_fails,
     good, bad = uid_of(batch, 1.2), uid_of(batch, 0.6)
     assert completed(batch) == [good]
     assert is_aggregated(batch / good) and not is_aggregated(batch / bad)
-    kept = [cell for path in cell_files(batch / bad) for cell in cells_of(path)]
-    assert sorted(kept) == [0, 2, 3]
+    assert cells_in_batches(batch / bad) == [0, 2, 3]
     printed = capsys.readouterr().out
     assert "KeyError: 'test crash on cell 1'" in printed and bad in printed
 

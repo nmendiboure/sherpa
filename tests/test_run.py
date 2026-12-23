@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from helpers import (
     cell_files,
+    cells_in_batches,
     completed,
     is_aggregated,
     read_table,
@@ -29,11 +30,25 @@ def test_a_batch(run, make_config):
     assert round(contacts.sum() / 60, 3) == summary["nt_in_contact"]     # 60 dumps after 0
 
 
-def test_the_cells_are_kept_until_they_are_aggregated(run, make_config):
-    sim, = simulations(run(make_config(), out="raw"))
-    assert cell_files(sim) and not is_aggregated(sim)
-    sim, = simulations(run(make_config(), "-A", out="aggregated"))
-    assert not cell_files(sim) and is_aggregated(sim)
+@pytest.mark.parametrize("options, batches, cells, aggregated", [
+    ([], True, False, False),
+    (["-K"], True, True, False),
+    (["-A"], False, False, True),
+    (["-A", "-K"], True, True, True),
+])
+def test_what_is_left(run, make_config, options, batches, cells, aggregated):
+    """The batches until they are aggregated, the files of each cell with -K. `aggregate` then
+    needs the batches only."""
+    sim, = simulations(run(make_config(), *options))
+    assert cells_in_batches(sim) == ([0, 1, 2, 3] if batches else [])
+    assert len(cell_files(sim)) == (4 if cells else 0)
+    assert is_aggregated(sim) == aggregated
+    if batches:
+        sherpa("aggregate", "-s", sim)
+        assert is_aggregated(sim) and cells_in_batches(sim) == [0, 1, 2, 3]
+    else:
+        with pytest.raises(FileNotFoundError, match="run with -K"):
+            sherpa("aggregate", "-s", sim)
 
 
 # --- Its options -------------------------------------------------------------------------------

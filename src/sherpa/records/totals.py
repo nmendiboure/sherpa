@@ -4,15 +4,14 @@
     save     one file for all the cells added
     merge    add the cells of such a file
 
-With -A and without -K, a worker adds up the cells of its batch and writes one file, instead of
-three files per cell (run/orchestrator.py). records/aggregate.py merges the files of the batches,
-or adds the files of the cells when these were kept: both ways give the same numbers.
+A worker adds up the cells of its batch and writes one file in records/batches/
+(run/orchestrator.py). records/aggregate.py merges these files, and reads no other.
 """
 
 import json
 import re
 from os import listdir
-from os.path import join
+from os.path import isdir, join
 
 import numpy as np
 
@@ -28,7 +27,9 @@ def batch_path(folder: str, filament_name: str, first_cell: int) -> str:
 
 
 def batch_files(folder: str) -> list[str]:
-    """The files of the batches, in the order of their cells."""
+    """The files of the batches, in the order of their cells. None if there is no such folder."""
+    if not isdir(folder):
+        return []
     found = [(int(m.group(1)), name) for name in listdir(folder)
              if (m := re.search(r"_batch_(\d+)\.npz$", name))]
     return [join(folder, name) for _, name in sorted(found)]

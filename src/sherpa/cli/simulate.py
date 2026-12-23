@@ -74,9 +74,9 @@ def _add_execution(p) -> None:
                      help="archive each simulation folder into <uid>.tar "
                           "(unpack with `sherpa extract`)")
     out.add_argument("-K", "--keep-traj", action="store_true",
-                     help="keep the records of each cell (trajectories, statistics, "
-                          "occupancy). Without -K they are removed once aggregated (-A); "
-                          "without -A they are kept")
+                     help="also write the files of each cell (trajectories, statistics) and "
+                          "keep every record. Without -K, only one file per batch of cells, "
+                          "removed once aggregated (-A)")
     out.add_argument("-T", "--tmpdir",
                      help="scratch directory (a node's local SSD) where each simulation is "
                           "written, then archived (implies -C) and moved to OUTPUT")

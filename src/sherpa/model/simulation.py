@@ -34,13 +34,14 @@ class CellSimulation:
     dataset      the yaml, with the values of this parameter set
     filament     bound to the donors and to the rates of this set
     directories  where its files go (orchestrator)
-    totals       the cell is added to it; None: the cell gets its own files
+    totals       the cell is added to it
+    keep_files   the cell also gets its own files
     """
 
     def __init__(self, uid: str, cell_id: int, dataset: dict, genome: Genome, filament: Filament,
-                 donors: list, directories: dict[str, str], *, worker: int = 0,
-                 make_plot: bool = False, verbose: bool = False,
-                 totals: Totals | None = None) -> None:
+                 donors: list, directories: dict[str, str], totals: Totals, *,
+                 keep_files: bool = False, worker: int = 0, make_plot: bool = False,
+                 verbose: bool = False) -> None:
         self.uid = uid
         self.cell_id = cell_id
         self.params = dataset["parameters"]
@@ -48,10 +49,11 @@ class CellSimulation:
         self.genome = genome
         self.filament = filament
         self.directories = directories
+        self.totals = totals
+        self.keep_files = keep_files
         self.worker = worker
         self.make_plot = make_plot
         self.verbose = verbose
-        self.totals = totals
 
         self.seed = cell_seed(self.params["seed_zero"], uid, cell_id)
         self.grid = kn.build_time_grid(self.params)
@@ -81,12 +83,11 @@ class CellSimulation:
         bridge.simulate(self.seed, self.filament.engine_inputs, self._engine_params(),
                         self.tracker, self.occupancy, self.genome)
         self.tracker.summarize()
-        if self.totals is None:
+        if self.keep_files:
             self.tracker.save(self.directories["trajs"], self.directories["stats"],
                               self.filament.name)
-        else:
-            self.totals.add(self.cell_id, self.tracker.trajectories(), self.tracker.summary,
-                            self.tracker.dloops)
+        self.totals.add(self.cell_id, self.tracker.trajectories(), self.tracker.summary,
+                        self.tracker.dloops)
         if self.make_plot and self.plots["traj"]["list"]:
             self._plot()
         self._log("END")

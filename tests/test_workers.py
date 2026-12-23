@@ -1,5 +1,7 @@
 """The cells shared among the workers: the results never depend on it."""
 
+import json
+
 import numpy as np
 import pytest
 from conftest import DONOR
@@ -7,7 +9,7 @@ from helpers import cell_files, completed, fingerprint, simulations
 
 import sherpa.records.aggregate as ag
 import sherpa.run.executor as ex
-from sherpa.records.totals import batch_path
+from sherpa.records.totals import Totals
 from sherpa.run.orchestrator import cut_batches
 
 # --- How many workers, which cells -----------------------------------------------------------------
@@ -53,48 +55,33 @@ def test_one_worker_or_three(run, make_config):
         assert fingerprint(a) == fingerprint(b)
 
 
-@pytest.mark.parametrize("workers", [1, 3])
-def test_adding_up_the_cells_or_reading_them_back(run, make_config, workers):
-    """With -A alone the workers add up their cells. With -K each cell has its files, and the
-    aggregation reads them one by one. Two donors: the two halves of the usual one."""
+def test_the_batches_hold_the_files_of_the_cells(run, make_config):
+    """Merging the batches gives what adding the files of the cells one by one does. Two donors:
+    the two halves of the usual one."""
     middle = (DONOR["start"] + DONOR["end"]) // 2
     donors = [DONOR | {"name": "LEFT", "end": middle}, DONOR | {"name": "RIGHT", "start": middle}]
-    config = make_config(k_on=[0.6, 1.2], n_cells=30, donors=donors)
-    read = run(config, "-A", "-K", "-w", 3, command="grid", out="read")
-    added = run(config, "-A", "-w", workers, command="grid", out="added")
-    for a, b in zip(simulations(read), simulations(added), strict=True):
-        expected = fingerprint(a, "aggregated")
-        assert any("RIGHT_dlc_raw" in name for name in expected)
-        assert fingerprint(b, "aggregated") == expected
-
-
-def test_totals_of_two_batches(run, make_config):
-    """Merging the files of two batches gives what adding the cells one by one does."""
-    sim, = simulations(run(make_config(n_cells=7), "-K"))
+    sim, = simulations(run(make_config(n_cells=30, donors=donors), "-K", "-w", 3))
     meta = ag._load_metadata(str(sim))
-    whole = ag._pool_cells(meta)
-    for cells in ([0, 1, 2], [3, 4, 5, 6]):
-        part = ag._pool_cells(meta | {"cells_list": cells, "n_cells": len(cells)})
-        part.save(batch_path(meta["trajs_dir"], meta["filament_name"], cells[0]))
-    merged = ag._pool_cells(ag._load_metadata(str(sim)))
+    assert len(meta["batch_files"]) > 1
+    merged = ag._pool_cells(meta)
+
+    added = Totals(meta["donor_names"], 30, meta["n_dumps"], meta["n_bins"], meta["intra_bins_ids"])
+    for cell in range(30):
+        curves, dloops, stats = (next(sim.glob(f"records/*/*_{name}_cell_{cell}.*"))
+                                 for name in ("track_traj", "dloops", "stats"))
+        with np.load(curves) as traj, np.load(dloops) as table:
+            added.add(cell, traj, json.loads(stats.read_text())["summary"], table)
 
     def content(totals):
         return {**vars(totals), "dloops": {k: np.concatenate(v) for k, v in totals.dloops.items()}}
-    assert whole.n == 7
-    np.testing.assert_equal(content(merged), content(whole))
+    np.testing.assert_equal(content(merged), content(added))
 
 
-def test_contacts_on_the_broken_chromosome(monkeypatch, run, make_config):
-    """Only a figure shows them. Counted again here from the matrix of each cell, and the same when
-    the workers add up their cells: their totals exist before the first cell does."""
-    pooled, pool_cells = [], ag._pool_cells
-    monkeypatch.setattr(ag, "_pool_cells", lambda meta: pooled.append(pool_cells(meta)) or pooled[-1])
-    run(make_config(), "-A", "-w", 1, out="added")
-    sim, = simulations(run(make_config(), "-A", "-K", "-w", 1, out="read"))
-    added, read = pooled
-    np.testing.assert_array_equal(added.nt_intra, read.nt_intra)
-
-    intra = ag._load_metadata(str(sim))["intra_bins_ids"]
+def test_contacts_on_the_broken_chromosome(run, make_config):
+    """Only a figure shows them. Counted again here from the matrix of each cell."""
+    sim, = simulations(run(make_config(), "-K", "-w", 1))
+    meta = ag._load_metadata(str(sim))
+    read, intra = ag._pool_cells(meta), meta["intra_bins_ids"]
     for row, cell in enumerate(read.cells):
         matrix = np.zeros(read.contacts.shape, int)
         with np.load(next(sim.glob(f"records/trajectories/*_cell_{cell}.npz"))) as curves:

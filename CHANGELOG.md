@@ -16,8 +16,9 @@ and its parameters do not change.
   the signature of the code.
 - The files of each cell (`-K`, `*_track_traj_cell_*.npz`) keep only the contacts that are not 0:
   `bins_contacts` becomes `bins_contacts_at` (dump × number of bins + bin) and `bins_contacts_nt`.
-- With `-A` and without `-K`, a worker runs its cells in batches of up to 50 and writes one file per
-  batch instead of three per cell. A scan takes 30 % less time, the results are the same.
+- A worker runs its cells in batches of up to 50 and writes one file per batch, in `records/batches/`:
+  the aggregation reads nothing else. The three files per cell are written with `-K` only; a run
+  without `-A` wrote them too. A scan takes 30 % less time, the results are the same.
 - The figures of a `run` with one parameter set, and of `sherpa aggregate`, are drawn on every core
   (on Linux). They do not change.
 - The Python engine stays on the branch `dev`; the tests compare the new one with its averages.
