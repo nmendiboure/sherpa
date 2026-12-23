@@ -316,8 +316,8 @@ class Scan(Run):
 class Profile(Run):
     """
     Measure where the time goes in one simulation: the first parameter set of the YAML, its cells
-    one after the other in this process. Writes OUTPUT/<date>/profiler.stats, to open with
-    snakeviz or tuna. The compiled engine counts as one function.
+    one after the other in this process. Writes OUTPUT/<yaml>_<date>/profiler.stats,
+    to open with snakeviz or tuna. The compiled engine counts as one function.
     """
 
     summary = "measure where the time goes in one simulation (cProfile)"

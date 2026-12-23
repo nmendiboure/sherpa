@@ -20,6 +20,7 @@ class Genome:
         "bases",
         "binsize",
         "bins_names",
+        "bins_start",
         "bins_to_idx",
         "blacklist_bins_idx",
         # The same sequences as {chr: {strand: bytes}}: for kmerize,
@@ -50,6 +51,8 @@ class Genome:
         self._lay_end_to_end()
 
         self.bins_names: list[str] = list(chr_bins or [])
+        self.bins_start: np.ndarray = np.array(
+            [int(name.split(":")[1]) for name in self.bins_names], np.int64)
         self.bins_to_idx: dict[str, int] = {name: i for i, name in enumerate(self.bins_names)}
         self.blacklist_bins_idx: list[int] = list(blacklist_idx or [])
         self.intra_bins_idx: list[int] = []

@@ -144,6 +144,7 @@ def _load_metadata(simu_dir: str) -> dict:
         "aggr_dir": join(records, "aggregated"),
         "plots_dir": join(simu_dir, "plots"),
         # `plots: aggr:` of the yaml. The density 1 is the raw DLC, kept for reference
+        "plot_format": data["plots"]["format"],
         "plots_list": aggr.get("list") or [],
         "crosslinkers": crosslinkers if 1 in crosslinkers else [1] + crosslinkers,
         "bin_size_4c": aggr["bin_size_4c"],
@@ -300,14 +301,14 @@ def _save(meta: dict, res: Results) -> None:
 # ----------------------------------------------------------------------
 # All of it
 # ----------------------------------------------------------------------
-def main(simu_dir: str, plot_format: str = "png", kmerus_path: str | None = None,
+def main(simu_dir: str, plot_format: str | None = None, kmerus_path: str | None = None,
          n_workers: int = 1) -> None:
     """Aggregate the simulation in `simu_dir`. Only the 'position' figures read the kmerus; the
-    figures are drawn by `n_workers` processes."""
+    figures are drawn by `n_workers` processes, in the format of the yaml unless given."""
     uid, start = basename(simu_dir), time.time()
     print(f"[AGG] :: [START] : {uid} Running aggregation", flush=True)
     meta = _load_metadata(simu_dir)
     results = _compute(meta, _pool_cells(meta))
     _save(meta, results)
-    draw_figures(meta, results, plot_format, kmerus_path, n_workers)
+    draw_figures(meta, results, plot_format or meta["plot_format"], kmerus_path, n_workers)
     print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {time.time() - start:.2f} s", flush=True)

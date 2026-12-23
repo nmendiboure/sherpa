@@ -82,7 +82,7 @@ A rate of 0.2 min⁻¹ means once every 5 minutes on average.
 
 | Key | Value | Unit | Role |
 |---|---|---|---|
-| `k_on` | 1.2 | min⁻¹ per free site | pairing of an 8-nt site |
+| `k_on` | 1.2 | min⁻¹ per free site | pairing of an 8-nt site; one free site per 8 + `kmer_spacing` free nt |
 | `hic_epsilon` | 0.01 | – | small contact given to the empty Hi-C pixels |
 | `kmer_spacing` | 1 | nt | gap kept around an occupied tract |
 | `mm_gap_rad51` | 4 | nt | two mismatches closer than this stop the pairing |
@@ -164,7 +164,7 @@ almost no set in common.
 
 | Key | Value | Unit | Role |
 |---|---|---|---|
-| `format` | pdf | – | file format: pdf, png or svg |
+| `format` | pdf | – | file format: pdf, png, svg, jpeg, tiff or eps |
 | `traj: n` | 5 | cells | cells drawn one by one |
 | `crosslinkers` | 250, 500, 1000, 2000 | bp | mean distance between crosslinks, one DLC curve each |
 | `smoothing_dlc` | 0 | s | smoothing of the DLC figures |

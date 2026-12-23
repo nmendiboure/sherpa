@@ -133,14 +133,16 @@ $$
 | 100 nt | 0.165 min⁻¹ | 55 % |
 | 200 nt | 0.010 min⁻¹ | 95 % |
 
-**Internal D-loops.** If the filament has an unpaired 3′ flap of `l_flap` nt or more, Rad1-Rad10
-must cut it first, at rate $k_{\mathrm{clip}}$. Then the D-loop can be extended.
+**Internal D-loops.** If `l_flap` nt or more of the filament, 3′ of the D-loop, cannot pair with this
+donor, Rad1-Rad10 must cut this flap first, at rate $k_{\mathrm{clip}}$. Then the D-loop can be extended.
+A D-loop stopped by an Rdh54 or by another joint has no such flap: it extends as if it were terminal.
 
 An extended D-loop leaves the filament, and the rest of the filament keeps searching.
 
 ## 8. End
 
-After the first extension, the search stops at rate $k_{\mathrm{stop}}$.
+After the first extension, on or off target, the search stops at rate $k_{\mathrm{stop}}$. The joints left
+vanish with it: such a cell no longer counts in the DLC.
 
 ## What is measured
 

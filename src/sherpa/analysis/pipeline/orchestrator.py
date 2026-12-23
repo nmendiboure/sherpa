@@ -66,6 +66,18 @@ def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
     return df
 
 
+def _check_duration(df: pd.DataFrame, path, n_hours: float) -> pd.DataFrame:
+    """A curve is read at time_frac of the simulation: both must last as long, or the 6 h of the
+    experiment would be compared to another hour of the simulation."""
+    if "time_hour" in df.columns:
+        last = df.loc[df["time_frac"].idxmax()]
+        lasts = float(last["time_hour"]) / float(last["time_frac"]) if last["time_frac"] > 0 else n_hours
+        if not np.isclose(lasts, n_hours, rtol=1e-3):
+            raise ValueError(f"{path}: its time_frac are fractions of {lasts:g} h, and the simulations last "
+                             f"{n_hours:g} h. Set time_frac to time_hour / {n_hours:g}")
+    return df
+
+
 def _validate_exp_4c(df: pd.DataFrame, path) -> pd.DataFrame:
     """A 4C profile must have chr / chr_bins and a trailing value column. Fail HERE, not as a
     silent all-zero comparison downstream."""
@@ -252,10 +264,17 @@ class AnalysisOrchestrator:
                              f"calibration is redone from scratch -- run it from fit "
                              f"(--stages all), not --stages {','.join(s.name for s in self.stages)}")
 
+    def _read_curve(self, path, kind: str, n_hours: float) -> Optional[pd.DataFrame]:
+        if not path:
+            return None
+        curve = _validate_exp_curve(read_exp_curve(path, sem=self.cfg.use_sem), path, kind=kind)
+        return _check_duration(curve, path, n_hours)
+
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
         sim_dirs, dfp, fil, donors, nc = io_batch.resolve_sim_dirs(cfg.batch_dir)
         donor_list = list(cfg.donors) if cfg.donors else list(donors)
+        n_hours = float(dfp["n_hours"].iloc[0])
         grid4c, fourc_channels = _prepare_fourc(cfg, sim_dirs, donor_list)
         return AnalysisContext(
             cfg=cfg, sim_dirs=sim_dirs, df_params=dfp,
@@ -264,23 +283,25 @@ class AnalysisOrchestrator:
             n_cells=int(nc), out=cfg.output(),
             dlc_each_side=points_each_side(cfg.smoothing_dlc, dfp["dump_every"].iloc[0],
                                            "--smoothing-dlc (s), in dumps"),
-            exp_dlc=_validate_exp_curve(read_exp_curve(cfg.exp_dlc, sem=cfg.use_sem), cfg.exp_dlc,
-                                        kind="DLC") if cfg.exp_dlc else None,
-            exp_dle=_validate_exp_curve(read_exp_curve(cfg.exp_dle, sem=cfg.use_sem), cfg.exp_dle,
-                                        kind="DLE") if cfg.exp_dle else None,
+            exp_dlc=self._read_curve(cfg.exp_dlc, "DLC", n_hours),
+            exp_dle=self._read_curve(cfg.exp_dle, "DLE", n_hours),
             grid4c=grid4c, fourc_channels=fourc_channels,
             recompute=self.recompute,
         )
 
     @staticmethod
-    def _write_manifest(ctx, manifest: dict) -> None:
+    def _recorded_stages(ctx) -> List[dict]:
+        """The stages of the last run_manifest.json, [] if there is none."""
         p = ctx.out / "run_manifest.json"
         try:
-            prev = json.loads(p.read_text()).get("stages") or [] if p.exists() else []
+            return json.loads(p.read_text()).get("stages") or [] if p.exists() else []
         except (OSError, ValueError):
-            prev = []
-        p.write_text(json.dumps({**manifest, "stages": _merge_stages(prev, manifest["stages"])},
-                                indent=2))
+            return []
+
+    @classmethod
+    def _write_manifest(cls, ctx, manifest: dict) -> None:
+        stages = _merge_stages(cls._recorded_stages(ctx), manifest["stages"])
+        (ctx.out / "run_manifest.json").write_text(json.dumps({**manifest, "stages": stages}, indent=2))
 
     def run(self) -> AnalysisContext:
         t0 = time.time()
@@ -317,6 +338,8 @@ class AnalysisOrchestrator:
                     "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
                     "donors": ctx.donors, "error_bar": error_bar, "stages": []}
 
+        n_sims = len(ctx.sim_dirs)
+        recorded = {s["name"]: s["n_sims"] for s in self._recorded_stages(ctx) if "n_sims" in s}
         for i, stage in enumerate(self.stages):
             stage.index = i
             missing = [r for r in stage.requires(ctx) if not (ctx.out / r).exists()]
@@ -327,6 +350,9 @@ class AnalysisOrchestrator:
             produced = [ctx.out / p for p in stage.produces(ctx)]
             if produced and all(p.exists() for p in produced) and not self.recompute:
                 log("INFO", stage.name, "already done -> skip (--recompute to redo it)")
+                if recorded.get(stage.name, n_sims) != n_sims:
+                    log("WARN", stage.name, f"its results come from {recorded[stage.name]} sims, the batch now "
+                                            f"has {n_sims}: --recompute to read them all")
                 manifest["stages"].append({"name": stage.name, "status": "cached"})
                 continue
             ts = time.time()
@@ -342,7 +368,7 @@ class AnalysisOrchestrator:
             dt = time.time() - ts
             log("DONE", stage.name, f"{res.summary}  [{dt:.1f}s]")
             manifest["stages"].append({"name": stage.name, "status": "ok",
-                                       "seconds": round(dt, 1), **res.metrics})
+                                       "seconds": round(dt, 1), "n_sims": n_sims, **res.metrics})
 
         self._write_manifest(ctx, manifest)
         log("DONE", "ORC", f"pipeline complete in {time.time() - t0:.1f}s -> run_manifest.json")

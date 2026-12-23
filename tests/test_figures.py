@@ -18,6 +18,12 @@ def test_aggregate_draws_them(run, make_config, tiny_genome):
     assert len(list(sim.glob("plots/*.png"))) > 10
 
 
+def test_aggregate_draws_in_the_format_of_the_yaml(run, make_config):
+    sim, = simulations(run(make_config(plots={"list": ["ecdf"]}, plot_format="svg"), "-K"))
+    sherpa("aggregate", "-s", sim)
+    assert {path.suffix for path in sim.glob("plots/*")} == {".svg"}
+
+
 def test_drawn_together_or_one_by_one(monkeypatch, run, make_config):
     """A run draws its figures on every core, -w 1 one after the other: the same files."""
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")                    # the date written in a PDF

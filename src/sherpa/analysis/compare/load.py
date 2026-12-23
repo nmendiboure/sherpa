@@ -53,6 +53,7 @@ class BatchView:
     channels: Sequence[str] = field(default_factory=tuple)
     calib_name: str = ""
     experiments: Dict[str, str] = field(default_factory=dict)   # tag -> sha256 of the file scored
+    settings: Dict[str, object] = field(default_factory=dict)   # how it was scored (calibration.yaml)
 
     @property
     def n_sims(self) -> int:
@@ -168,6 +169,7 @@ def load_batch(calib_dir, cfg) -> BatchView:
         channels=tuple(channels),
         calib_name=str(record.get("name") or manifest.get("name") or calib.name),
         experiments={t: str(e.get("sha256")) for t, e in (record.get("experiments") or {}).items()},
+        settings=record.get("settings") or {},
     )
 
 
@@ -178,7 +180,8 @@ def _check_comparable(views: Sequence[BatchView]) -> None:
 
     HARD (raises): the experiments themselves, when both calibrations recorded them
     (calibration.yaml: sha256 of each file scored) -- two curves with the same number of timepoints
-    have the same thresholds and are still not the same data. Then the acceptance thresholds,
+    have the same thresholds and are still not the same data. The scoring settings (--sem,
+    --smoothing-dlc...): they change every chi^2. Then the acceptance thresholds,
     which catch the rest: chi2_{n,0.95} depends only on the number of experimental timepoints (and
     chromosomes), so a mismatch means one batch was scored against a different curve -- its
     distances are simply not the same quantity.
@@ -198,6 +201,12 @@ def _check_comparable(views: Sequence[BatchView]) -> None:
             raise ValueError(
                 f"{v.label} ({v.calib_name}) and {ref.label} ({ref.calib_name}) were calibrated on "
                 f"different {', '.join(diff)} files: their chi^2 are not distances to the same data")
+        scored = {k: (ref.settings[k], v.settings[k]) for k in ref.settings
+                  if k != "donors" and k in v.settings and ref.settings[k] != v.settings[k]}
+        if scored:
+            raise ValueError(
+                f"{v.label} ({v.calib_name}) and {ref.label} ({ref.calib_name}) were not scored in the "
+                f"same way {scored}: their chi^2 are not comparable")
         common = set(ref.thresholds) & set(v.thresholds)
         bad = {k: (ref.thresholds[k], v.thresholds[k]) for k in sorted(common)
                if not np.isclose(ref.thresholds[k], v.thresholds[k], rtol=1e-9, atol=0.0)}

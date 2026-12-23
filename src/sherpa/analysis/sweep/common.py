@@ -44,7 +44,7 @@ FIDELITY = "D-loop fidelity"
 CONV = "cells with a D-loop / cells reaching LYS2"
 CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
 ONTARGET_FRAC = "On-target D-loop fraction"
-DLC_Y, DLE_Y = "Proportion of D-loop", "Extended D-loops"
+DLC_Y = "Proportion of D-loop"
 OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 
 _RC = {

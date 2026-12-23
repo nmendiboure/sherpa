@@ -126,6 +126,14 @@ The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 - 3 times faster on 8 cores: they are spread over the metrics, not over the trees of one forest. The
   numbers do not depend on `-w`.
 
+### Checks in the analyses
+
+- `importance` and `calibrate` say when the results already there come from another number of
+  simulations: a study extended with `block: 1` needs `--recompute`.
+- `calibrate` refuses a curve whose `time_frac` is not a fraction of the simulated `n_hours`.
+- `compare` refuses calibrations scored with other settings (`--sem`, `--smoothing-dlc`).
+- `sherpa aggregate` draws in the format of the yaml, unless `--format` is given.
+
 ### No figure or table twice
 
 | Removed | Read instead |

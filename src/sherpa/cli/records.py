@@ -8,6 +8,7 @@ import sherpa.records.archive as arc
 from sherpa.cli.base import AbstractCommand, require, workers
 from sherpa.records.merge import merge
 from sherpa.run.executor import default_workers
+from sherpa.run.prepare import PLOT_FORMATS
 
 
 def _add_simulation(p) -> None:
@@ -44,7 +45,8 @@ class Aggregate(AbstractCommand):
         _add_simulation(p)
         p.add_argument("-k", "--kmerus", metavar="KMERUS",
                        help="kmerus of the simulation, only needed by the `position_*` figures")
-        p.add_argument("--format", default="pdf", help="format of the figures: pdf, png, svg")
+        p.add_argument("--format", choices=PLOT_FORMATS,
+                       help="format of the figures (default: the one of the yaml)")
 
     def execute(self):
         ag.main(simu_dir=_simulation(self.args), plot_format=self.args.format,

@@ -13,7 +13,6 @@ class RFConfig:
     n_estimators: int = 300        # enough trees for stable permutation importance; cost is fine offline
     min_samples_leaf: int = 5      # mild smoothing; avoids leaves of 1 sim on a 10k design
     max_features: str = "log2"     # decorrelates trees on ~10-15 parameters
-    random_state: int = 42         # reproducible forests everywhere
 
 
 CALIB_PREFIX = "calib-"

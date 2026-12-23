@@ -83,7 +83,6 @@ Results: `<batch>/calib-<NAME>/`, one folder per stage.
 | `noisefloor` | difference expected between two identical simulations |
 | `jointfit` | `pareto_<donor>.tsv`: one row per set, its parameters, its distances, and whether each curve accepts it (`in_dlc`), or all of them (`in_each_all`) |
 | `posterior` | for each parameter, the values the data accept |
-| `figures` | the figures |
 
 | Option | Role |
 |---|---|
@@ -92,6 +91,7 @@ Results: `<batch>/calib-<NAME>/`, one folder per stage.
 | `--4c2h`, `--4c4h` | measured 4C at 2 h and 4 h |
 | `--sem` | use the standard error instead of the standard deviation |
 | `--smoothing-dlc S` | smooth each simulated DLC first, over S seconds on each side; 0 by default |
+| `--recompute` | redo what is already done, for instance once the scan has more points |
 | `--stages figures --recompute` | redraw the figures only |
 
 A curve measured once (the CAN1 curves) has no error bar: it can be drawn, not fitted alone.

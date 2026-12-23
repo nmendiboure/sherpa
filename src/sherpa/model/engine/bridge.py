@@ -86,7 +86,6 @@ def dloop_columns(dloops, genome, donors: list[str]) -> dict[str, np.ndarray]:
     "H" elsewhere."""
     place = {row: chr_strand for chr_strand, row in genome.seq_row.items()}
     chr_strand = np.array([place[row] for row in dloops["seq"].tolist()], int).reshape(-1, 2)
-    bin_start = np.array([int(name.split(":")[1]) for name in genome.bins_names])
     columns = {
         "t_microhomology": dloops["t_fragment"],
         "t_creation": dloops["t0"],
@@ -98,7 +97,7 @@ def dloop_columns(dloops, genome, donors: list[str]) -> dict[str, np.ndarray]:
         "tail_3p": dloops["tail_3p"],
         "chr": chr_strand[:, 0],
         "strand": chr_strand[:, 1],
-        "bin": bin_start[dloops["bin"]],
+        "bin": genome.bins_start[dloops["bin"]],
     }
     return {**{name: values.astype(np.int32) for name, values in columns.items()},
             "type": np.array(["H", *donors], "U16")[dloops["donor"] + 1]}

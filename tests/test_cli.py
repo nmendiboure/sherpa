@@ -26,7 +26,7 @@ INPUTS = "-f g.fa -k kmerus -y conf.yaml -o out"
     (f"scan {INPUTS} -p 1024 -j 4/4", dict(points=1024, job=(4, 4))),
     (f"profile {INPUTS}", dict(yaml="conf.yaml")),
 
-    ("aggregate -s sim", dict(simu="sim", format="pdf", kmerus=None)),
+    ("aggregate -s sim", dict(simu="sim", format=None, kmerus=None)),
     ("aggregate -s sim --format png -k km", dict(format="png", kmerus="km")),
     ("compress -s sim", dict(simu="sim", remove=False)),
     ("compress -s sim -r", dict(remove=True)),

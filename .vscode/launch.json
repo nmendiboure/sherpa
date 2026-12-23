@@ -893,7 +893,7 @@
       "args": [
         "aggregate",
         "-s",
-        "${workspaceFolder}/outputs/run/Lys2_LY/f04600d36dd9b814",
+        "${workspaceFolder}/outputs/run/Lys2_LY/8c2e87696e4e3db0",
         "-k",
         "${workspaceFolder}/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw"
       ],
@@ -913,7 +913,7 @@
       "args": [
         "compress",
         "-s",
-        "${workspaceFolder}/outputs/run/Lys2_LY/f04600d36dd9b814",
+        "${workspaceFolder}/outputs/run/Lys2_LY/8c2e87696e4e3db0",
         "-r"
       ],
       "cwd": "${workspaceFolder}",

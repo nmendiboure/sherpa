@@ -44,7 +44,7 @@ The genome must carry the donors that the configuration lists (`donors:` in the 
 
 `AD265_AD266_S288c_1kb.mcool` is the merged AD265 + AD266 contact map of S288c, without a donor.
 Its positions are those of `genomes/`. It holds the resolutions 1, 2, 4, 5, 8, 10, 20 and 40 kb,
-each with a balancing `weight` column. `sherpa kmerize -b 5kb` reads the 5 kb matrix as is;
+each with a balancing `weight` column. `sherpa kmerize --binning 5kb` reads the 5 kb matrix as is;
 `--balanced` reads it balanced.
 
 `AD265_AD266_raw.7z` holds what the map is built from:
