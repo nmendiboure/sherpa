@@ -76,6 +76,8 @@ The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 `dt` computes, `dump_every` records. Before, some curves had a point per step and others one every
 2 or 4 min, and the times of the tables were numbers of steps.
 
+- **`dt: 1` in every yaml**, instead of 2 s: closer to the exact rates, for a run hardly longer. The uid
+  changes with it.
 - **Every curve has the same points**: 0, `dump_every`, … `n_hours`, so 241 for 8 h and 120 s.
 - **Every time of a table is in seconds**, exact to a step: `t_creation`, `period`, `t_1st_dloop`…
 - `dump_every` must be a multiple of `dt`, and `n_hours` of `dump_every`: nothing is rounded.

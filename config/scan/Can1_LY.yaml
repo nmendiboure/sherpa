@@ -8,7 +8,7 @@ scan:
 parameters:
   # Time
   n_hours: 8   # h
-  dt: 2   # s
+  dt: 1   # s
   dump_every: 120   # s
 
   # Onset

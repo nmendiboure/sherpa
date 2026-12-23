@@ -25,7 +25,7 @@ A value written twice in the list of a grid is refused too.
 | Key | Value | Unit | Role |
 |---|---|---|---|
 | `n_hours` | 8 | **hours** | simulated duration |
-| `dt` | 2 | **seconds** | time step of the model |
+| `dt` | 1 | **seconds** | time step of the model |
 | `dump_every` | 120 | **seconds** | interval between two points of a curve |
 
 `dt` computes, `dump_every` records:
