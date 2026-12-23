@@ -20,7 +20,7 @@ parameters:
   tau_open: [60, 300, linear]
   k_jump2: [0.001, 0.2, log]
   frags_on_move: drop
-  dloops_on_move: anchor
+  dloops_on_move: keep
 
   # Pairing
   k_on: [0.05, 3, log]

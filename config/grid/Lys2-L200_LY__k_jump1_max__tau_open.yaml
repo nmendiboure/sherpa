@@ -20,7 +20,7 @@ parameters:
       165, 180, 210, 240, 270, 300, 330 ]
   k_jump2: 0.05
   frags_on_move: drop
-  dloops_on_move: anchor
+  dloops_on_move: keep
 
   # Pairing
   k_on: 1.2

@@ -21,7 +21,7 @@ parameters:
       0.026, 0.036, 0.05, 0.068, 0.093, 0.127, 0.174, 0.238, 0.325, 0.445,
       0.61, 0.835, 1.2 ]
   frags_on_move: drop
-  dloops_on_move: anchor
+  dloops_on_move: keep
 
   # Pairing
   k_on: 1.2
