@@ -116,20 +116,16 @@ def test_scan_stops_before_writing_anything(tmp_path, block, options, match):
         scan_block(tmp_path, block, options)
 
 
-@pytest.mark.parametrize("nodes, command, n_jobs, match", [
-    ("4", "run", 1, "--nodes=1"),
-    ("4", "scan", 1, "one per node"),
-    ("4", "grid", 8, "one per node"),
-])
-def test_several_nodes_need_one_job_per_node(monkeypatch, nodes, command, n_jobs, match):
-    monkeypatch.setenv("SLURM_JOB_NUM_NODES", nodes)
-    with pytest.raises(ValueError, match=match):
-        _check_one_node(command, n_jobs)
+@pytest.mark.parametrize("command", ["run", "scan", "grid", "profile"])
+def test_a_job_of_several_nodes_is_refused(monkeypatch, command):
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "4")
+    with pytest.raises(ValueError, match="nodes=1"):
+        _check_one_node(command)
 
 
-def test_one_node_or_one_job_per_node_passes(monkeypatch):
+def test_one_node_passes(monkeypatch):
     monkeypatch.delenv("SLURM_JOB_NUM_NODES", raising=False)
     monkeypatch.delenv("SLURM_NNODES", raising=False)
-    _check_one_node("run", 1)
-    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "4")
-    _check_one_node("scan", 4)
+    _check_one_node("run")
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "1")
+    _check_one_node("scan")

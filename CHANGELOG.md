@@ -65,6 +65,7 @@ The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 | `JOB` in each command | `CLUSTER` in `bash/site.sh` |
 | `ONLY=3`, to run a failed job again | the same command again: the finished sets are skipped |
 | `AT_ONCE` | removed; the limit of 300 CPUs of IFB is still applied |
+| `in2p3/run_hpc.sh`, one Slurm job of N nodes | removed: `in2p3/run_htc.sh`, one node per shard |
 
 ### The yaml
 

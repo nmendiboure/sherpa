@@ -103,18 +103,12 @@ def _scan_block(args) -> tuple[int, int, int]:
     return points, block, first
 
 
-def _check_one_node(command: str, n_jobs: int) -> None:
-    """sherpa runs on the cores of one node. A Slurm job that holds several nodes must start one
-    --job per node, with srun: refuse a job that would leave all but one node idle."""
+def _check_one_node(command: str) -> None:
+    """sherpa runs on the cores of one node: refuse a Slurm job that would leave the others idle."""
     nodes = int(os.environ.get("SLURM_JOB_NUM_NODES") or os.environ.get("SLURM_NNODES") or 1)
-    if nodes <= 1 or n_jobs == nodes:
-        return
-    if command in ("run", "profile"):
-        raise ValueError(f"this Slurm job holds {nodes} nodes, but `sherpa {command}` uses one: "
-                         f"ask for --nodes=1")
-    raise ValueError(f"this Slurm job holds {nodes} nodes but the study has {n_jobs} job(s): "
-                     f"start one per node with srun, --job K/{nodes} "
-                     f"(bash/submit.sh does it), or ask for --nodes=1")
+    if nodes > 1:
+        raise ValueError(f"this Slurm job holds {nodes} nodes, but `sherpa {command}` uses one: ask "
+                         f"for --nodes=1. bash/submit.sh cuts a scan or a grid in one job per node")
 
 
 def _log(message: str) -> None:
@@ -215,7 +209,7 @@ class Run(AbstractCommand):
             raise ValueError("--job needs -N: the jobs of a study share its folder")
         if args.command != "scan" and "scan" in _read_yaml(args.yaml):
             raise ValueError(f"{args.yaml} is the yaml of a scan: use `sherpa scan`")
-        _check_one_node(args.command, self.job[1])
+        _check_one_node(args.command)
 
     def prepare(self) -> Inputs:
         """Load the inputs of the batch OUTPUT/NAME, or OUTPUT/NAME/job_K."""

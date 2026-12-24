@@ -62,13 +62,6 @@ SB=(--job-name="$NAME" --export=ALL)
 if [ "$COMMAND" = run ]; then
     LOG=$LOGS/%x_%j.log
     WHAT="one job"
-elif grep -q '^# sherpa: one job per node' "$JOB"; then
-    # one Slurm job of N nodes: srun starts one shard per node (common.sh)
-    LOG=$LOGS/%x_%j.log
-    NODES=$N_JOBS
-    [ -z "$PILOT" ] || NODES=1                     # one node, no srun: shard 1 of N_JOBS
-    SB+=(--nodes="$NODES")
-    WHAT="one job of $NODES node(s)"
 else
     # a job array, one task per shard
     LOG=$LOGS/%x_%A_%a.log

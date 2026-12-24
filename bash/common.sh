@@ -1,6 +1,6 @@
 #!/bin/bash
 # What every SHERPA job shares. Sourced by run_local.sh, submit.sh and the Slurm scripts of
-# bash/<cluster>/; run by srun in a job of several nodes. Nothing to edit here: the paths of a
+# bash/<cluster>/. Nothing to edit here: the paths of a
 # machine go in bash/site.sh (copy bash/site.example.sh).
 #
 # From the path of the yaml it takes the command and the genome:
@@ -9,8 +9,7 @@
 #
 # In a Slurm job (sherpa_job), it runs one of:
 #   - the whole yaml: one job;
-#   - shard K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS);
-#   - one shard per node: a Slurm job of N nodes, through srun (SLURM_PROCID, SLURM_NTASKS).
+#   - shard K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS).
 
 HIC_MAP=resources/hicmap/AD265_AD266_S288c_1kb.mcool
 
@@ -99,24 +98,7 @@ sherpa_job() {
     sherpa_setup
     [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once (docs/simulate.md)"
 
-    local nodes=${SLURM_JOB_NUM_NODES:-1} k=1
-    if [ "$nodes" -gt 1 ] && [ -z "${SHERPA_IN_SRUN:-}" ]; then
-        # several nodes, one shard per node
-        [ "$COMMAND" != run ] || die "this job holds $nodes nodes but a run uses one: --nodes=1"
-        N_JOBS=$nodes
-        sherpa_check_jobs
-        echo "[$(date)] $nodes nodes: $PLAN"
-        export SHERPA_SRC YAML GENOME FASTA KMERUS OUTDIR NAME POINTS
-        export SHERPA_IN_SRUN=1
-        exec srun --nodes="$nodes" --ntasks="$nodes" --ntasks-per-node=1 \
-                  --cpus-per-task="$SLURM_CPUS_PER_TASK" bash "$SHERPA_SRC/bash/common.sh"
-    fi
-    if [ -n "${SHERPA_IN_SRUN:-}" ]; then
-        k=$(( SLURM_PROCID + 1 ))
-        N_JOBS=$SLURM_NTASKS
-    elif [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
-        k=$SLURM_ARRAY_TASK_ID
-    fi
+    local k=${SLURM_ARRAY_TASK_ID:-1}
     sherpa_check_jobs
     { [ "$k" -ge 1 ] && [ "$k" -le "$N_JOBS" ]; } || die "shard $k of $N_JOBS: submit with bash/submit.sh"
 
@@ -151,8 +133,3 @@ sherpa_job() {
     fi
     echo "[$(date)] DONE"
 }
-
-# run by srun (one task per node): run the job
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-    sherpa_job
-fi

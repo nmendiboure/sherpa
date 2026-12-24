@@ -110,7 +110,7 @@ On the login node (the jobs have no internet):
 
 | Line of `bash/site.sh` | Role |
 |---|---|
-| `CLUSTER` | the cluster: `in2p3/run_htc.sh` (default), `in2p3/run_hpc.sh`, `ifb/run.sh` or `psmn/run.sh` |
+| `CLUSTER` | the cluster: `in2p3/run_htc.sh` (default), `ifb/run.sh` or `psmn/run.sh` |
 | `OUTDIR` | where the results go: a large storage |
 | `SBATCH_ACCOUNT` | Slurm account, if the cluster needs one (IFB) |
 
