@@ -1,7 +1,7 @@
 #!/bin/bash
-# PSMN (ENS de Lyon): one node per job, a grid or a scan as a job array.
-# Submit it with bash/submit.sh, which checks the yaml and the number of jobs first:
-#   bash bash/submit.sh psmn/run.sh config/scan/Lys2_LY.yaml 8
+# PSMN (ENS de Lyon): one node per shard, as a job array.
+# Chosen by CLUSTER=psmn/run.sh in bash/site.sh, submitted by bash/submit.sh:
+#   bash bash/submit.sh config/scan/Lys2_LY.yaml 8
 #SBATCH --job-name=sherpa
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

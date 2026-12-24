@@ -70,7 +70,7 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 | `-C` | archive each result as `.tar` |
 | `-K` | also write the files of each cell, and keep every record |
 | `-p N` | scan only: N sets instead of the yaml's `points` |
-| `--job 3/8` | grid and scan: cut the study into 8 jobs, run the third |
+| `--job 3/8` | grid and scan: cut the study into 8 shards, run the third ([on a cluster](#3-run-on-a-cluster), `submit.sh` does it) |
 
 `sherpa run -h` lists them all.
 
@@ -87,64 +87,84 @@ PyCharm, a launcher needs *Emulate terminal in output console*: those of `.run/`
 
 ## 3. Run on a cluster
 
-A large grid or scan is cut into **jobs**. Each job takes one node and uses all its cores.
+A large scan or grid is cut in shards: **a shard is one part of the study, run by one node of the
+cluster**, on all its cores.
 
-Install SHERPA on the cluster as on your machine ([README](../README.md)), and index the genome. uv
-needs no administrator rights: it installs in your home.
+### Prepare, once
 
-Run `uv sync` where there is internet, usually the login node: the jobs only activate `.venv` and
-download nothing. If the home has a small quota, set `UV_CACHE_DIR` to a larger storage before.
-Then write the paths of the cluster once:
+On the login node (the jobs have no internet):
 
-```bash
-cp bash/site.example.sh bash/site.sh
-```
+1. Install SHERPA and unpack the resources, as in the [README](../README.md). uv needs no
+   administrator rights. If your home is small, set `UV_CACHE_DIR` to a larger storage before.
+2. Index the genome, from the `sherpa` folder with `.venv` activated. For the yamls `Lys2_*`:
+
+   ```bash
+   sherpa kmerize -f resources/genomes/S288c-Lys2.fa -m resources/hicmap/AD265_AD266_S288c_1kb.mcool -o resources/kmerus
+   ```
+
+3. Copy the settings of the cluster, then edit the copy:
+
+   ```bash
+   cp bash/site.example.sh bash/site.sh
+   ```
 
 | Line of `bash/site.sh` | Role |
 |---|---|
-| `OUTDIR` | where the results go |
-| `SBATCH_ACCOUNT` | Slurm account, if the cluster needs one |
+| `CLUSTER` | the cluster: `in2p3/run_htc.sh` (default), `in2p3/run_hpc.sh`, `ifb/run.sh` or `psmn/run.sh` |
+| `OUTDIR` | where the results go: a large storage |
+| `SBATCH_ACCOUNT` | Slurm account, if the cluster needs one (IFB) |
 
-Submit:
+The time limit, the cores and the memory of a node are at the top of the script, for example
+`bash/in2p3/run_htc.sh`. Check the time limit: it is only 10 minutes in `psmn/run.sh`.
+
+### Run
+
+A scan and a grid are submitted the same way; only the yaml changes. From the `sherpa` folder:
 
 ```bash
-bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8 4
+bash bash/submit.sh config/scan/Lys2_LY.yaml 8 pilot
 ```
 
-| Argument | Here | Role |
-|---|---|---|
-| script | `in2p3/run_htc.sh` | the cluster |
-| yaml | `config/scan/Lys2_LY.yaml` | the study |
-| jobs | 8 | number of jobs; a power of 2 for a scan |
-| at once | 4 | jobs running at the same time |
-
-Here the 8,192 sets of the scan become 8 jobs of 1,024 sets, in the folders `job_1` to `job_8`. For
-a `config/run/` yaml, give no number: it is one job.
-
-| Cluster | Script |
+| Step | Command |
 |---|---|
-| CC-IN2P3, one job per node (default choice) | `in2p3/run_htc.sh` |
-| CC-IN2P3, one job on N nodes | `in2p3/run_hpc.sh` |
-| IFB | `ifb/run.sh` |
-| PSMN | `psmn/run.sh` |
+| 1. Pilot: only the first of N shards, to check that all works and get the time | `bash bash/submit.sh <yaml> <N> pilot` |
+| 2. Follow the jobs | `squeue -u $USER` |
+| 3. Once the pilot has ended, start the whole study. Its sets are kept | `bash bash/submit.sh <yaml> <N>` |
+| 4. Once all the shards have ended, unpack them | `sherpa extract -b <OUTDIR>/<command>/<yaml name>` |
+| 5. Merge them into one folder | `sherpa merge -o <OUTDIR>/<command>/<yaml name>_merged -b <OUTDIR>/<command>/<yaml name>` |
 
-**A job failed?** Submit only that one again, here job 3. Finished sets are skipped:
-
-```bash
-ONLY=3 bash bash/submit.sh in2p3/run_htc.sh config/scan/Lys2_LY.yaml 8
-```
-
-**All jobs done?** Unpack, then merge them into one folder:
-
-```bash
-sherpa extract -b <OUTDIR>/scan/Lys2_LY
-```
-
-```bash
-sherpa merge -o <OUTDIR>/scan/Lys2_LY_merged -b <OUTDIR>/scan/Lys2_LY
-```
-
+`<command>` is `scan` or `grid`. Step 3 prints the commands of steps 4 and 5 with the right paths.
 The merged folder is ready for [analysis.md](analysis.md).
+
+A `config/run/` yaml is one job: give no number, and no `pilot`.
+
+**Choose N.** For a scan, a power of 2: with 8, the 8,192 sets of `Lys2_LY` become 8 shards of
+1,024 sets. For a grid, any number up to the number of combinations. The pilot takes about as long
+as each shard of the whole study: if it comes close to the time limit, take a larger N.
+
+For a quick pilot, take a large N, then a smaller one for the whole study. From 64 to 8, for
+example, each shard takes 8 times longer than the pilot. Keep the second N a divisor of the first:
+the sets of the pilot are then reused.
+
+**In the folder of the study**, `<OUTDIR>/scan/Lys2_LY/`:
+
+| File | Content |
+|---|---|
+| `logs/` | one log per shard: progress, errors |
+| `job_1/`, `job_2/`… | the results of each shard: `<uid>.tar`, one per parameter set |
+
+**If something goes wrong:**
+
+| Problem | What to do |
+|---|---|
+| A shard failed or ran out of time | read its log, then submit the same command again: only the missing sets run |
+| Shards run out of time again and again | submit again until all is done, or raise `--time` at the top of the Slurm script |
+| More sets wanted in a scan | `block: 1` in the yaml, submit again: the results go to `<yaml name>_block1/` |
+| sherpa says that the yaml, the genome or the bins changed | take a new name: `NAME=<name> bash bash/submit.sh …` |
+| Stop everything | `scancel <job>`: the number is shown at submission and by `squeue` |
+
+> Wait until no job of the study is left in `squeue` before submitting it again: two at once would
+> write in the same files.
 
 ## 4. Read the results
 

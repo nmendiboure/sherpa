@@ -55,9 +55,9 @@ def _add_inputs(p) -> None:
 def _add_job(p) -> None:
     """--job, shared by grid and scan."""
     p.add_argument("-j", "--job", type=_job, metavar="K/N",
-                   help="cut the study into N jobs and run only the K-th, e.g. 3/8, one cluster "
-                        "job each. Written in OUTPUT/NAME/job_K (needs -N); join the jobs with "
-                        "`sherpa merge`")
+                   help="cut the study into N parts (shards) and run only the K-th, e.g. 3/8, one "
+                        "cluster node each (bash/submit.sh does it). Written in "
+                        "OUTPUT/NAME/job_K (needs -N); join them with `sherpa merge`")
 
 
 def _add_execution(p) -> None:

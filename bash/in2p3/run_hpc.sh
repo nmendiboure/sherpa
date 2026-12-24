@@ -1,7 +1,7 @@
 #!/bin/bash
-# CC-IN2P3, partition hpc: one Slurm job of N nodes, one sherpa --job per node (srun).
-# Submit it with bash/submit.sh, which checks the yaml and the number of jobs first:
-#   bash bash/submit.sh in2p3/run_hpc.sh config/scan/Lys2_LY.yaml 8      8 nodes
+# CC-IN2P3, partition hpc: one Slurm job of N nodes, one shard per node (srun).
+# Chosen by CLUSTER=in2p3/run_hpc.sh in bash/site.sh, submitted by bash/submit.sh:
+#   bash bash/submit.sh config/scan/Lys2_LY.yaml 8
 # sherpa: one job per node
 #SBATCH --job-name=sherpa
 #SBATCH --nodes=1                # bash/submit.sh sets --nodes=N

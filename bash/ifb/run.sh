@@ -1,7 +1,7 @@
 #!/bin/bash
-# IFB core cluster: one node per job, a grid or a scan as a job array (300 CPUs per user).
-# Submit it with bash/submit.sh, which checks the yaml and the number of jobs first:
-#   bash bash/submit.sh ifb/run.sh config/scan/Lys2_LY.yaml 8
+# IFB core cluster: one node per shard, as a job array (300 CPUs per user).
+# Chosen by CLUSTER=ifb/run.sh in bash/site.sh, submitted by bash/submit.sh:
+#   bash bash/submit.sh config/scan/Lys2_LY.yaml 8
 # The IFB account is read from SBATCH_ACCOUNT (bash/site.sh).
 #SBATCH --job-name=sherpa
 #SBATCH --nodes=1

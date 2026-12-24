@@ -57,6 +57,15 @@ step, as wide as the terminal. In a file, they write lines: a bar left there eac
 
 The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
 
+### On a cluster
+
+| Before | Now |
+|---|---|
+| `bash/submit.sh JOB YAML [N] [AT_ONCE]` | `bash/submit.sh YAML [N_SHARDS] [pilot]`; `pilot` runs the first shard only |
+| `JOB` in each command | `CLUSTER` in `bash/site.sh` |
+| `ONLY=3`, to run a failed job again | the same command again: the finished sets are skipped |
+| `AT_ONCE` | removed; the limit of 300 CPUs of IFB is still applied |
+
 ### The yaml
 
 - A missing or an unknown parameter is refused.

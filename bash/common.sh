@@ -9,8 +9,8 @@
 #
 # In a Slurm job (sherpa_job), it runs one of:
 #   - the whole yaml: one job;
-#   - job K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS);
-#   - one --job per node: a Slurm job of N nodes, through srun (SLURM_PROCID, SLURM_NTASKS).
+#   - shard K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS);
+#   - one shard per node: a Slurm job of N nodes, through srun (SLURM_PROCID, SLURM_NTASKS).
 
 HIC_MAP=resources/hicmap/AD265_AD266_S288c_1kb.mcool
 
@@ -61,10 +61,10 @@ sherpa_setup() {
 # Check N_JOBS against the yaml, before anything waits in a queue. Sets PLAN, and for a scan
 # BLOCK (from the yaml) and POINTS (from the yaml unless set).
 sherpa_check_jobs() {
-    [[ "$N_JOBS" =~ ^[1-9][0-9]*$ ]] || die "the number of jobs must be >= 1 (got $N_JOBS)"
+    [[ "$N_JOBS" =~ ^[1-9][0-9]*$ ]] || die "the number of shards must be >= 1 (got $N_JOBS)"
     case "$COMMAND" in
     run)
-        [ "$N_JOBS" -eq 1 ] || die "config/run/ is one job: no N (got $N_JOBS)"
+        [ "$N_JOBS" -eq 1 ] || die "config/run/ is one job: no number of shards (got $N_JOBS)"
         PLAN="one job: the parameter sets of the yaml"
         ;;
     scan)
@@ -75,13 +75,13 @@ sherpa_check_jobs() {
         is_pow2 "$POINTS" \
             || die "scan points must be a power of 2 (got $POINTS): choose $(pow2_choice "$POINTS")"
         is_pow2 "$N_JOBS" \
-            || die "the number of jobs of a scan must be a power of 2 (got $N_JOBS): choose $(pow2_choice "$N_JOBS")"
-        [ "$N_JOBS" -le "$POINTS" ] || die "$N_JOBS jobs for $POINTS points"
+            || die "the number of shards of a scan must be a power of 2 (got $N_JOBS): choose $(pow2_choice "$N_JOBS")"
+        [ "$N_JOBS" -le "$POINTS" ] || die "$N_JOBS shards for $POINTS points"
         local first=$(( BLOCK * POINTS ))
-        PLAN="$N_JOBS job(s) x $(( POINTS / N_JOBS )) sets = $POINTS (block $BLOCK: Sobol points $first to $(( first + POINTS - 1 )))"
+        PLAN="$N_JOBS shard(s) x $(( POINTS / N_JOBS )) sets = $POINTS (block $BLOCK: Sobol points $first to $(( first + POINTS - 1 )))"
         ;;
     grid)
-        PLAN="$N_JOBS job(s), each 1/$N_JOBS of the combinations"
+        PLAN="$N_JOBS shard(s), each 1/$N_JOBS of the combinations"
         ;;
     esac
 }
@@ -93,7 +93,7 @@ sherpa_env() {
     source "$SHERPA_SRC/.venv/bin/activate"
 }
 
-# One Slurm job: the yaml, or job K of N.
+# One Slurm job: the yaml, or shard K of N.
 sherpa_job() {
     set -euo pipefail
     sherpa_setup
@@ -101,7 +101,7 @@ sherpa_job() {
 
     local nodes=${SLURM_JOB_NUM_NODES:-1} k=1
     if [ "$nodes" -gt 1 ] && [ -z "${SHERPA_IN_SRUN:-}" ]; then
-        # several nodes, one sherpa --job per node
+        # several nodes, one shard per node
         [ "$COMMAND" != run ] || die "this job holds $nodes nodes but a run uses one: --nodes=1"
         N_JOBS=$nodes
         sherpa_check_jobs
@@ -118,7 +118,7 @@ sherpa_job() {
         k=$SLURM_ARRAY_TASK_ID
     fi
     sherpa_check_jobs
-    { [ "$k" -ge 1 ] && [ "$k" -le "$N_JOBS" ]; } || die "job $k of $N_JOBS: submit with bash/submit.sh"
+    { [ "$k" -ge 1 ] && [ "$k" -le "$N_JOBS" ]; } || die "shard $k of $N_JOBS: submit with bash/submit.sh"
 
     local batch args=() tmp_args=()
     case "$COMMAND" in
