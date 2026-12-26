@@ -1,7 +1,7 @@
 """Commands that analyse a batch: importance, calibrate, compare, combine.
 
-What each one computes and writes is told in its module: analysis/pipeline/stages.py (importance,
-calibrate), analysis/compare/report.py, analysis/combine/report.py.
+What each one computes and writes is told in analysis/: pipeline/ (importance, calibrate, one module per
+stage), compare/report.py, combine/report.py.
 """
 
 import os
@@ -60,7 +60,7 @@ def _folder_name(name: str, prefix: str) -> str:
 
 def _run_stages(cfg, stages, chosen: str, recompute: bool) -> None:
     """Run the stages named in `chosen` ("all", or a comma list) on one analysis."""
-    from sherpa.analysis.pipeline.orchestrator import AnalysisOrchestrator
+    from sherpa.analysis.pipeline.orchestrator import run_analysis
 
     by_name = {stage.name: stage for stage in stages}
     names = [x.strip() for x in chosen.lower().split(",") if x.strip()]
@@ -69,7 +69,7 @@ def _run_stages(cfg, stages, chosen: str, recompute: bool) -> None:
     unknown = [n for n in names if n not in by_name]
     if unknown:
         raise ValueError(f"Unknown stage(s) {unknown}. Choose from {list(by_name)} or 'all'.")
-    AnalysisOrchestrator(cfg, [by_name[n]() for n in names], recompute=recompute).run()
+    run_analysis(cfg, [by_name[n]() for n in names], recompute=recompute)
 
 
 # ----------------------------------------------------------------------
@@ -95,13 +95,13 @@ class Importance(AbstractCommand):
 
     def execute(self):
         from sherpa.analysis.pipeline.config import AnalysisConfig
-        from sherpa.analysis.pipeline.stages import IMPORTANCE_STAGES, ExplainStage
+        from sherpa.analysis.pipeline.stages import IMPORTANCE_STAGES
 
         args = self.args
         require(args.batch)
         cfg = AnalysisConfig(batch_dir=args.batch, output_root=args.output,
                              n_workers=args.workers or default_workers())
-        stages = [*IMPORTANCE_STAGES, ExplainStage] if args.explain else IMPORTANCE_STAGES
+        stages = [s for s in IMPORTANCE_STAGES if args.explain or s.name != "explain"]
         _run_stages(cfg, stages, "all", args.recompute)
 
 
@@ -134,10 +134,8 @@ class Calibrate(AbstractCommand):
         exp = p.add_argument_group("experiments")
         exp.add_argument("--dlc", metavar="TSV", help="measured DLC")
         exp.add_argument("--dle", metavar="TSV", help="measured DLE")
-        exp.add_argument("--4c2h", dest="exp_4c_2h", metavar="TSV",
-                         help="measured 4C at 2 h, without donor")
-        exp.add_argument("--4c4h", dest="exp_4c_4h", metavar="TSV",
-                         help="measured 4C at 4 h, without donor")
+        exp.add_argument("--4c2h", metavar="TSV", help="measured 4C at 2 h, without donor")
+        exp.add_argument("--4c4h", metavar="TSV", help="measured 4C at 4 h, without donor")
         exp.add_argument("--sem", action="store_true",
                          help="use the standard error of the DLC and DLE instead of the standard "
                               "deviation")
@@ -147,17 +145,16 @@ class Calibrate(AbstractCommand):
         _add_execution(p)
 
     def execute(self):
+        from sherpa.analysis.observables import OBSERVABLES
         from sherpa.analysis.pipeline.config import CALIB_PREFIX, AnalysisConfig
         from sherpa.analysis.pipeline.stages import CALIBRATION_STAGES
 
         args = self.args
-        for path in (args.batch, args.dlc, args.dle, args.exp_4c_2h, args.exp_4c_4h):
-            if path:
-                require(path)
+        experiments = {o: path for o in OBSERVABLES if (path := getattr(args, o))}
+        for path in (args.batch, *experiments.values()):
+            require(path)
         cfg = AnalysisConfig(batch_dir=args.batch, calib_name=_folder_name(args.name, CALIB_PREFIX),
-                             exp_dlc=args.dlc, exp_dle=args.dle,
-                             exp_4c_2h=args.exp_4c_2h, exp_4c_4h=args.exp_4c_4h,
-                             use_sem=args.sem, smoothing_dlc=args.smoothing_dlc,
+                             experiments=experiments, use_sem=args.sem, smoothing_dlc=args.smoothing_dlc,
                              output_root=args.output, n_workers=args.workers or default_workers())
         _run_stages(cfg, CALIBRATION_STAGES, args.stages, args.recompute)
 
@@ -222,10 +219,11 @@ class Combine(AbstractCommand):
                        help="same y scale for a curve on every construct")
 
     def execute(self):
-        from sherpa.analysis.combine import CombineConfig, run
+        from sherpa.analysis.combine import report
+        from sherpa.analysis.combine.config import COMBINE_PREFIX, CombineConfig
 
         args = self.args
         calibs, labels = _calibrations(args)
-        run(CombineConfig(calib_dirs=calibs, name=_folder_name(args.name, "combine-"),
-                          output_root=os.path.abspath(args.output), labels=labels,
-                          min_common=args.min_common, top_n=args.top, same_y=args.same_y))
+        report.run(CombineConfig(calib_dirs=calibs, name=_folder_name(args.name, COMBINE_PREFIX),
+                                 output_root=args.output, labels=labels, min_common=args.min_common,
+                                 top_n=args.top, same_y=args.same_y))

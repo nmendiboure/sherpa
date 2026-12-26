@@ -1,231 +1,134 @@
-"""Which theta reproduce SEVERAL constructs at once (L, LY, L500, Ty1LTR-LY, ...).
+"""`sherpa combine`: which parameter sets reproduce several constructs at once (L, LY, L500...).
 
-Every construct is calibrated on its own data first (`sherpa calibrate`, one calib-<name>/ per
-batch). This reads those calibrations back, keeps the theta simulated in every batch, and asks of
-each one what jointfit asks of one batch -- now across constructs:
+The scores are those of the calibrations. Each experiment of each construct is an observable (L.dlc,
+LY.dlc...), and they are taken together as in jointfit (in_, in_each_, in_joint_, d_joint_), by group:
 
-  in_<L>.<obs>        that construct's observable alone, below its own chi2_{n,q}
-  in_each_<set>       every member below its own threshold (the strict conjunction)
-  in_joint_<set>      the SUMMED chi^2 below chi2_{sum n,q}
-  d_joint_all         the summed chi^2 over every observable of every construct
-  worst_ratio         max over observables of d / threshold: <= 1 exactly when in_each_all
+    <construct>        all the experiments of one construct
+    all-<construct>    all but those of one construct (from three constructs on): if `all` accepts nothing
+                       and `all-L500` many sets, L500 is the one that does not agree
+    all                everything
 
-The sets: each construct's own observables together (named by the construct, when it has more than
-one), `all`, and with three constructs or more `all-<L>` -- everything but construct L. That last
-one is the diagnostic: when `all` accepts nothing and `all-L500` accepts plenty, L500 is the
-construct no shared theta reproduces.
-
-Two constructs are separate strains and separate experiments, so their chi^2 are independent and
-their sum is chi2_{n_a+n_b}. Inside one construct the calibration's own caveat holds (4c2h and 4c4h
-are one assay at two times): the in_joint_* reading is then permissive, in_each_* stays strict.
-
-Everything is re-read from the calibrations' tables: nothing is re-scored, so a combination runs
-in seconds and always agrees with the calibrations it names.
-"""
-
-from __future__ import annotations
+combined_scores.tsv is sorted on the sum of the scores. Its worst_ratio is the highest score over its
+threshold: at most 1 when everything is accepted."""
 
 import json
-import time
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
 import yaml
-from scipy.stats import chi2
 
-import sherpa.parameters as prm
-from sherpa.analysis import figures as FIG
-from sherpa.analysis.combine import figures as CF
-from sherpa.analysis.combine.load import join, load_all, log
-from sherpa.analysis.figures import calibration as FCAL
-from sherpa.analysis.figures import posterior as FPOST
+from sherpa.analysis.combine import figures as F
+from sherpa.analysis.combine.load import common_scores, load_constructs, tags
+from sherpa.analysis.figures import calibration, posterior, render_all
 from sherpa.analysis.figures.style import set_label
-from sherpa.analysis.pipeline import sensitivity as S
+from sherpa.analysis.io.batch import read_batch
+from sherpa.analysis.observables import accepted_sets, log
+from sherpa.analysis.pipeline.calibration_figures import posterior_data
 from sherpa.analysis.pipeline.config import AnalysisConfig
-from sherpa.analysis.pipeline.stages import emit_posterior
+from sherpa.analysis.pipeline.jointfit import add_acceptance, count_accepted
+from sherpa.analysis.pipeline.posterior import write_posterior
+from sherpa.analysis.scale import UnitScale
+from sherpa.parameters import changing_params
 
-COMBINE_FILE = "combination.yaml"
-
-
-def _identity(cfg, views) -> dict:
-    """What this combination IS: which calibrations, under which labels, on which experiments.
-    Experiments are named by content (each calibration.yaml's sha256), so re-running a calibration
-    on other files changes the combination's identity even if its folder name does not."""
-    return {"name": cfg.name, "min_common": int(cfg.min_common),
-            "calibrations": [{"label": v.label, "calib": str(v.calib), "calibration": v.name,
-                              "batch": str(v.batch), "filament": v.filament, "donor": v.donor,
-                              "experiments": {t: e.get("sha256") for t, e in
-                                              (v.record.get("experiments") or {}).items()},
-                              "settings": v.record.get("settings") or {}}
-                             for v in views]}
+RECORD = "combination.yaml"         # the calibrations combined: a folder holds one combination
 
 
-def _check_identity(out: Path, ident: dict) -> None:
-    """One folder is one combination, the same rule as a calibration folder: re-running a name on
-    other calibrations or other data is refused, so a table in it cannot be from a different mix."""
-    p = out / COMBINE_FILE
-    if not p.is_file():
-        return
-    prev = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    key = lambda d: [(c["label"], c["calib"], sorted((c.get("experiments") or {}).items()),  # noqa: E731
-                      sorted((c.get("settings") or {}).items(), key=str))
-                     for c in d.get("calibrations", [])]
-    if key(prev) != key(ident):
-        raise ValueError(f"{out} combines other calibrations or other data (see its {COMBINE_FILE}): "
-                         f"pick another -N NAME, or delete {out} to redo this one")
+def run(cfg) -> None:
+    constructs = load_constructs(cfg)
+    batches = {c.label: read_batch(c.batch) for c in constructs}
+    scores = common_scores(constructs, cfg.min_common)
+    out = cfg.output
+    _write_record(out, constructs)
+
+    # ---- what is accepted ----
+    thresholds = {f"{c.label}.{o}": limit for c in constructs for o, limit in c.thresholds.items()}
+    n_measures = {f"{c.label}.{o}": n for c in constructs for o, n in c.n_measures.items()}
+    groups, quantile = _groups(constructs), constructs[0].settings["accept_quantile"]
+    joint = add_acceptance(scores, thresholds, n_measures, groups, quantile)
+    ratios = scores[[f"d_{t}" for t in thresholds]].to_numpy() / list(thresholds.values())
+    scores["worst_ratio"] = ratios.max(axis=1)
+    scores["worst_obs"] = np.array(list(thresholds))[ratios.argmax(axis=1)]
+    design = constructs[0].design
+    design = design[design["uid"].isin(scores["uid"])].reset_index(drop=True)
+    params = changing_params(design)
+    table = scores.merge(design[["uid", *params]], on="uid").sort_values("d_joint_all", kind="stable",
+                                                                         ignore_index=True)
+    table.insert(1, "rank_joint", np.arange(1, len(table) + 1))
+    _write(table, out / "combined_scores.tsv")
+    counts = count_accepted(table, thresholds, groups)
+    _write(pd.DataFrame({"set": counts.keys(), "n_accepted": counts.values(),
+                         "share": [n / len(table) for n in counts.values()]}), out / "acceptance.tsv")
+
+    # ---- their posteriors ----
+    settings = AnalysisConfig(batch_dir=out, seed=cfg.seed)
+    seed, scale = settings.stage_seed("combine"), UnitScale(params, design)
+    accepted = accepted_sets(table)
+    folder = out / "posterior"
+    folder.mkdir(exist_ok=True)
+    posteriors = {name: write_posterior(folder / f"posterior_{name}.tsv", sets, design, params, scale, settings,
+                                        seed=seed) for name, sets in accepted.items()}
+    posteriors = {name: p for name, p in posteriors.items() if p is not None}
+    shown = next((name for name in ("all", *groups, *thresholds) if name in posteriors), None)
+
+    # ---- figures ----
+    cascade = [(f"all {len(table)} common $\\theta$", len(table), None)]
+    cascade += [(f"{set_label(t)} alone", counts[t], t.rpartition(".")[2]) for t in thresholds]
+    cascade += [(set_label(name), counts[f"each_{name}"], name) for name in groups]
+    data = {"scale": scale, "cascade": cascade}
+    if shown:
+        data |= posterior_data(posteriors, shown, accepted[shown], design, params, scale, seed=seed)
+    made = render_all(data, out, {".": [calibration.acceptance_cascade], "posterior": posterior.FIGURES})
+    made += F.accepted_densities(constructs, accepted, posteriors.get(shown), design, scale, folder)
+    best = {c.label: _best_on(c, table, thresholds, params, cfg.top_n) for c in constructs}
+    top = out / "top_by_construct"
+    top.mkdir(exist_ok=True)
+    for label, sets in best.items():
+        _write(sets, top / f"top{len(sets)}_on_{label}.tsv")
+    made += F.top_on_construct_curves(constructs, batches, best, top, same_y=cfg.same_y)
+
+    # ---- summary ----
+    first = table.iloc[0]
+    (out / "combine_manifest.json").write_text(json.dumps({
+        "n_common": len(table), "accept_quantile": quantile, "thresholds": thresholds, "n_measures": n_measures,
+        "thresholds_joint": joint, "n_accept": counts, "seed": cfg.seed}, indent=2))
+    log("INFO", "combine", "accepted: " + " · ".join(f"{name} {n}" for name, n in counts.items()))
+    log("DONE", "combine", f"best set {first['uid']}, its worst score ({set_label(first['worst_obs'])}) is "
+                           f"{first['worst_ratio']:.2f} x the threshold · {len(made)} figures -> {out}")
 
 
-def _sets(views) -> List[tuple]:
-    """(name, members) of every combination, in reading order: each construct together, then
-    everything but one construct, then everything."""
-    sets = []
-    for v in views:
-        if len(v.observables) > 1:
-            sets.append((v.label, [v.tag(k) for k in v.observables]))
-    if len(views) >= 3:
-        for v in views:
-            sets.append((f"all-{v.label}",
-                         [w.tag(k) for w in views if w is not v for k in w.observables]))
-    sets.append(("all", [v.tag(k) for v in views for k in v.observables]))
-    return sets
+def _write(table: pd.DataFrame, path: Path) -> None:
+    table.to_csv(path, sep="\t", index=False, float_format="%.6g")
 
 
-def _top_by_construct(views, m: pd.DataFrame, thr: Dict[str, float], changing: List[str],
-                      k: int, out: Path) -> Dict[str, pd.DataFrame]:
-    """label -> the k common theta with the lowest chi^2 on that construct ALONE (summed over its
-    own observables), best first, each with what it scores on every other construct. Written to
-    top<k>_on_<label>.tsv: rank_on_<label>, uid, d_on_<label>; then per observable d_, ratio_ (d
-    over its threshold: <= 1 is accepted) and in_; then the joint ranking and the parameters."""
+def _write_record(out: Path, constructs) -> None:
+    """Refuse a folder that holds the combination of other calibrations or experiments."""
+    record = [{"label": c.label, "calibration": str(c.folder), "settings": c.settings,
+               "experiments": {o: e["sha256"] for o, e in c.record["experiments"].items()}} for c in constructs]
+    path = out / RECORD
+    if path.is_file() and yaml.safe_load(path.read_text(encoding="utf-8")) != record:
+        raise ValueError(f"{out} combines other calibrations or experiments (see its {RECORD}): choose another "
+                         f"-N NAME, or delete it to redo it")
     out.mkdir(parents=True, exist_ok=True)
-    per_obs = [c for t in thr for c in (f"d_{t}", f"ratio_{t}", f"in_{t}")]
-    joint = ["rank_joint", "d_joint_all", "in_each_all", "in_joint_all", "worst_ratio", "worst_obs"]
-    tops = {}
-    for v in views:
-        own = [f"d_{v.tag(x)}" for x in v.observables]
-        rank, d_on = f"rank_on_{v.label}", f"d_on_{v.label}"
-        t = m.assign(**{d_on: m[own].sum(axis=1, min_count=len(own))},
-                     **{f"ratio_{o}": m[f"d_{o}"] / thr[o] for o in thr})
-        t = t.sort_values(d_on, kind="mergesort").head(int(k)).reset_index(drop=True)
-        t.insert(0, rank, np.arange(1, len(t) + 1))
-        t = t[[rank, "uid", d_on] + per_obs + [c for c in joint if c in t.columns] + changing]
-        t.to_csv(out / f"top{len(t)}_on_{v.label}.tsv", sep="\t", index=False, float_format="%.6g")
-        tops[v.label] = t
-    return tops
+    path.write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
 
 
-def run(cfg) -> Dict:
-    """Combine the calibrations described by `cfg`. Returns the manifest it wrote."""
-    t0 = time.time()
-    if len(cfg.calib_dirs) < 2:
-        raise ValueError("combining needs at least two calibrations (-c <calib dir> -c <calib dir> ...)")
-    views = load_all(cfg.calib_dirs, cfg.labels)
-    out = cfg.output()
-    ident = _identity(cfg, views)
-    _check_identity(out, ident)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / COMBINE_FILE).write_text(yaml.safe_dump(ident, sort_keys=False), encoding="utf-8")
+def _groups(constructs) -> dict[str, list[str]]:
+    groups = {c.label: tags(c) for c in constructs if len(c.observables) > 1}
+    if len(constructs) > 2:
+        groups |= {f"all-{c.label}": [t for other in constructs if other is not c for t in tags(other)]
+                   for c in constructs}
+    return groups | {"all": [t for c in constructs for t in tags(c)]}
 
-    m, design, changing = join(views, min_common=cfg.min_common)
-    q = float((views[0].record.get("settings") or {}).get("accept_quantile", 0.95))
-    thr = {v.tag(k): v.thresholds[k] for v in views for k in v.observables}
-    dof = {v.tag(k): v.dof[k] for v in views for k in v.observables}
-    obs = list(thr)
-    sets = _sets(views)
 
-    # ---- acceptance -----------------------------------------------------------------------
-    for k in obs:
-        m[f"in_{k}"] = m[f"d_{k}"] <= thr[k]
-    for name, members in sets:
-        m[f"d_joint_{name}"] = m[[f"d_{k}" for k in members]].sum(axis=1, min_count=len(members))
-        m[f"in_each_{name}"] = np.logical_and.reduce([m[f"in_{k}"].to_numpy() for k in members])
-        m[f"in_joint_{name}"] = m[f"d_joint_{name}"] <= float(chi2.ppf(q, sum(dof[k] for k in members)))
-    # a missing score (a sim without its 4C profile) is not a pass: it counts as infinitely far
-    ratios = np.nan_to_num(np.column_stack([m[f"d_{k}"].to_numpy(float) / thr[k] for k in obs]),
-                           nan=np.inf)
-    m["worst_ratio"] = ratios.max(axis=1)
-    m["worst_obs"] = [obs[i] for i in ratios.argmax(axis=1)]
-    m = (m.merge(design[["uid"] + changing], on="uid", how="left")
-          .sort_values("d_joint_all", kind="mergesort").reset_index(drop=True))
-    m.insert(1, "rank_joint", np.arange(1, len(m) + 1))
-    m.to_csv(out / "combined_scores.tsv", sep="\t", index=False, float_format="%.6g")
-
-    counts = {k: int(m[f"in_{k}"].sum()) for k in obs}
-    for name, _ in sets:
-        counts[f"each_{name}"] = int(m[f"in_each_{name}"].sum())
-        counts[f"joint_{name}"] = int(m[f"in_joint_{name}"].sum())
-    pd.DataFrame([{"set": k, "n_accepted": v, "share": v / len(m)} for k, v in counts.items()]
-                 ).to_csv(out / "acceptance.tsv", sep="\t", index=False, float_format="%.6g")
-
-    # ---- posterior, one per acceptance set (singles, then the combinations) -----------------
-    post = out / "posterior"
-    post.mkdir(exist_ok=True)
-    acfg = AnalysisConfig(batch_dir=out, seed=cfg.seed)
-    pctx = SimpleNamespace(cfg=acfg, df_params=design, changing=changing)
-    logp = set(prm.LOG_PARAMS)
-    lo = {p: float(design[p].min()) for p in changing}
-    hi = {p: float(design[p].max()) for p in changing}
-    members = {**{k: [k] for k in obs}, **dict(sets)}
-    tags = list(members)
-    ents, n_accept, accepted = {}, {}, {}
-    if changing:
-        seed = acfg.stage_seed("combine")
-        for tag in tags:
-            mask = np.logical_and.reduce([m[f"in_{k}"].to_numpy() for k in members[tag]])
-            acc = m.loc[mask, ["uid"] + changing].reset_index(drop=True)
-            n_accept[tag] = int(len(acc))
-            accepted[tag] = acc
-            ents[tag] = emit_posterior(pctx, post, tag, acc, logp, lo, hi, seed)
-    else:
-        log("WARN", "CMB", "no parameter varies among the common theta: no posterior to read")
-
-    # ---- figures ---------------------------------------------------------------------------
-    D: Dict = {"logp": logp, "lo": lo, "hi": hi, "set_order": tags,
-               "ents": {t: e for t, e in ents.items() if e is not None}, "n_accept": n_accept,
-               "accepted_by_set": accepted, "design": design,
-               "cascade": [(f"all {len(m)} common $\\theta$", len(m), None)]
-               + [(f"{set_label(k)} alone", counts[k], k.rpartition(".")[2]) for k in obs]
-               + [(set_label(n), counts[f"each_{n}"], n) for n, _ in sets]}
-    head = next((t for t in ["all"] + [n for n, _ in sets] + obs
-                 if D["ents"].get(t) is not None), None)
-    if head is not None:
-        acc, ent = accepted[head], D["ents"][head]
-        D.update({"posterior_tag": head, "ent": ent, "accepted": acc,
-                  "spec": S.sloppy_spectrum(acc, changing, logp, lo, hi, prior_df=design,
-                                            seed=acfg.stage_seed("combine")),
-                  "pinned": [{"param": p, "prior": design[p].to_numpy(float),
-                              "post": acc[p].to_numpy(float)}
-                             for p in ent[ent["constrained"]]["param"].tolist()]})
-    made = FIG.render_all(D, out, {".": [FCAL.acceptance_cascade], "posterior": FPOST.FIGURES})
-    made += [str(Path(p).relative_to(out)) for fn in (CF.accepted_density_by_construct,
-                                                      CF.accepted_density_by_observable)
-             for p in fn(views, D, post)]
-    top_dir = out / "top_by_construct"
-    tops = _top_by_construct(views, m, thr, changing, int(cfg.top_n), top_dir)
-    made += [str(Path(p).relative_to(out)) for p in
-             CF.top_on_construct_curves(views, tops, top_dir, same_y=cfg.same_y)]
-
-    # ---- manifest + summary ----------------------------------------------------------------
-    best = m.iloc[0]
-    manifest = {"name": cfg.name, "n_common": int(len(m)),
-                "n_per_batch": {v.label: int(len(v.scores)) for v in views},
-                "constructs": [v.label for v in views], "observables": obs,
-                "accept_quantile": q, "thresholds": thr, "dof": dof,
-                "accept_joint": {n: float(chi2.ppf(q, sum(dof[k] for k in mem))) for n, mem in sets},
-                "n_accept": counts, "posterior_sets": n_accept,
-                "best_joint": {"uid": str(best["uid"]), "d_joint_all": float(best["d_joint_all"]),
-                               "worst_ratio": float(best["worst_ratio"]),
-                               "worst_obs": str(best["worst_obs"])},
-                "figures": sorted(made), "seconds": round(time.time() - t0, 1)}
-    (out / "combine_manifest.json").write_text(json.dumps(manifest, indent=2))
-
-    log("INFO", "CMB", " · ".join(f"{set_label(k)}:{counts[k]}" for k in obs))
-    for name, _ in sets:
-        log("INFO", "CMB", f"{set_label(name):<24} each:{counts[f'each_{name}']:>6}   "
-                           f"joint:{counts[f'joint_{name}']:>6}")
-    log("DONE", "CMB", f"best theta {best['uid']}: summed chi2 {best['d_joint_all']:.2f} · worst "
-                       f"{set_label(best['worst_obs'])} at {best['worst_ratio']:.2f}x its threshold · "
-                       f"{len(made)} figure(s) in {manifest['seconds']}s -> {out}")
-    return manifest
+def _best_on(c, table: pd.DataFrame, thresholds: dict[str, float], params: list[str], n: int) -> pd.DataFrame:
+    """The n best sets on one construct alone (d_on_<construct>: the sum of its scores), and what they score
+    on the others. ratio_: score over threshold."""
+    rank, total = f"rank_on_{c.label}", f"d_on_{c.label}"
+    t = table.assign(**{total: table[[f"d_{x}" for x in tags(c)]].sum(axis=1)},
+                     **{f"ratio_{x}": table[f"d_{x}"] / limit for x, limit in thresholds.items()})
+    t = t.sort_values(total, kind="stable", ignore_index=True).head(n)
+    t[rank] = np.arange(1, len(t) + 1)
+    each = [f"{column}_{x}" for x in thresholds for column in ("d", "ratio", "in")]
+    together = ["rank_joint", "d_joint_all", "in_each_all", "in_joint_all", "worst_ratio", "worst_obs"]
+    return t[[rank, "uid", total, *each, *together, *params]]

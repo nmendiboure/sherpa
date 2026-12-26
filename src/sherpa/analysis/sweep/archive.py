@@ -1,11 +1,10 @@
-"""What the sweeps read in a batch, archived or extracted: one table, one row per simulation.
+"""What the sweeps read in a grid, archived or extracted: one table, one row per simulation.
 
 A sweep gives its own `reduce`, from a Simulation to a row of numbers, and calls build_table.
 """
 
 import io
 import tarfile
-from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from os.path import basename, isdir, join
 from typing import Callable, NamedTuple
@@ -13,15 +12,17 @@ from typing import Callable, NamedTuple
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.io.batch import changing_params
-from sherpa.parameters import code_categories
+from sherpa.analysis.io.batch import read_params
+from sherpa.analysis.io.mapreduce import imap
+from sherpa.parameters import changing_params
 from sherpa.records.config import check_mergeable
 from sherpa.records.layout import find_batches, list_simulations
 
 EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_dext")
 
 
-class Batch(NamedTuple):
+class Grid(NamedTuple):
+    """The simulations of a grid. Unlike io/batch.py, they may still be archived."""
     params: pd.DataFrame       # one row per parameter set
     sims: dict[str, str]       # uid -> its folder, or its .tar
     filament: str
@@ -48,10 +49,13 @@ class Simulation(NamedTuple):
             return np.full(self.stats.shape[1], np.nan)
         return pd.to_numeric(self.stats.loc[name], errors="coerce").to_numpy(float)
 
+    def total(self, name: str) -> float:
+        return float(np.nansum(self.stat(name)))
 
-# ----------------------------------------------------------------------
+
+# ---------------------------------------------------------------------
 # One simulation
-# ----------------------------------------------------------------------
+# ---------------------------------------------------------------------
 def read_files(sim: str, *names: str) -> list[io.BytesIO]:
     """The content of these files, named from the folder of the simulation."""
     if isdir(sim):
@@ -85,23 +89,25 @@ def first_passages(sim: Simulation, donor: str) -> dict[str, float]:
     return out
 
 
-# ----------------------------------------------------------------------
-# A batch
-# ----------------------------------------------------------------------
-def open_batch(folder) -> Batch:
-    """A batch, or a study cut in jobs."""
+def ratio(a: float, b: float) -> float:
+    return a / b if b > 0 else np.nan
+
+
+# ---------------------------------------------------------------------
+# A grid
+# ---------------------------------------------------------------------
+def open_grid(folder) -> Grid:
+    """A grid, whole or cut in shards."""
     batches = find_batches(str(folder))
-    params = pd.concat([code_categories(pd.read_csv(join(b, "parameters_space.tsv"), sep="\t",
-                                                    dtype={"uid": str})) for b in batches],
+    params = pd.concat([read_params(join(b, "parameters_space.tsv")) for b in batches],
                        ignore_index=True).drop_duplicates(subset="uid")
     config = check_mergeable(batches)
-    return Batch(params=params,
-                 sims={uid: join(b, uid if extracted else uid + ".tar") for b in batches
-                       for uid, extracted in list_simulations(b).items()},
-                 filament=config["filament"]["name"], donor=config["donors"][0]["name"],
-                 n_cells=int(params["n_cells"].iloc[0]), n_hours=float(params["n_hours"].iloc[0]),
-                 dump_every=float(params["dump_every"].iloc[0]),
-                 changing=changing_params(params))
+    return Grid(params=params,
+                sims={uid: join(b, uid if extracted else uid + ".tar") for b in batches
+                      for uid, extracted in list_simulations(b).items()},
+                filament=config["filament"]["name"], donor=config["donors"][0]["name"],
+                n_cells=int(params["n_cells"].iloc[0]), n_hours=float(params["n_hours"].iloc[0]),
+                dump_every=float(params["dump_every"].iloc[0]), changing=changing_params(params))
 
 
 def _reduce_one(reduce: Callable, filament: str, donor: str, sim: str) -> dict:
@@ -112,21 +118,14 @@ def _reduce_one(reduce: Callable, filament: str, donor: str, sim: str) -> dict:
         return {"uid": uid, "error": f"{type(e).__name__}: {e}"}
 
 
-def build_table(batch: Batch, reduce: Callable, n_workers: int) -> pd.DataFrame:
-    """One row per simulation: what `reduce(simulation, donor)` returns, and
-    the parameters that vary. `reduce` is a function of a module: the workers import it."""
-    sims = [batch.sims[uid] for uid in batch.params["uid"] if uid in batch.sims]
+def build_table(grid: Grid, reduce: Callable, n_workers: int) -> pd.DataFrame:
+    """One row per simulation: what `reduce(simulation, donor)` returns, and the parameters that vary."""
+    sims = [grid.sims[uid] for uid in grid.params["uid"] if uid in grid.sims]
     if not sims:
-        raise FileNotFoundError("no simulation on disk for this batch, neither <uid>/ nor <uid>.tar")
-    work = partial(_reduce_one, reduce, batch.filament, batch.donor)
-    if n_workers <= 1:
-        rows = list(map(work, sims))
-    else:
-        with ProcessPoolExecutor(max_workers=n_workers) as pool:
-            rows = list(pool.map(work, sims, chunksize=4))
-    table = pd.DataFrame(rows)
+        raise FileNotFoundError("no simulation on disk for this grid, neither <uid>/ nor <uid>.tar")
+    work = partial(_reduce_one, reduce, grid.filament, grid.donor)
+    table = pd.DataFrame(list(imap(work, sims, n_workers=n_workers, step="reading")))
     failed = table["error"] != ""
     if failed.any():
         print(f"{failed.sum()} simulation(s) could not be read, e.g. {table['error'][failed].iloc[0]}")
-    return table[~failed].drop(columns="error").merge(batch.params[["uid", *batch.changing]],
-                                                      on="uid", how="left")
+    return table[~failed].drop(columns="error").merge(grid.params[["uid", *grid.changing]], on="uid", how="left")

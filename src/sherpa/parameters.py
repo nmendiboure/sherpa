@@ -6,11 +6,8 @@ first cell. A wrong value is refused: nothing is rounded, cut or guessed.
 docs/parameters.md gives their units and what they do.
 """
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -61,7 +58,7 @@ class Parameter:
 
 
 # Every key of `parameters:`, all required.
-PARAMETERS: Dict[str, Parameter] = {
+PARAMETERS: dict[str, Parameter] = {
     # time
     "n_hours": Parameter(type=float, above=0, shared=True),
     "dt": Parameter(type=float, above=0, shared=True),
@@ -157,10 +154,6 @@ def code_categories(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
-    """{parameter: its values} for those that vary in the design."""
-    return {
-        col: sorted(df_params[col].dropna().unique().tolist())
-        for col in df_params.columns
-        if df_params[col].nunique(dropna=True) > 1 and col not in ("uid", *NOT_IN_UID)
-    }
+def changing_params(design: pd.DataFrame) -> list[str]:
+    """The parameters that vary in a design."""
+    return [c for c in design.columns if c not in ("uid", *NOT_IN_UID) and design[c].nunique() > 1]

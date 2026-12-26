@@ -1,352 +1,131 @@
-"""The D-loops of all the cells pooled: histograms of their lifetime, size and genomic bin.
-"""
+"""The D-loops of all the cells: histograms of their lifetime, their size and their bin."""
 
 import math
 from os.path import join
-from typing import Dict, List, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 
-def plot_period_histogram(
-    mat: np.ndarray,
-    unit: str,
-    filament_name: str,
-    n_cells: int,
-    plots_dir: str,
-    plot_format: str = "png",
-) -> None:
-
-    if mat.size == 0 or not np.isfinite(mat).any():
-        return
-
+def _histogram(values: np.ndarray, title: str, xlabel: str, path: str, *, tick_step: int,
+               limits: tuple[float, float], log: bool = False) -> None:
+    """With the mean and the median. `limits`: the x axis goes from the tick before to the tick after."""
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
+    counts, edges = np.histogram(values, bins=100)
+    ax.bar((edges[:-1] + edges[1:]) / 2, counts, width=edges[1] - edges[0], color="royalblue", alpha=0.8,
+           edgecolor="black", linewidth=0.3)
+    mean, median = np.mean(values), np.median(values)
+    ax.axvline(mean, color="red", linestyle="-", linewidth=2, label=f"Mean = {mean:.3g}")
+    ax.axvline(median, color="green", linestyle="--", linewidth=2, label=f"Median = {median:.3g}")
+    ax.legend(fontsize=12)
 
-    # Histogram logic
-    hist, bin_edges = np.histogram(mat, bins=100)
-    bin_width = bin_edges[1] - bin_edges[0]
-    bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
-
-    ax.bar(
-        bin_centers,
-        hist,
-        width=bin_width,
-        color="royalblue",
-        alpha=0.8,
-        edgecolor="black",
-        linewidth=0.3,
-        align="center"
-    )
-
-    # Mean and median lines
-    mean_val = np.mean(mat)
-    median_val = np.median(mat)
-    ax.axvline(float(mean_val), color="red", linestyle="-", linewidth=2, label=f"Mean = {mean_val:.3g}")
-    ax.axvline(float(median_val), color="green", linestyle="--", linewidth=2, label=f"Median = {median_val:.3g}")
-    ax.legend(fontsize=10)
-
-    # X-axis ticks
-    n = 20
-    data_min, data_max = np.nanmin(mat), np.nanmax(mat)
-    xmin, xmax = math.floor(data_min / n) * n, math.ceil(data_max / n) * n
-    data_range = xmax - xmin
-    margin = data_range * 0.02
-    ax.set_xlim(xmin - margin, xmax + margin)
-    ax.set_xticks(np.arange(xmin, xmax + n, n))
-    ax.tick_params(axis="x", labelrotation=90, labelsize=8)
-
-    # Labels and save
-    ax.set_xlabel(f"period ({unit})", fontsize=14)
-    ax.set_ylabel("Frequency", fontsize=14)
-    ax.set_title(f"{filament_name} period histogram ({n_cells} cells)", fontsize=16)
+    low, high = math.floor(limits[0] / tick_step) * tick_step, math.ceil(limits[1] / tick_step) * tick_step
+    high = max(high, low + tick_step)
+    margin = 0.02 * (high - low)
+    ax.set_xlim(low - margin, high + margin)
+    ax.set_xticks(np.arange(low, high + tick_step, tick_step))
+    ax.tick_params(axis="x", labelrotation=90)
     ax.tick_params(axis="both", labelsize=12)
-    ax.set_yscale("log")
-
-    plt.tight_layout()
-    output_path = join(plots_dir, f"{filament_name}_dloops_period_histogram.{plot_format}")
-    plt.savefig(output_path, format=plot_format)
+    if log:
+        ax.set_yscale("log")
+    ax.set_xlabel(xlabel, fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(title, fontsize=16)
+    fig.tight_layout()
+    fig.savefig(path)
     plt.close(fig)
 
 
-def _bin_counts(mat) -> Dict[str, int]:
-    """{bin: count} of the bins present, like Counter(mat) but without a Python
-    loop over the rows (tens of millions on D-loop heavy sims)."""
-    vc = pd.Series(mat).value_counts(sort=False)
-    return {str(k): int(v) for k, v in vc.items() if v > 0}
+def plot_period_histogram(
+    minutes         : np.ndarray,
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    plot_format     : str,
+) -> None:
+    """How long the D-loops last."""
+    if minutes.size:
+        _histogram(minutes, f"{filament_name} period histogram ({n_cells} cells)", "period (minutes)",
+                   join(outdir, f"{filament_name}_dloops_period_histogram.{plot_format}"),
+                   tick_step=20, limits=(minutes.min(), minutes.max()), log=True)
+
+
+def plot_size_histograms(
+    sizes           : np.ndarray,
+    bins            : pd.Series,
+    donors_bins     : dict[str, list[str]],
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    plot_format     : str,
+) -> None:
+    """One histogram for all the D-loops, one per donor and one for those off the donors, on the same axis."""
+    on_donor = {donor: bins.isin(its_bins).to_numpy() for donor, its_bins in donors_bins.items()}
+    groups = [("All", "all", np.ones(sizes.size, dtype=bool)),
+              *((donor, f"donor_{donor}", mask) for donor, mask in on_donor.items()),
+              ("Off-target", "offtarget", ~np.any(list(on_donor.values()), axis=0))]
+    for label, suffix, mask in groups:
+        if mask.any():
+            _histogram(sizes[mask], f"{filament_name} – {label} D-loop size distribution ({n_cells} cells)",
+                       "Size (bp)", join(outdir, f"{filament_name}_dloops_size_{suffix}.{plot_format}"),
+                       tick_step=40, limits=(sizes.min(), sizes.max()))
 
 
 def plot_bins_histogram(
-    mat: np.ndarray,
-    unit: str,
-    filament_name: str,
-    n_cells: int,
-    plots_dir: str,
-    plot_format: str = "png",
+    bins            : pd.Series,
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    plot_format     : str,
 ) -> None:
+    """The number of D-loops in each bin that has some, along the genome."""
+    counts = bins.value_counts()
+    counts = {name: n for name, n in counts.items() if n > 0}
+    names = sorted(counts, key=lambda name: tuple(map(int, name.split(":"))))
+
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-
-    # Categorical bins logic
-    counts = _bin_counts(mat)
-    labels = sorted(counts.keys(), key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1])))
-    values = [counts[label] for label in labels]
-
-    ax.bar(
-        range(len(labels)),
-        values,
-        color="royalblue",
-        alpha=0.8,
-        edgecolor="black",
-        linewidth=0.3
-    )
-
-    ax.set_xticks(range(len(labels)))
-    ax.set_xticklabels(labels, rotation=90, fontsize=8)
-
-    # Labels and save
-    ax.set_xlabel(f"bins ({unit})", fontsize=10)
+    ax.bar(range(len(names)), [counts[name] for name in names], color="royalblue", alpha=0.8, edgecolor="black",
+           linewidth=0.3)
+    ax.set_xticks(range(len(names)), names, rotation=90)
+    ax.set_xlabel("bins (bp)", fontsize=10)
     ax.set_ylabel("Frequency", fontsize=14)
     ax.set_title(f"{filament_name} bins histogram ({n_cells} cells)", fontsize=16)
     ax.tick_params(axis="both", labelsize=12)
     ax.set_yscale("log")
-
-    plt.tight_layout()
-    output_path = join(plots_dir, f"{filament_name}_dloops_bins_histogram.{plot_format}")
-    plt.savefig(output_path, format=plot_format)
+    fig.tight_layout()
+    fig.savefig(join(outdir, f"{filament_name}_dloops_bins_histogram.{plot_format}"))
     plt.close(fig)
 
 
 def plot_bins_grouped_histogram(
-    mat: np.ndarray,
-    unit: str,
-    filament_name: str,
-    donors_bins: Dict[str, List[str]],
-    n_cells: int,
-    plots_dir: str,
-    plot_format: str = "png",
+    bins            : pd.Series,
+    donors_bins     : dict[str, list[str]],
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    plot_format     : str,
 ) -> None:
+    """The number of D-loops on each donor, and off the donors."""
+    counts = {donor: int(bins.isin(its_bins).sum()) for donor, its_bins in donors_bins.items()}
+    counts["Off-target"] = len(bins) - sum(counts.values())
+
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-
-    # --- Count occurrences of each bin ---
-    counts = _bin_counts(mat)
-    donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
-
-    # --- Group counts by donor (on-target), everything else is off-target ---
-    counts_grouped = {d: 0 for d in donors_bins.keys()}
-    counts_grouped["Off-target"] = 0
-
-    for b, c in counts.items():
-        donor = donors_bins_reversed.get(b, "Off-target")
-        counts_grouped[donor] += c
-
-    labels = list(counts_grouped.keys())
-    values = [counts_grouped[label] for label in labels]
-
-    # --- One color per bar ---
-    cmap = plt.get_cmap("tab10")
-    colors = [cmap(i % 10) for i in range(len(labels))]
-
-    bars = ax.bar(
-        range(len(labels)),
-        values,
-        color=colors,
-        alpha=0.9,
-        edgecolor="black",
-        linewidth=0.5,
-    )
-
-    # --- Annotate bars with exact D-loop counts ---
-    for bar, value in zip(bars, values):
-        x = bar.get_x() + bar.get_width() / 2
-        y = bar.get_height()
-
-        if value > 0:
-            ax.text(
-                x,
-                y * 1.08,
-                f"{value}",
-                ha="center",
-                va="bottom",
-                fontsize=10,
-                rotation=0,
-            )
-
-    # --- Axes and labels ---
-    ax.set_xticks(range(len(labels)))
-    ax.set_xticklabels(labels, rotation=90, fontsize=10)
-
-    ax.set_xlabel(f"Bin groups ({unit})", fontsize=14)
-    ax.set_ylabel("Number of D-loops", fontsize=14)
-    ax.set_title(
-        f"{filament_name} grouped D-loop bin histogram ({n_cells} cells)",
-        fontsize=16,
-    )
-
+    ax.bar(range(len(counts)), counts.values(), color=plt.get_cmap("tab10").colors[:len(counts)], alpha=0.9,
+           edgecolor="black", linewidth=0.5)
+    for x, n in enumerate(counts.values()):
+        if n > 0:
+            ax.text(x, n * 1.08, str(n), ha="center", va="bottom", fontsize=10)
+    ax.set_xticks(range(len(counts)), counts, rotation=90, fontsize=10)
     ax.tick_params(axis="y", labelsize=12)
-
-    # --- Choose scale based on the spread of values ---
-    # Log scale is only used when values span more than one order of magnitude;
-    # otherwise linear is more readable. In both cases the y-axis is anchored
-    # just below the smallest non-zero value so bars do not appear
-    # artificially stretched from the bottom.
-    non_zero = [v for v in values if v > 0]
-    if non_zero:
-        min_val = min(non_zero)
-        max_val = max(non_zero)
-        ratio = max_val / min_val if min_val > 0 else 1
-
-        if ratio > 20:
-            ax.set_yscale("log")
-            ax.set_ylim(bottom=min_val * 0.5)
-        else:
-            ax.set_yscale("linear")
-            ax.set_ylim(bottom=min_val * 0.7)
-
-    plt.tight_layout()
-    output_path = join(
-        plots_dir,
-        f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}",
-    )
-    plt.savefig(output_path, format=plot_format, bbox_inches="tight")
+    ax.set_xlabel("Bin groups (bp)", fontsize=14)
+    ax.set_ylabel("Number of D-loops", fontsize=14)
+    ax.set_title(f"{filament_name} grouped D-loop bin histogram ({n_cells} cells)", fontsize=16)
+    seen = [n for n in counts.values() if n > 0]
+    if seen:
+        wide = max(seen) > 20 * min(seen)
+        ax.set_yscale("log" if wide else "linear")
+        ax.set_ylim(bottom=min(seen) * (0.5 if wide else 0.7))
+    fig.tight_layout()
+    fig.savefig(join(outdir, f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}"), bbox_inches="tight")
     plt.close(fig)
-
-
-def plot_size_histograms(
-    sizes: np.ndarray,
-    bins: np.ndarray,
-    unit: str,
-    filament_name: str,
-    donor_names: List[str],
-    donor_bins: Dict[str, List[str]],
-    n_cells: int,
-    plots_dir: str,
-    n_bins: int = 100,
-    plot_format: str = "png",
-    shared_xlim: bool = True,
-) -> None:
-    """
-    Plot D-loop size distribution histograms for multiple groups:
-
-    - "All": all D-loops
-    - Per donor (on-target): D-loops whose bin belongs to a given donor
-    - "Off-target": D-loops not assigned to any donor
-
-    The function is robust to:
-    - empty groups
-    - NaN values
-    - constant-valued distributions (avoids matplotlib xlim warnings)
-    """
-
-    tick_step = 40
-
-    # --- Precompute donor bin sets ---
-    donor_bin_sets: Dict[str, set[str]] = {
-        donor: set(donor_bins.get(donor, [])) for donor in donor_names
-    }
-
-    all_donor_bins: set[str] = set().union(*donor_bin_sets.values())
-
-    # --- Define groups ---
-    groups: List[Tuple[str, str, np.ndarray]] = []
-
-    # All data
-    groups.append(("All", "all", np.ones(len(sizes), dtype=bool)))
-
-    # Per donor (pandas isin: on a categorical it tests the few categories, not every row)
-    bins = pd.Series(bins)
-    for donor in donor_names:
-        mask = bins.isin(list(donor_bin_sets[donor])).to_numpy()
-        groups.append((donor, f"donor_{donor}", mask))
-
-    # Off-target (not assigned to any donor)
-    offtarget_mask = ~bins.isin(list(all_donor_bins)).to_numpy()
-    groups.append(("Off-target", "offtarget", offtarget_mask))
-
-    # --- Compute global x-limits if requested ---
-    global_xlim: Tuple[float, float] | None = None
-    if shared_xlim:
-        valid_sizes = sizes[~np.isnan(sizes)]
-        if valid_sizes.size > 0:
-            gmin = math.floor(float(np.min(valid_sizes)) / tick_step) * tick_step
-            gmax = math.ceil(float(np.max(valid_sizes)) / tick_step) * tick_step
-
-            if gmin == gmax:
-                gmin -= tick_step / 2
-                gmax += tick_step / 2
-
-            global_xlim = (gmin, gmax)
-
-    # --- Plot each group ---
-    for label, suffix, mask in groups:
-        group_sizes = sizes[mask]
-
-        # Remove NaNs
-        group_sizes = group_sizes[~np.isnan(group_sizes)]
-
-        if group_sizes.size == 0:
-            print(f"[plot_size_histograms] No valid data for '{label}' — skipping.")
-            continue
-
-        fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-
-        # Histogram
-        hist, bin_edges = np.histogram(group_sizes, bins=n_bins)
-        bin_width = bin_edges[1] - bin_edges[0]
-        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
-
-        ax.bar(
-            bin_centers,
-            hist,
-            width=bin_width,
-            color="royalblue",
-            alpha=0.8,
-            edgecolor="black",
-            linewidth=0.3,
-            align="center",
-        )
-
-        # Statistics
-        mean_val = float(np.mean(group_sizes))
-        median_val = float(np.median(group_sizes))
-
-        ax.axvline(mean_val, color="red", linestyle="-", linewidth=2,
-                   label=f"Mean = {mean_val:.3g}")
-        ax.axvline(median_val, color="green", linestyle="--", linewidth=2,
-                   label=f"Median = {median_val:.3g}")
-        ax.legend(fontsize=12)
-
-        # X-axis limits
-        if global_xlim is not None:
-            xmin, xmax = global_xlim
-        else:
-            xmin = math.floor(float(np.min(group_sizes)) / tick_step) * tick_step
-            xmax = math.ceil(float(np.max(group_sizes)) / tick_step) * tick_step
-
-            if xmin == xmax:
-                xmin -= tick_step / 2
-                xmax += tick_step / 2
-
-        margin = (xmax - xmin) * 0.02
-        ax.set_xlim(xmin - margin, xmax + margin)
-
-        ax.set_xticks(np.arange(xmin, xmax + tick_step, tick_step))
-        ax.tick_params(axis="x", labelrotation=90, labelsize=8)
-
-        # Labels and title
-        ax.set_xlabel(f"Size ({unit})", fontsize=14)
-        ax.set_ylabel("Frequency", fontsize=14)
-        ax.set_title(
-            f"{filament_name} – {label} D-loop size distribution ({n_cells} cells)",
-            fontsize=16,
-        )
-        ax.tick_params(axis="both", labelsize=12)
-
-        plt.tight_layout()
-
-        output_path = join(
-            plots_dir,
-            f"{filament_name}_dloops_size_{suffix}.{plot_format}",
-        )
-        plt.savefig(output_path, format=plot_format)
-        plt.close(fig)

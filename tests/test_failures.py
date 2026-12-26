@@ -21,17 +21,17 @@ import sherpa.run.executor as ex
 def crash(monkeypatch, when, how="raise"):
     """Make the cells for which when(cell, parameters) holds fail: raise an error, or kill their
     worker as the system does when the memory is full. The workers start later: they inherit it."""
-    init = sm.CellSimulation.__init__
+    run_cell = sm.Simulation.run_cell
 
-    def crashing_init(self, *args, **kwargs):
-        init(self, *args, **kwargs)
-        if when(self.cell_id, self.params):
+    def crashing(self, cell_id, draw=False):
+        if when(cell_id, self.parameters):
             if how == "kill":
                 assert ex.worker_id() > 0, "would kill the test process"
                 os.kill(os.getpid(), signal.SIGKILL)
-            raise KeyError(f"test crash on cell {self.cell_id}")
+            raise KeyError(f"test crash on cell {cell_id}")
+        return run_cell(self, cell_id, draw)
 
-    monkeypatch.setattr(sm.CellSimulation, "__init__", crashing_init)
+    monkeypatch.setattr(sm.Simulation, "run_cell", crashing)
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def test_the_same_command_does_what_is_left(capsys, run, make_config):
     run(config, command="grid")
     assert "nothing left to run" in capsys.readouterr().out
 
-    table = batch / "completed_datasets.tsv"                        # a job killed before the second
+    table = batch / "completed_datasets.tsv"                        # killed before the second
     read_table(table).head(1).to_csv(table, sep="\t", index=False)
     run(config, command="grid")
     assert "1 parameter sets already completed, 1 to run" in capsys.readouterr().out

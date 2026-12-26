@@ -1,7 +1,5 @@
 """The figures of `sherpa importance`: which parameters drive which outputs of the model."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Mapping
 
@@ -18,33 +16,22 @@ from sherpa.analysis.figures.style import (
     apply_style,
     colorbar,
     label_len,
-    log_params,
     new_figure,
     param_label,
     save,
     tidy,
 )
-
-# --------------------------------------------------------------------------- #
-# ordering (shared, so no two figures disagree about rows or columns)
-# --------------------------------------------------------------------------- #
+from sherpa.parameters import LOG_PARAMS
 
 def order_params(imp: pd.DataFrame) -> list[str]:
-    """Parameters by total influence over the trusted metrics. Ordering by influence rather
-    than by YAML order turns the matrix from a lookup table into a ranking read left to right."""
+    """The parameters, the most influential first, over the metrics that the forests predict."""
     t = imp[imp["trusted"]] if bool(imp["trusted"].any()) else imp
     tot = t.groupby("param")["rf_importance"].sum().sort_values(ascending=False)
     return list(tot.index) + [p for p in dict.fromkeys(imp["param"]) if p not in tot.index]
 
 
-# --------------------------------------------------------------------------- #
-# figures
-# --------------------------------------------------------------------------- #
-
 def _heatmap(M: np.ndarray, rows: list[str], columns: list[str], cmap, norm, label: str):
     """A matrix, rows = metrics. Returns (figure, axes)."""
-    # cell height follows the number of columns, so that a batch with few parameters is not
-    # stretched into a thin ribbon
     height = min(5.2, max(3.10, TEXT_WIDTH * len(rows) / len(columns) + 1.05))
     fig, ax, cax = new_figure(TEXT_WIDTH, height, colorbar=True)
     im = ax.imshow(M, cmap=cmap, norm=norm, aspect="auto")
@@ -139,7 +126,6 @@ def importance_composition(D, out, *, label_min: float = 0.11) -> list[Path]:
             effect = strongest.get((t, r["param"]), 0.0)
             ax.barh(i, w, left=left, height=0.74, color=cmap(norm(effect)), edgecolor="0.8", lw=0.5)
             name = param_label(r["param"])
-            # name it only if it FITS: a spilled label costs more than the one it saves
             if w >= label_min and w >= 0.014 * label_len(name):
                 ax.text(left + w / 2, i, name, ha="center", va="center", fontsize=7.5, clip_on=True,
                         color="white" if abs(effect) > 0.4 * norm.vmax else "0.15")
@@ -159,7 +145,7 @@ def importance_composition(D, out, *, label_min: float = 0.11) -> list[Path]:
 
 
 def parameter_influence(D, out) -> list[Path]:
-    """Total influence per parameter over the trusted metrics: which knobs do anything."""
+    """The importance of each parameter, summed over the metrics that the forests predict."""
     imp = D.get("imp")
     if imp is None or not len(imp):
         return []
@@ -176,18 +162,18 @@ def parameter_influence(D, out) -> list[Path]:
     return [save(fig, out / "parameter_influence.pdf")]
 
 
-def forest_trust(D, out, *, gate: float = 0.5) -> list[Path]:
-    """Cross-validated R^2 per metric against the trust gate. The grey bars are the hatched rows of
+def forest_trust(D, out) -> list[Path]:
+    """How well the forests predict each metric, against the R2 asked. The grey bars are the hatched rows of
     importance_composition.pdf."""
     imp = D.get("imp")
     if imp is None or not len(imp):
         return []
-    targets = D["targets"]
+    targets, asked = D["targets"], D["trust_cv_r2"]
     r2 = imp.groupby("metric")["cv_r2"].first().reindex(targets)
     fig, ax, _ = new_figure(3.30, 2.90)
     ax.barh(range(len(r2)), r2.to_numpy(float), height=0.74,
-            color=[C["dlc"] if v >= gate else C["free"] for v in r2])
-    ax.axvline(gate, color=C["dle"], lw=1.2, ls="--")
+            color=[C["dlc"] if v >= asked else C["free"] for v in r2])
+    ax.axvline(asked, color=C["dle"], lw=1.2, ls="--")
     ax.set_yticks(range(len(r2)))
     ax.set_yticklabels(_labels(D, targets), fontsize=8)
     ax.invert_yaxis()
@@ -204,10 +190,8 @@ def forest_trust(D, out, *, gate: float = 0.5) -> list[Path]:
 
 
 def main_effects(D, out) -> list[Path]:
-    """Grid of model-free marginal curves, rows = metrics, columns = parameters: every pair the design
-    can show, side by side, rather than a curated top-k. Under an independent QMC design the marginal
-    IS the main effect, so nothing here is fitted and nothing has to be trusted for it to be read.
-    A row shares its axis: a flat curve is a parameter that does nothing to the metric."""
+    """The median of each metric (rows) at each value of each parameter (columns). A row shares its axis:
+    a flat curve is a parameter that does nothing to the metric."""
     eff, params, targets = D.get("effects"), D.get("params"), D.get("targets")
     if not eff or not params or not targets:
         return []
@@ -225,7 +209,7 @@ def main_effects(D, out) -> list[Path]:
         _few_ticks(row[0], "y", [eff[p, t]["median"] for p in params], metric.log)
     for a, p in zip(axes[0], params):
         a.set_title(param_label(p), fontsize=9)
-        _few_ticks(a, "x", [eff[p, t]["levels"] for t in targets], p in log_params())
+        _few_ticks(a, "x", [eff[p, t]["levels"] for t in targets], p in LOG_PARAMS)
     fig.suptitle("Median of each metric at each value of a parameter, with its 90 % bootstrap interval",
                  fontsize=10)
     return [save(fig, out / "main_effects.pdf")]

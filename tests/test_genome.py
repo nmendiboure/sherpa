@@ -7,7 +7,7 @@ from conftest import BIN_SIZE, CHR_SIZE, DONOR_CHR, DONOR_START
 import sherpa.kmerization as km
 import sherpa.model.genome as gn
 from sherpa.model.donor import make_donor
-from sherpa.model.pairs import PairTable
+from sherpa.model.inputs import make_pairs
 
 COMPLEMENT = bytes.maketrans(b"acgt", b"tgca")
 
@@ -34,27 +34,25 @@ def test_intra_bins_are_those_of_the_broken_chromosome(genome):
 
 
 @pytest.mark.parametrize("strand, start, end, bins", [
-    (0, 9_000, 9_300, [5_000]),
-    (0, 9_900, 10_200, [5_000, 10_000]),
-    (1, 9_900, 10_200, [15_000, 20_000]),      # mirrored: 30000 - 10200 - 8, 30000 - 9900 - 8
-    (0, 4_000, 16_000, [0, 5_000, 10_000, 15_000]),
+    (0, 9_000, 9_300, ["2:5000"]),
+    (0, 9_900, 10_200, ["2:5000", "2:10000"]),
+    (1, 9_900, 10_200, ["2:15000", "2:20000"]),    # mirrored: 30000 - 10200 - 8, 30000 - 9900 - 8
+    (0, 4_000, 16_000, ["2:0", "2:5000", "2:10000", "2:15000"]),
 ])
 def test_bins_of_a_donor(genome, strand, start, end, bins):
     conf = {"name": "D", "chr": 2, "strand": strand, "start": start, "end": end}
     donor = make_donor(3, conf, genome, ksize=8)
-    assert (donor.id, donor.bins, donor.bins_str) == (3, bins, [f"2:{b}" for b in bins])
+    assert (donor.id, donor.bins) == (3, bins)
 
 
 @pytest.mark.parametrize("strand", [0, 1])
 def test_a_long_donor_keeps_its_middle(genome, tiny_genome, strand):
     """Every pair between its two ends is on the donor, however many bins it covers."""
     kmerus = km.Kmerus(tiny_genome["kmerus"])
-    pairs = PairTable.build(kmerus, tiny_genome["filament"], 8, len(genome.bins_names), "TINY")
     conf = {"name": "D", "chr": 2, "strand": strand, "start": 4_000, "end": 16_000}
-    pairs.bind_donors([make_donor(0, conf, genome, ksize=8)], genome.bins_names)
+    pairs = make_pairs(kmerus, tiny_genome["filament"], genome, [make_donor(0, conf, genome, ksize=8)])
 
-    chrom = np.repeat(kmerus.bin_chr, np.diff(pairs.bin_ptr))
-    inside = (chrom == 2) & (pairs.strand == strand) & (pairs.pos >= 4_000) & (pairs.pos <= 16_000)
+    inside = (pairs.seq == genome.seq_row[2, strand]) & (pairs.pos >= 4_000) & (pairs.pos <= 16_000)
     assert inside.any()
     np.testing.assert_array_equal(pairs.donor, np.where(inside, 0, -1))
 

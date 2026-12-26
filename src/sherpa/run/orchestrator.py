@@ -1,28 +1,17 @@
-"""Run every simulation of a design: n_cells cells each, then aggregate, prune and archive it.
+"""Run every simulation of a plan: its cells, then its aggregation and its archive.
 
-One queue of (simulation, batch of cells) tasks feeds a pool of worker processes
-(run/executor.py). A batch is at most MAX_BATCH cells, that its worker runs one after the other.
-It adds up their records and writes one file for the batch (records/totals.py), the only one the
-aggregation reads. With -K it also writes the files of each cell.
+One queue feeds a pool of workers (executor.py) with two kinds of tasks:
 
-Whatever the design, one simulation of 10 000 cells or 4000 simulations of 300, every worker
-stays busy to the end. A worker binds the filament to a simulation's parameters only when it
-moves on to another simulation. When the last cell of a simulation is back, its aggregation,
-pruning and archiving go on the same pool as one more task.
+    cells     a batch of cells of one simulation, at most MAX_BATCH. The worker adds them up and
+              writes one file (records/totals.py), the only one that the aggregation reads
+    finish    once the last cell of a simulation is back: aggregate, prune, archive
 
-A cell's seed depends on (seed_zero, uid, cell) only, never on the worker nor on the order:
-the records are the same whatever the number of workers and the size of the batches.
+The seed of a cell depends only on (seed_zero, uid, cell): the results are the same whatever the
+number of workers. With one worker, everything runs in this process, in order.
 
-In this file: small helpers, the two tasks a worker runs, then SimulationsOrchestrator, whose
-run() is the entry point.
-
-With one worker everything runs in this process, in order, without a pool: what `profile`,
-a debugger and the tests need.
-
-A failure stays local: a cell that raises fails its simulation only (the other cells and
-simulations go on), a worker killed (out of memory) fails the simulations it was holding.
-A failed simulation is neither aggregated nor written to completed_datasets.tsv: the
-same command again redoes it, and only it.
+A failure stays local. A cell that raises fails its simulation, a worker killed (out of memory) fails
+the simulations it was holding, the others go on. A failed simulation is not written in
+completed_datasets.tsv: the same command again runs it, and only it.
 """
 
 import fcntl
@@ -33,7 +22,7 @@ import traceback
 from concurrent.futures import FIRST_COMPLETED, Future, wait
 from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any
 
 import pandas as pd
 import yaml
@@ -41,19 +30,19 @@ from threadpoolctl import threadpool_limits
 
 import sherpa.model.engine.bridge as bridge
 import sherpa.model.engine.compiler as compiler
-import sherpa.model.kinetics as kn
 import sherpa.model.simulation as sm
 import sherpa.records.aggregate as ag
 import sherpa.records.archive as arc
 import sherpa.run.executor as ex
 from sherpa.progress import bar, in_terminal, say
+from sherpa.records.layout import simulation_folders
 from sherpa.records.totals import Totals, batch_files, batch_path
 from sherpa.run.plan import Plan
-from sherpa.run.prepare import Inputs
+from sherpa.run.prepare import RunSetup
 
 KILLED = "a worker process was killed (out of memory?) while this task was queued or running"
-TASKS_PER_WORKER = 4      # tasks queued ahead per worker: enough to never starve, few futures
-MAX_BATCH = 50            # cells per task: 98 % of the cost of the files is gone, a task lasts < 1 s
+TASKS_PER_WORKER = 4      # tasks queued ahead per worker
+MAX_BATCH = 50            # cells per task: it lasts < 1 s, and the cost of its file is negligible
 BATCHES_PER_WORKER = 4    # at least, in each simulation: small ones are shared evenly too
 MAX_BROKEN_POOLS = 3      # a pool that keeps dying (memory) is not restarted forever
 
@@ -94,9 +83,7 @@ def _init_worker(orchestrator: "SimulationsOrchestrator") -> None:
     global _ORC
     _ORC = orchestrator
     if ex.worker_id() > 0:
-        # one BLAS/OpenMP thread per worker: the workers already fill the cores, and the
-        # pool OpenBLAS starts at import (one thread per CPU) would oversubscribe them
-        threadpool_limits(1)
+        threadpool_limits(1)      # the workers already fill the cores: no BLAS threads on top
 
 
 def _cells_task(i: int, cells: range) -> str | None:
@@ -120,32 +107,30 @@ class SimulationsOrchestrator:
     """Runs the plan of one batch. run() is called by the command; the workers call run_cells
     and finish_simulation, through the two tasks above."""
 
-    def __init__(self, inputs: Inputs, plan: Plan, *, cells_to_draw=(), n_workers: int = 1,
+    def __init__(self, setup: RunSetup, plan: Plan, *, cells_to_draw=(), n_workers: int = 1,
                  aggregate: bool = False, compress: bool = False, keep_traj: bool = False,
                  tmp_dir: str | None = None, show_bar: bool = False):
-        self.inputs: Inputs             = inputs
-        self.plan: Plan                 = plan
-        self.n_cells: int               = inputs.yaml_data["parameters"]["n_cells"]
-        self.cells_to_draw: set[int]    = {int(c) for c in cells_to_draw}
-        self.tmp_dir: str | None        = tmp_dir
-        self.n_workers: int             = max(1, min(int(n_workers), len(plan.uids) * self.n_cells))
-
-        self._aggregate: bool           = aggregate
-        self._compress: bool            = compress or bool(tmp_dir)
-        self._keep_traj: bool           = keep_traj
+        self.setup = setup
+        self.plan = plan
+        self.n_cells: int = setup.yaml_data["parameters"]["n_cells"]
+        self.cells_to_draw = {int(c) for c in cells_to_draw}
+        self.tmp_dir = tmp_dir
+        self.n_workers = max(1, min(int(n_workers), len(plan.uids) * self.n_cells))
+        self._aggregate = aggregate
+        self._compress = compress or bool(tmp_dir)
+        self._keep_traj = keep_traj
 
         size = max(1, min(MAX_BATCH, self.n_cells // (BATCHES_PER_WORKER * self.n_workers)))
-        self._batches: list[range]      = cut_batches(self.n_cells, size, self.cells_to_draw)
+        self._batches = cut_batches(self.n_cells, size, self.cells_to_draw)
 
-        # one line per cell only when cells run one at a time
-        self._verbose: bool             = self.n_workers == 1
-        self._bound_uid: str | None     = None   # simulation the filament is bound to, per process
+        # in each worker: the simulation whose cells it runs
+        self._simulation: sm.Simulation | None = None
 
-        # main process: progress of the run
-        self._failed_uids: list[str]    = []
-        self._completed: set[str]       = set()
-        self._show_bar: bool            = show_bar and self.n_workers > 1 and in_terminal()
-        self._bar                       = None
+        # in the main process: progress of the run
+        self._failed_uids: list[str] = []
+        self._completed: set[str] = set()
+        self._show_bar = show_bar and self.n_workers > 1 and in_terminal()
+        self._bar = None
 
     # ----------------------------------------------------------------------
     # Public entry point
@@ -171,7 +156,7 @@ class SimulationsOrchestrator:
         """Compile the engine here, once: the workers, forked later, inherit it. The signature
         in the log tells which code made these cells."""
         start = time.time()
-        bridge.warm_up(self.inputs.filament.engine_inputs)
+        bridge.warm_up(self.setup.inputs)
         _log("INFO", f"Engine: code {compiler.signature()}, "
                      f"ready in {time.time() - start:.1f} s")
 
@@ -195,17 +180,16 @@ class SimulationsOrchestrator:
             self._submit_batches(batches)
             if self._show_bar:      # after the workers are forked: they must not inherit it
                 self._bar = bar("run", n_sims * self.n_cells, "cell",
-                                label=os.path.basename(self.inputs.batch_dir))
+                                label=os.path.basename(self.setup.batch_dir))
             while True:
                 self._submit_batches(batches)
                 if not self._pending:
                     return
-                results = self._wait_results()
-                for (kind, i, arg), error in results:
+                for (kind, i, arg), error in self._wait_results():
                     if kind == "cells":
                         self._cells_back(i, arg, error)
                     else:
-                        self._finish_back(i, bool(arg), error)
+                        self._finish_back(i, arg, error)
                 self._report_progress()
                 if self._stopping():
                     self._give_up()
@@ -235,7 +219,7 @@ class SimulationsOrchestrator:
             self._submit(("cells", i, cells))
 
     def _submit(self, task: tuple[str, int, Any]) -> None:
-        """task: ("cells", i, batch) or ("finish", i, 1 if the simulation is complete else 0)."""
+        """task: ("cells", i, batch of cells) or ("finish", i, whether every cell succeeded)."""
         if self._stopping():
             return
         kind, i, arg = task
@@ -244,9 +228,12 @@ class SimulationsOrchestrator:
 
     def _start_simulation(self, i: int) -> None:
         self._started[i] = True
-        dirs = self._make_data_dirs(self._simulation_dir(i))
+        folders = simulation_folders(self._simulation_dir(i))
+        for name, path in folders.items():
+            if self._keep_traj or name not in ("trajs", "stats"):
+                os.makedirs(path, exist_ok=True)
         # left by a run that stopped before its aggregation, maybe cut in other batches
-        for path in batch_files(dirs["batches"]):
+        for path in batch_files(folders["batches"]):
             os.remove(path)
         _log("START", f"[{_now()}] Simulation {self.plan.uids[i]}")
 
@@ -291,7 +278,7 @@ class SimulationsOrchestrator:
                 # short of a cell: its curves would be computed on fewer cells than n_cells.
                 # Still archived and moved, so its records are not lost with a node's scratch.
                 _log("ERROR", f"Simulation {uid} incomplete: not aggregated, not marked completed.")
-            self._submit(("finish", i, 0 if self._cell_failed[i] else 1))
+            self._submit(("finish", i, not self._cell_failed[i]))
 
     def _finish_back(self, i: int, complete: bool, error: str | None) -> None:
         uid = self.plan.uids[i]
@@ -328,33 +315,37 @@ class SimulationsOrchestrator:
                 self._failed_uids.append(uid)
         _log("ERROR", f"the worker pool broke {MAX_BROKEN_POOLS} times: stopping. Lower "
                       f"--workers or ask for more memory. Records of unfinished simulations are "
-                      f"left where they are ({self.tmp_dir or self.inputs.batch_dir}).")
+                      f"left where they are ({self.tmp_dir or self.setup.batch_dir}).")
 
     # ----------------------------------------------------------------------
     # The tasks (worker processes, or the main one with a single worker)
     # ----------------------------------------------------------------------
     def run_cells(self, i: int, cells: range) -> str | None:
         """Run a batch. A cell that raises does not stop the others: returns their tracebacks."""
-        dataset, uid = self.plan.datasets[i], self.plan.uids[i]
-        if self._bound_uid != uid:
-            self._bind_filament(dataset["parameters"])
-            self._bound_uid = uid
-        directories = self._data_dirs(self._simulation_dir(i))
-        totals = self._new_totals(dataset["parameters"], len(cells))
+        simulation = self._simulation_of(i)
+        genome = self.setup.genome
+        totals = Totals(simulation.donors, len(cells), simulation.grid.n_dumps,
+                        len(genome.bins_names), genome.intra_bins_idx)
         errors = []
         for cell in cells:
             try:
-                sm.CellSimulation(
-                    uid, cell, dataset, self.inputs.genome, self.inputs.filament,
-                    self.inputs.donors, directories, totals, keep_files=self._keep_traj,
-                    worker=ex.worker_id(), make_plot=cell in self.cells_to_draw,
-                    verbose=self._verbose,
-                ).run()
+                done = simulation.run_cell(cell, draw=cell in self.cells_to_draw)
+                totals.add(cell, done.trajectories(), done.summary, done.dloops)
             except Exception:
                 errors.append(traceback.format_exc())
         if totals.n:
-            totals.save(batch_path(directories["batches"], self.inputs.filament.name, cells[0]))
+            totals.save(batch_path(simulation.folders["batches"], self.setup.filament.name, cells[0]))
         return "\n".join(errors) or None
+
+    def _simulation_of(self, i: int) -> sm.Simulation:
+        """Made when the worker moves on to another parameter set."""
+        uid, setup = self.plan.uids[i], self.setup
+        if self._simulation is None or self._simulation.uid != uid:
+            self._simulation = sm.Simulation(
+                uid, self.plan.datasets[i], setup.genome, setup.filament, setup.donors, setup.inputs,
+                simulation_folders(self._simulation_dir(i)), keep_files=self._keep_traj,
+                worker=ex.worker_id(), verbose=self.n_workers == 1)
+        return self._simulation
 
     def finish_simulation(self, i: int, complete: bool) -> None:
         simulation_dir = self._simulation_dir(i)
@@ -364,56 +355,33 @@ class SimulationsOrchestrator:
             ag.main(
                 simu_dir=simulation_dir,
                 plot_format=self.plan.datasets[i]["plots"]["format"],
-                kmerus_path=self.inputs.kmerus_path,
+                kmerus_path=self.setup.kmerus_path,
                 # nothing left to run but this: the figures may use every core
                 n_workers=self.n_workers if len(self.plan.uids) == 1 else 1,
             )
-        self._prune_and_compress(simulation_dir, self._data_dirs(simulation_dir), aggregated)
+        self._prune(simulation_dir, aggregated)
+        if self._compress:
+            _log("TAR", f"Compressing simulation folder: {simulation_dir}")
+            arc.compress(simulation_dir, remove=True)
+        if self.tmp_dir:
+            self._bring_back(f"{simulation_dir}.tar")
 
     # ----------------------------------------------------------------------
     # Helpers
     # ----------------------------------------------------------------------
-    def _new_totals(self, dparams: dict, n_cells: int) -> Totals:
-        genome = self.inputs.genome
-        return Totals([d.name for d in self.inputs.donors], n_cells,
-                      kn.build_time_grid(dparams).n_dumps, len(genome.bins_names),
-                      genome.intra_bins_idx)
-
     def _simulation_dir(self, i: int) -> str:
-        return os.path.join(self.tmp_dir or self.inputs.batch_dir, self.plan.uids[i])
-
-    @staticmethod
-    def _data_dirs(base: str) -> dict[str, str]:
-        """The directory tree of one simulation."""
-        return {
-            "simu": base,
-            "records": os.path.join(base, "records"),
-            "batches": os.path.join(base, "records", "batches"),
-            "trajs": os.path.join(base, "records", "trajectories"),
-            "stats": os.path.join(base, "records", "statistics"),
-            "occup": os.path.join(base, "records", "occupancy"),
-            "plots": os.path.join(base, "plots"),
-        }
-
-    def _make_data_dirs(self, base: str) -> dict[str, str]:
-        """Create the directory tree of one simulation and return it. The two folders of the
-        cells only with -K."""
-        data_dirs = self._data_dirs(base)
-        for key, path in data_dirs.items():
-            if self._keep_traj or key not in ("trajs", "stats"):
-                os.makedirs(path, exist_ok=True)
-        return data_dirs
+        return os.path.join(self.tmp_dir or self.setup.batch_dir, self.plan.uids[i])
 
     def _describe(self, i: int, simulation_dir: str) -> None:
         """The parameters and the bins of a simulation, next to its records. The aggregation and
         the analyses read them there."""
-        genome, filament = self.inputs.genome, self.inputs.filament
+        genome = self.setup.genome
         bins = {
             "bin_size": genome.binsize,
             "bins_names": genome.bins_names,
-            "dsb_bin_id": filament.dsb_bin_id,
+            "dsb_bin_id": self.setup.filament.dsb_bin_id,
             "intra_bins_id": genome.intra_bins_idx,
-            **{f"donor_{d.name}_bins": d.bins_str for d in self.inputs.donors},
+            **{f"donor_{d.name}_bins": d.bins for d in self.setup.donors},
         }
         for name, content in ((self.plan.uids[i], self.plan.datasets[i]), ("bins_meta", bins)):
             with open(os.path.join(simulation_dir, f"{name}.yaml"), "w", encoding="utf-8") as fh:
@@ -421,55 +389,32 @@ class SimulationsOrchestrator:
 
     @staticmethod
     def _append_row_locked(tsv_path: str, row_df: pd.DataFrame) -> None:
-        """Append a single-row DataFrame to a TSV under a POSIX lock (jobs may share it)."""
+        """Append a single-row DataFrame to a TSV under a POSIX lock (two runs may share it)."""
         os.makedirs(os.path.dirname(tsv_path), exist_ok=True)
         with open(tsv_path, "a+", buffering=1) as fh:
             fcntl.lockf(fh, fcntl.LOCK_EX)
             row_df.to_csv(fh, header=False, sep="\t", index=False)
             fcntl.lockf(fh, fcntl.LOCK_UN)
 
-    def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str],
-                            aggregated: bool) -> None:
-        """Apply the keep/remove policy and the optional archiving. Without -K, the
-        records of the cells are removed if this simulation was `aggregated`: otherwise they are
-        all there is."""
-        if self._keep_traj and not self._compress:
+    def _prune(self, simulation_dir: str, aggregated: bool) -> None:
+        """Without -K, remove the records of the cells once they are aggregated. Until then they
+        are all there is."""
+        if self._keep_traj:
             return
-
-        if not self._keep_traj and not aggregated:
+        records = os.path.join(simulation_dir, "records")
+        if not aggregated:
             _log("INFO", f"Batches of cells kept: they are removed only once aggregated. "
                          f"Run `sherpa aggregate` on {simulation_dir} later.")
-        elif not self._keep_traj:
-            _log("PRUNE", f"Removing the records of the cells, now aggregated ({data_dirs['records']})")
-            for key in ("batches", "trajs", "stats", "occup"):
-                if os.path.isdir(data_dirs[key]):
-                    arc.remove_folder(data_dirs[key])
+            return
+        _log("PRUNE", f"Removing the records of the cells, now aggregated ({records})")
+        folders = simulation_folders(simulation_dir)
+        for name in ("batches", "trajs", "stats", "occup"):
+            if os.path.isdir(folders[name]):
+                arc.remove_folder(folders[name])
 
-        if self._compress:
-            _log("TAR", f"Compressing simulation folder: {simulation_dir}")
-            arc.compress(simulation_dir, remove=True)
-
-        if self.tmp_dir:
-            archive_name = os.path.basename(simulation_dir) + ".tar"
-            dest_path = os.path.join(self.inputs.batch_dir, archive_name)
-            start = time.time()
-            shutil.move(os.path.join(self.tmp_dir, archive_name), dest_path)
-            _log("MOVE", f"Moved archive TMP -> BATCH: {dest_path} in {time.time() - start:.2f} s")
-
-    def _bind_filament(self, dparams: dict) -> None:
-        self.inputs.filament.bind_dataset_params(
-            k_off1=dparams["k_off1"],
-            k_dloop=dparams["k_dloop"],
-            koff1_adj=dparams["koff1_adj"],
-            l_commit=dparams["l_commit"],
-            rdh54_per_kb=dparams["rdh54_per_kb"],
-            rdh54_blocks_elongation=dparams["rdh54_blocks_elongation"],
-            k_off2=dparams["k_off2"],
-            k_dext=dparams["k_dext"],
-            k_clip=dparams["k_clip"],
-            l_flap=dparams["l_flap"],
-            l_ref=dparams["l_ref"],
-            l_half=dparams["l_half"],
-            s_mm=dparams["s_mm"],
-            time_grid=kn.build_time_grid(dparams),
-        )
+    def _bring_back(self, archive: str) -> None:
+        """Move an archive from the scratch to the batch."""
+        start = time.time()
+        dest = os.path.join(self.setup.batch_dir, os.path.basename(archive))
+        shutil.move(archive, dest)
+        _log("MOVE", f"Moved archive TMP -> BATCH: {dest} in {time.time() - start:.2f} s")

@@ -22,7 +22,6 @@ class Genome:
         "bins_names",
         "bins_start",
         "bins_to_idx",
-        "blacklist_bins_idx",
         # The same sequences as {chr: {strand: bytes}}: for kmerize,
         # which reads bases one by one, faster from bytes than from an array.
         "chr_sequences_bytes",
@@ -33,10 +32,8 @@ class Genome:
         "seq_row",
     )
 
-    def __init__(self, fasta_path: str, binsize: int, blacklist_idx: list[int] | None = None,
-                 chr_bins: list[str] | None = None) -> None:
-        """`chr_bins`: the bins in the order of the Hi-C map. `blacklist_idx`: those without any
-        contact, where the filament never lands."""
+    def __init__(self, fasta_path: str, binsize: int, chr_bins: list[str] | None = None) -> None:
+        """`chr_bins`: the bins in the order of the Hi-C map."""
         self.name: str = Path(fasta_path).name.split(".")[0]
         self.binsize: int = binsize
 
@@ -54,7 +51,6 @@ class Genome:
         self.bins_start: np.ndarray = np.array(
             [int(name.split(":")[1]) for name in self.bins_names], np.int64)
         self.bins_to_idx: dict[str, int] = {name: i for i, name in enumerate(self.bins_names)}
-        self.blacklist_bins_idx: list[int] = list(blacklist_idx or [])
         self.intra_bins_idx: list[int] = []
 
         print(f"[GNM] :: [DONE ] : Successful creation of {self.name} genome", flush=True)

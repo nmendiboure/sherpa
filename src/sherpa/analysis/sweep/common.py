@@ -6,7 +6,6 @@
 - A sweep's summary is summary_<factor>__<factor>.tsv, one row per number a figure or the text
   uses (`Summary`).
 """
-from __future__ import annotations
 
 from pathlib import Path
 
@@ -29,11 +28,7 @@ CBAR_W, LAB_W, TTL_H = 0.62, 0.45, 1.05     # room a colourbar / a y label / tit
 CMAP = "viridis"
 FS = dict(title=8, label=8, cbar=8, tick=7, text=7, legend=7)
 
-# the wording of the axes, said once, as the manuscript says it. The model's terminal event is
-# D-loop EXTENSION (code keys: t_1st_dext per cell, t_dext per D-loop); a pairing is a synaptic
-# complex, a D-loop is nascent until extended; LYS2 is the target donor, anything else is
-# off-target. No "yield": the share of cells extending a D-loop is the extension FRACTION, and a
-# time read among the cells that got there is a median time, not a t1/2.
+# The wording of the axes. A time is a median among the cells that got there.
 TIME = "time (h)"
 CELLS = "fraction of cells"
 YIELD = "D-loop extension fraction with LYS2"
@@ -45,7 +40,6 @@ CONV = "cells with a D-loop / cells reaching LYS2"
 CONV_TITLE = "Fraction of cells forming a D-loop\namong cells reaching LYS2"
 ONTARGET_FRAC = "On-target D-loop fraction"
 DLC_Y = "Proportion of D-loop"
-OBS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 
 _RC = {
     "axes.titlesize": FS["title"], "axes.titleweight": "bold", "axes.titlepad": 5.0,
@@ -59,9 +53,9 @@ def apply():
     matplotlib.rcParams.update(_RC)
 
 
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 # parameter wording
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 def symbol(p):
     return S.param_label(p)
 
@@ -84,7 +78,7 @@ def held(fixed, order=None):
 
 
 def obs_text(observables):
-    return " + ".join(OBS.get(o, o) for o in observables)
+    return " + ".join(S.set_label(o) for o in observables)
 
 
 def levels(values, n=None):
@@ -102,13 +96,45 @@ def smooth_levels(series):
 
 
 def nearest(values, v):
-    lv = np.asarray(sorted(set(np.asarray(values, float))), float)
-    return float(lv[int(np.argmin(np.abs(lv - float(v))))])
+    lv = np.unique(np.asarray(values, float))
+    return float(lv[np.argmin(np.abs(lv - v))])
 
 
-# ---------------------------------------------------------------------------------------
+def reference(values, param, wanted):
+    """The simulated value of a parameter closest to the reference `wanted`."""
+    found = nearest(values, wanted)
+    if not np.isclose(found, wanted):
+        print(f"{param}: {wanted:g} is not in the grid, {found:g} is used as the reference")
+    return found
+
+
+def conversion(df, min_reaching=0.02):
+    """Among the cells that reach LYS2, those that form a D-loop there; nan where too few reach it."""
+    reach = df["P__t_1st_association"]
+    return (df["P__t_1st_dloop"] / reach).where(reach > min_reaching)
+
+
+def speed_curves(df, x, y, event, *, n_levels, min_p, smoothed=False):
+    """{level of y: median time of the event along x}. Without the points where a fraction of the cells
+    below min_p gets there: a median over a handful of cells is noise."""
+    d = df[df[f"P__{event}"] >= min_p]
+    curves = {}
+    for level in levels(df[y].dropna(), n_levels):
+        s = d[np.isclose(d[y], level)].groupby(x)[f"th__{event}"].median().reindex(np.unique(df[x]))
+        curves[level] = smooth_levels(s) if smoothed else s
+    return curves
+
+
+def add_speed_range(summary, prefix, curves, event):
+    """The slowest and the fastest points of speed_curves."""
+    t = pd.concat(curves.values())
+    summary.add(f"{prefix}_slowest_h", t.max(), f"max of the th__{event} ladder fig_speed draws")
+    summary.add(f"{prefix}_fastest_h", t.min(), "min of the same ladder")
+
+
+# ---------------------------------------------------------------------
 # sheets
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 def grid(ncols, nrows=1, *, cbars=None, side=PANEL, **kw):
     """nrows x ncols square panels, never wider than the text block. `cbars` = colourbars the
     row carries (one per panel by default)."""
@@ -214,9 +240,9 @@ def hour_ticks(ax, n_hours=8, step=2):
     ax.set_xticks(np.arange(0, n_hours + 1, step))
 
 
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 # maps
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 def edges(centers, log=True):
     c = np.asarray(centers, float)
     if c.size == 1:
@@ -257,15 +283,11 @@ def heat(ax, df, x, y, metric, *, log_x=True, log_y=True, vmin=None, vmax=None, 
     return pc
 
 
-def cbar(fig, mappable, ax, text="", *, fraction=0.05, pad=0.03, log_ticks=False):
+def cbar(fig, mappable, ax, text="", *, fraction=0.05, pad=0.03):
     cb = fig.colorbar(mappable, ax=ax, fraction=fraction, pad=pad)
     cb.set_label(text, fontsize=FS["cbar"])
     cb.ax.tick_params(labelsize=FS["tick"])
     cb.outline.set_visible(False)
-    if log_ticks:
-        cb.ax.yaxis.set_major_locator(mticker.LogLocator(subs=(1.0, 2.0, 5.0)))
-        cb.ax.yaxis.set_minor_locator(mticker.NullLocator())
-        cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
     return cb
 
 
@@ -273,9 +295,9 @@ def shared_cbar(fig, mappable, axes, text=""):
     return cbar(fig, mappable, list(np.atleast_1d(axes).ravel()), text, fraction=0.03, pad=0.02)
 
 
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 # ordered series
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 def ladder(levels, colour=S.C["dlc"]):
     """Light-to-dark colours along an ordered series, so the order survives greyscale."""
     return [tuple(float(np.clip(v, 0.0, 1.0)) for v in rgb)
@@ -327,9 +349,9 @@ def spread(df, by, metric, n=12):
     return float((g.quantile(0.9) - g.quantile(0.1)).median())
 
 
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 # summary
-# ---------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------
 class Summary:
     """quantity / value / how rows, written as summary_<factors>.tsv."""
 

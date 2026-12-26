@@ -1,5 +1,4 @@
-"""Figures of one cell: trajectories and occupancy matrix.
-"""
+"""Figures of one cell: its curves and the state of its filament."""
 
 import os
 from os.path import join
@@ -7,114 +6,49 @@ from os.path import join
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import BoundaryNorm, ListedColormap
-from numpy import load as np_load
-from numpy.lib.npyio import NpzFile
+from matplotlib.colors import ListedColormap
 
 from sherpa.plots.style import time_axis, time_rows
 
 
+# The states of a nt (engine/records.py, dump): name and colour
+STATES = {
+    0: ("Free site", (1.0, 1.0, 1.0)),
+    1: ("Off-target synaptic complex", (10 / 255, 130 / 255, 200 / 255)),
+    2: ("On-target synaptic complex", (50 / 255, 200 / 255, 100 / 255)),
+    3: ("Off-target D-loop", (0.0, 0.0, 1.0)),
+    4: ("On-target D-loop", (60 / 255, 120 / 255, 60 / 255)),
+}
+
+
 def plot_occupancy(
-    occupancy_npz: NpzFile | str,
-    *,
-    outdir: str,
-    n_hours: float,
-    plot_format: str = "pdf",
+    mat             : np.ndarray,
+    filament_name   : str,
+    cell_id         : int,
+    outdir          : str,
+    n_hours         : float,
+    plot_format     : str = "png",
 ) -> None:
-
-    # ---- Load data ----
-    if isinstance(occupancy_npz, str):
-        occupancy_npz = np_load(occupancy_npz, allow_pickle=True)
-
-    mat = np.asarray(occupancy_npz["occupancy"])
-    if mat.size == 0:
+    """The state of each nt of the filament over time. Nothing is drawn if it stayed free."""
+    if not mat.any():
         return
-
-    mat_max = np.nanmax(mat)
-    if not np.isfinite(mat_max) or mat_max == 0:
-        return
-
-    flt_name = str(occupancy_npz["filament_name"][0])
-    c_id = int(occupancy_npz["cell_id"][0])
-
     os.makedirs(outdir, exist_ok=True)
-    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
+    present = np.unique(mat).tolist()
 
-    colors_mat_all = {
-        0: (1.0, 1.0, 1.0),                     # Free site
-        1: (10 / 255, 130 / 255, 200 / 255),    # Off-target synaptic complex
-        2: (50 / 255, 200 / 255, 100 / 255),    # On-target synaptic complex
-        3: (0.0, 0.0, 1.0),                     # Off-target D-loop
-        4: (60 / 255, 120 / 255, 60 / 255),     # On-target D-loop
-    }
-
-    labels_dict = {
-        0: "Free site",
-        1: "Off-target synaptic complex",
-        2: "On-target synaptic complex",
-        3: "Off-target D-loop",
-        4: "On-target D-loop",
-    }
-
-    # ---- Colormap only for states present in the matrix ----
-    unique_states_mat = np.unique(mat)
-    states_mat_in_data = sorted(s for s in colors_mat_all.keys() if s in unique_states_mat)
-    if not states_mat_in_data:
-        return
-
-    cmap_list = [colors_mat_all[s] for s in states_mat_in_data]
-    boundaries = [states_mat_in_data[0] - 0.5] + [s + 0.5 for s in states_mat_in_data]
-    cmap = ListedColormap(cmap_list)
-    norm = BoundaryNorm(boundaries, len(cmap_list))
-
-    # ---- Plot ----
     fig, ax = plt.subplots(figsize=(16, 11), dpi=192)
-    plt.gca().set_facecolor('white')
-
-    ax.imshow(
-        mat,
-        cmap=cmap,
-        norm=norm,
-        origin="upper",
-        aspect="auto",
-        interpolation="nearest",
-    )
-
-    ax.set_title(f"Occupancy matrix of {flt_name}, cell {c_id}", fontsize=20, pad=20)
-
-    # X-axis
+    ax.imshow(np.searchsorted(present, mat), cmap=ListedColormap([STATES[s][1] for s in present]),
+              origin="upper", aspect="auto", interpolation="nearest")
+    ax.set_title(f"Occupancy matrix of {filament_name}, cell {cell_id}", fontsize=20, pad=20)
     ax.set_xlim(0, mat.shape[1])
     ax.set_xlabel("ssDNA filament length (nt)", fontsize=16)
     ax.tick_params(axis="x", labelsize=12)
-
     time_rows(ax, mat.shape[0], n_hours, size=12, label_size=16)
-
-    # Legend: only states present
-    legend_handles = []
-    for state in states_mat_in_data:
-        color = colors_mat_all.get(state)
-        if color is None:
-            continue
-        legend_handles.append(mpatches.Patch(color=color, label=labels_dict[state]))
-
-    if legend_handles:
-        ax.legend(
-            handles=legend_handles,
-            loc="upper center",
-            bbox_to_anchor=(0.5, 1.15),
-            fancybox=True,
-            shadow=False,
-            ncol=len(legend_handles),
-            fontsize=20,
-        )
+    ax.legend(handles=[mpatches.Patch(color=STATES[s][1], label=STATES[s][0]) for s in present],
+              loc="upper center", bbox_to_anchor=(0.5, 1.15), ncol=len(present), fontsize=20)
 
     plt.tight_layout()
-    fig.savefig(
-        output_path,
-        format=plot_format,
-        bbox_inches="tight",
-        transparent=False,
-    )
+    fig.savefig(join(outdir, f"{filament_name}_occupancy_states_cell_{cell_id}.{plot_format}"),
+                format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
 

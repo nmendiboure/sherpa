@@ -103,8 +103,7 @@ sherpa compare -o outputs/compare/Lys2_LY -c outputs/scan/X1/calib-DLC_JS -c out
 ```
 
 Give the calibrations in order, all on the same measured curves. The figures show, per parameter,
-how much the accepted range shrinks from one scan to the next. Some of them (`pca_*`, `joint_*`) need
-the four curves: DLC, DLE, 4C at 2 h and at 4 h.
+how much the accepted range shrinks from one scan to the next.
 
 ## Combining several constructs
 

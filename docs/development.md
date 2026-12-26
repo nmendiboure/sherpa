@@ -19,6 +19,7 @@
 | what an event does | `model/engine/events.py` |
 | the order of the events | `model/engine/loop.py` |
 | a rate formula | `model/rates.py` |
+| what the engine receives | `model/inputs.py` (genome, filament, donors), `model/rates.py` (`make_params`) |
 | where a fragment or a D-loop stops | `model/engine/homology.py` |
 | time steps, dumps, units of time, DLC capture | `model/kinetics.py` |
 | smoothing of a curve | `smoothing.py` |
@@ -29,11 +30,15 @@
 | the figures of a simulation | `records/figures.py`, `plots/` |
 | the type or the limits of a parameter | `parameters.py` |
 | what else is checked in the yaml | `run/prepare.py` |
-| which sets a job runs, which are done | `run/plan.py` |
+| which sets are left to run, the tables of a batch | `run/plan.py` |
 | what may differ between simulations put together | `records/config.py` |
 | the names of the files and folders | `records/layout.py` |
 | the use of the cores | `run/executor.py`, `run/orchestrator.py` |
 | the progress bars, their colours | `progress.py` |
+| what `importance` and `calibrate` do, and in which order | `analysis/pipeline/stages.py`, then one file per stage |
+| how a simulation is scored | `analysis/pipeline/scorer.py` |
+| a metric of `importance` | `analysis/pipeline/metrics.py` |
+| `compare`, `combine` | `analysis/compare/`, `analysis/combine/`: start with `report.py` |
 | the symbol of a parameter in the figures | `analysis/figures/style.py` |
 
 To understand the model, read in this order:
@@ -124,7 +129,7 @@ written.
 | `test_workers.py` | the same results whatever the workers |
 | `test_failures.py` | a cell that fails, a worker killed, a run started again |
 | `test_identity.py` | the uid, what can be resumed, merged and combined |
-| `test_study.py` | jobs, archives, merge |
+| `test_study.py` | shards, archives, merge |
 | `test_importance.py` | the metrics, the forests, the effect of doubling a parameter |
 | `test_calibrate.py` | `calibrate` from the scores to the figures, then `compare` and `combine` on its results |
 | `test_compare.py` | the accepted sets that `compare` follows |

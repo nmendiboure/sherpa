@@ -1,8 +1,6 @@
-"""Which parameters matter: random forests, entropy of the accepted sets, principal directions."""
+"""Which parameters matter for a result: random forests, and the mean effect of each parameter."""
 
-from __future__ import annotations
-
-from typing import Dict, Mapping, Optional, Sequence, Tuple
+from typing import Sequence
 
 import numpy as np
 import pandas as pd
@@ -10,90 +8,41 @@ from scipy.stats import spearmanr
 
 from sherpa.analysis.io.mapreduce import imap
 
-# --------------------------------------------------------------------------- #
-# Shared parameter-space normalisation (one definition, no drift)
-# --------------------------------------------------------------------------- #
-
-def to_unit_scale(value, param: str, log_params: set, lo: Mapping[str, float],
-                  hi: Mapping[str, float]):
-    """Map a parameter value (scalar OR array) to [0, 1] over its prior range, taking
-    log10 first for rate params (matching the QMC sampling scale). The ONE definition of
-    parameter normalisation -- shared by the sloppy spectrum and the posterior preference
-    slopegraph so the log/linear rule can never diverge between them."""
-    a, b = lo[param], hi[param]
-    v = np.asarray(value, dtype=float)
-    if param in log_params and a > 0 and b > 0:
-        v, a, b = np.log10(np.clip(v, 1e-300, None)), np.log10(a), np.log10(b)
-    return (v - a) / max(b - a, 1e-12)
+MIN_SIMS = 20           # finite values a result needs, to be given to a forest
+IMPORTANCE_COLUMNS = ["metric", "param", "rf_importance", "cv_r2", "trusted", "n_sims"]
 
 
-# --------------------------------------------------------------------------- #
-# Shared forest + honest CV (KFold shuffle baked in)
-# --------------------------------------------------------------------------- #
-
-def _forest(cfg, seed):
-    """One forest, on one core: the cores are spread over the forests (importance_table), which is
-    faster than over the trees of each."""
+# ---------------------------------------------------------------------
+# Random forests
+# ---------------------------------------------------------------------
+def _forest(cfg, seed: int):
+    """On one core: spreading the forests over the cores is faster than spreading the trees of each."""
     from sklearn.ensemble import RandomForestRegressor
-    r = cfg.rf
-    return RandomForestRegressor(n_estimators=r.n_estimators, min_samples_leaf=r.min_samples_leaf,
-                                 max_features=r.max_features, random_state=int(seed), n_jobs=1)
+    rf = cfg.rf
+    return RandomForestRegressor(n_estimators=rf.n_estimators, min_samples_leaf=rf.min_samples_leaf,
+                                 max_features=rf.max_features, random_state=seed, n_jobs=1)
 
 
 def fit_forest(X: np.ndarray, y: np.ndarray, cfg, seed: int):
     return _forest(cfg, seed).fit(X, y)
 
 
-def cv_r2(X: np.ndarray, y: np.ndarray, cfg, *, seed: int, n_splits: int = 5) -> float:
-    """Out-of-fold R^2 with SHUFFLED folds (mandatory: the metrics table is sorted)."""
+def cv_r2(X: np.ndarray, y: np.ndarray, cfg, *, seed: int) -> float:
+    """How well a forest predicts simulations it has not seen (R^2, 5 folds). The folds are shuffled:
+    the tables are sorted."""
     from sklearn.model_selection import KFold, cross_val_score
-    kf = KFold(n_splits=n_splits, shuffle=True, random_state=int(seed))
-    return float(np.mean(cross_val_score(_forest(cfg, seed), X, y, cv=kf, scoring="r2")))
+    folds = KFold(n_splits=5, shuffle=True, random_state=seed)
+    return float(np.mean(cross_val_score(_forest(cfg, seed), X, y, cv=folds, scoring="r2")))
 
 
-# --------------------------------------------------------------------------- #
-# Main effects
-# --------------------------------------------------------------------------- #
-
-def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str],
-                 *, n_boot: int = 200, seed: int = 42) -> Dict[Tuple[str, str], dict]:
-    """{(param, target): {levels, median, lo, hi}} — median target per parameter grid level,
-    with a percentile bootstrap band on the median. Exact grouping by grid level is legitimate
-    because the QMC samples each parameter independently."""
-    rng = np.random.default_rng(seed)
-    out: Dict[Tuple[str, str], dict] = {}
-    for tgt in targets:
-        if tgt not in df.columns:
-            continue
-        for p in params:
-            sub = df[[p, tgt]].dropna()
-            levels = np.sort(sub[p].unique())
-            med, lo, hi = [], [], []
-            for lv in levels:
-                vals = sub.loc[sub[p] == lv, tgt].to_numpy(dtype=float)
-                med.append(float(np.median(vals)))
-                if vals.size > 1:
-                    bs = np.median(rng.choice(vals, size=(n_boot, vals.size)), axis=1)
-                    lo.append(float(np.percentile(bs, 5)))
-                    hi.append(float(np.percentile(bs, 95)))
-                else:
-                    lo.append(med[-1])
-                    hi.append(med[-1])
-            out[(p, tgt)] = {"levels": levels, "median": np.array(med),
-                             "lo": np.array(lo), "hi": np.array(hi)}
-    return out
-
-
-def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int,
-                    n_repeats: int = 5) -> np.ndarray:
+def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int, n_repeats: int = 5) -> np.ndarray:
     """What the forest loses when the values of one parameter are shuffled, as a share of the total.
-    The ONE definition, shared by every stage that ranks parameters.
 
-    The same numbers as sklearn's permutation_importance, whose 5 shuffles of a parameter are
-    predicted here in one call instead of 5: most of the time of a small call is its overhead."""
+    The same numbers as sklearn's permutation_importance, whose 5 shuffles of a parameter are predicted
+    here in one call instead of 5: most of the time of a small call is its overhead."""
     n = len(y)
     rf = fit_forest(X, y, cfg, seed)
-    rng = np.random.RandomState(np.random.RandomState(int(seed)).randint(np.iinfo(np.int32).max + 1))
+    rng = np.random.RandomState(np.random.RandomState(seed).randint(np.iinfo(np.int32).max + 1))
     order, orders = np.arange(n), [np.arange(n)]
     for _ in range(n_repeats):                      # each one shuffles the previous one again
         rng.shuffle(order)
@@ -112,186 +61,66 @@ def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int,
     return loss / loss.sum() if loss.sum() > 0 else loss
 
 
-# A forest needs this many simulations with a finite value of an observable to rank the
-# parameters on it; below, the observable is left out of the importance table.
-MIN_SIMS_IMPORTANCE = 20
-IMPORTANCE_COLUMNS = ["metric", "param", "rf_importance", "cv_r2", "trusted", "n_sims"]
-
-
 def _run_forest(task):
-    """Half of the work on one observable: how well a forest predicts it, or what it relies on."""
     compute, X, y, cfg, seed = task
     return compute(X, y, cfg, seed=seed)
 
 
 def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
                      *, seed: int = 42) -> pd.DataFrame:
-    """Per (param, metric): the permutation importance of the forest (a row of metrics sums to 1), and
-    whether the forest can be trusted on that metric: cross-validated R^2 >= cfg.trust_cv_r2. It
-    says how much a parameter matters, not which way: see doubling.py."""
+    """How much each parameter matters for each target (their sum is 1 for a target), and whether the
+    forest is good enough to be trusted on it (cv_r2 >= cfg.trust_cv_r2)."""
     params = list(params)
     data = {}
-    for tgt in targets:
-        ok = np.isfinite(df[tgt].to_numpy(dtype=float))
-        if ok.sum() >= MIN_SIMS_IMPORTANCE:
-            data[tgt] = df.loc[ok, params].to_numpy(dtype=float), df.loc[ok, tgt].to_numpy(dtype=float)
+    for target in targets:
+        known = np.isfinite(df[target].to_numpy(dtype=float))
+        if known.sum() >= MIN_SIMS:
+            data[target] = (df.loc[known, params].to_numpy(dtype=float),
+                            df.loc[known, target].to_numpy(dtype=float))
     # the longest tasks first, so that no core is left waiting for one at the end
-    tasks = [(compute, X, y, cfg, seed) for compute in (perm_importance, cv_r2)
-             for X, y in data.values()]
+    tasks = [(compute, X, y, cfg, seed) for compute in (perm_importance, cv_r2) for X, y in data.values()]
     done = list(imap(_run_forest, tasks, n_workers=cfg.n_workers, step="forests", unit="forest"))
 
-    rows = []
-    for (tgt, (X, y)), imp, r2 in zip(data.items(), done, done[len(data):]):
-        for j, p in enumerate(params):
-            rows.append({"metric": tgt, "param": p, "rf_importance": float(imp[j]), "cv_r2": r2,
-                         "trusted": bool(r2 >= cfg.trust_cv_r2), "n_sims": len(y)})
-    return pd.DataFrame(rows, columns=IMPORTANCE_COLUMNS)   # header kept when no observable qualifies
+    rows = [{"metric": target, "param": p, "rf_importance": float(value), "cv_r2": r2,
+             "trusted": bool(r2 >= cfg.trust_cv_r2), "n_sims": len(y)}
+            for (target, (_, y)), importance, r2 in zip(data.items(), done, done[len(data):])
+            for p, value in zip(params, importance)]
+    return pd.DataFrame(rows, columns=IMPORTANCE_COLUMNS)
 
 
-def fit_sensitivity(fit: pd.DataFrame, params: Sequence[str], distances: Sequence[str], cfg,
+def fit_sensitivity(scores: pd.DataFrame, params: Sequence[str], distances: Sequence[str], cfg,
                     *, seed: int) -> pd.DataFrame:
-    """The importance of each parameter for the distance to the experiments, in log10, and which way
+    """The importance of each parameter for the log10 of each distance to the experiments, and which way
     it goes: `spearman_rho` < 0 when raising the parameter improves the fit."""
-    fit = fit.assign(**{f"log_{d}": np.log10(fit[d].clip(lower=1e-6)) for d in distances})
-    table = importance_table(fit, params, [f"log_{d}" for d in distances], cfg, seed=seed)
-    table["spearman_rho"] = [float(spearmanr(fit[p], fit[m], nan_policy="omit")[0])
+    scores = scores.assign(**{f"log_{d}": np.log10(scores[d].clip(lower=1e-6)) for d in distances})
+    table = importance_table(scores, params, [f"log_{d}" for d in distances], cfg, seed=seed)
+    table["spearman_rho"] = [float(spearmanr(scores[p], scores[m], nan_policy="omit")[0])
                              for m, p in zip(table["metric"], table["param"])]
     return table
 
 
-# --------------------------------------------------------------------------- #
-# Identifiability (two independent diagnostics that should agree)
-# --------------------------------------------------------------------------- #
-
-def _norm_entropy(values: np.ndarray, n_levels: int) -> float:
-    """Plug-in Shannon entropy of a marginal over grid levels, divided by log(n_levels)."""
-    frac = pd.Series(values).value_counts()
-    frac = frac / frac.sum()
-    H = float(-(frac * np.log(frac)).sum())
-    Hmax = float(np.log(n_levels)) if n_levels > 1 else 1.0
-    return (H / Hmax) if Hmax > 0 else float("nan")
-
-
-def abc_entropy(accepted: pd.DataFrame, prior: pd.DataFrame, params: Sequence[str],
-                *, n_null: int = 400, seed: int = 0) -> pd.DataFrame:
-    """Per-parameter marginal posterior summary + normalised entropy, with the null band that
-    makes the entropy readable at all.
-
-    norm_entropy = H(accepted) / log(n_levels), so 1 = uniform over the prior. A number below 1
-    alone says nothing: the plug-in estimator is biased down by ~(k-1)/2n even when the data
-    constrain nothing (at n=180 over 21 levels a purely random parameter still scores ~0.98), so a
-    fixed threshold like 0.5 would be unreachable and call everything free.
-
-    The honest reference is the null: draw the same number of sims at random from `prior` (the
-    batch's own design, not an assumed-uniform one) and re-measure the entropy. We report
-    null_q05/null_med (what an unconstrained parameter scores here) and z = (observed - null mean)
-    / null sd -- the number to actually read, comparable across parameters with different level
-    counts. z <= -3 means the data really do pin this parameter.
-
-    Caller must not go below cfg.min_accept_entropy: under ~2 draws per level the statistic just
-    reflects which levels got drawn, not the posterior's shape.
-    """
-    rng = np.random.default_rng(int(seed))
-    rows = []
-    n_accept = int(len(accepted))
-    for p in params:
-        pool = prior[p].to_numpy(dtype=float)
-        n_levels = int(pd.Series(pool).nunique())
-        post = accepted[p].to_numpy(dtype=float)
-        vc = pd.Series(post).value_counts()               # over the prior grid levels
-        obs = _norm_entropy(post, n_levels)
-        null = np.array([_norm_entropy(rng.choice(pool, size=n_accept, replace=False), n_levels)
-                         for _ in range(int(n_null))])
-        sd = float(null.std())
-        z = (obs - float(null.mean())) / sd if sd > 1e-12 else np.nan
-        rows.append({"param": p, "prior_levels": n_levels, "n_accept": n_accept,
-                     "post_mode": float(vc.idxmax()),       # most-accepted grid level = most likely value
-                     "post_median": float(np.median(post)),
-                     "post_q10": float(np.quantile(post, 0.10)),
-                     "post_q90": float(np.quantile(post, 0.90)),
-                     # prior spread over the SAME design pool: the [q10,q90] the posterior
-                     # started from, so the figure can show how far each parameter shrank.
-                     "prior_q10": float(np.quantile(pool, 0.10)),
-                     "prior_median": float(np.median(pool)),
-                     "prior_q90": float(np.quantile(pool, 0.90)),
-                     "norm_entropy": obs,
-                     "null_q05": float(np.quantile(null, 0.05)),
-                     "null_med": float(np.median(null)),
-                     "z": float(z),
-                     "constrained": bool(np.isfinite(z) and z <= -3.0)})
-    return pd.DataFrame(rows).sort_values("z").reset_index(drop=True)
-
-
-def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
-                    log_params: set, lo: Mapping[str, float], hi: Mapping[str, float],
-                    *, prior_df: Optional[pd.DataFrame] = None, n_boot: int = 300, seed: int = 0):
-    """PCA of the accepted ensemble, each parameter standardised to [0,1] over its prior range
-    (log10 first for rate params, matching the sampling scale). Returns ordered eigenvalues
-    (small=stiff), their eigenvectors (the parameter combination each direction is), bootstrap CIs
-    and the condition number. None if the ensemble is too small (n < n_params + 2).
-
-    The eigenvalue alone says how many directions are constrained, not which combination or
-    against what baseline, so two extra pieces make the spectrum readable:
-
-      prior_var   variance the PRIOR design already has along each posterior eigenvector (needs
-                  prior_df). A direction is constrained when its posterior variance sits below
-                  this line -- at or above it, the data left that direction free.
-      scores      accepted sims projected onto the ordered eigenvectors, so the posterior cloud
-                  can be drawn in the stiff plane (which parameters move together).
-      identified  whether a direction's EIGENVECTOR is determined at all: bootstrap |cos| against
-                  the reference direction (5th percentile) beating what two random directions
-                  would score. Near-degenerate eigenvalues let their eigenvectors rotate freely
-                  inside the tied subspace -- variance well measured, loadings meaningless -- so
-                  nothing downstream should draw loadings for a direction flagged False here.
-    """
-    cols = [to_unit_scale(accepted[p].to_numpy(dtype=float), p, log_params, lo, hi)
-            for p in params]
-    Z = np.column_stack(cols)
-    n, d = Z.shape
-    if n < d + 2:
-        return None
-    mean = Z.mean(axis=0)
-    w, V = np.linalg.eigh(np.cov(Z, rowvar=False))
-    w = np.clip(w, 0.0, None)
-    order = np.argsort(w)
-    Vo = V[:, order]
-    w_ord = w[order]
-    rng = np.random.default_rng(seed)
-    eig = np.empty((n_boot, d))
-    cond = np.empty(n_boot)
-    cos = np.empty((n_boot, d))
-    for k in range(n_boot):
-        Zb = Z[rng.integers(0, n, size=n)]
-        wb, Vb = np.linalg.eigh(np.cov(Zb, rowvar=False))
-        ob = np.argsort(wb)
-        eig[k] = np.clip(wb[ob], 0.0, None)
-        cond[k] = eig[k, -1] / max(eig[k, 0], 1e-12)
-        # |cos| between each reference eigenvector and its bootstrap counterpart. The eigenVALUES
-        # come with a CI already; the eigenVECTORS need one too, because a direction whose
-        # eigenvalue is nearly tied with its neighbour's is NOT IDENTIFIED -- any rotation inside
-        # that near-degenerate subspace fits equally well, and the loadings drawn for it are one
-        # arbitrary choice among infinitely many. On this design the sloppy end is exactly that
-        # case, so without this the reader has no way to tell the pinned combination (real) from
-        # the free ones (noise).
-        cos[k] = np.abs(np.sum(Vo * Vb[:, ob], axis=0))
-    scores = (Z - mean) @ Vo                                  # accepted sims in eigen-coordinates
-    prior_var = None
-    if prior_df is not None:
-        pcols = [to_unit_scale(prior_df[p].to_numpy(dtype=float), p, log_params, lo, hi)
-                 for p in params]
-        Cp = np.cov(np.column_stack(pcols), rowvar=False)     # prior covariance, same [0,1] scaling
-        prior_var = np.sum((Cp @ Vo) * Vo, axis=0)            # v^T cov(prior) v per ordered direction
-    # E|cos| between two random unit vectors in d dimensions: the floor a direction carrying no
-    # information at all would sit at, and the reference `identified` is read against.
-    random_cos = float(np.sqrt(2.0 / (np.pi * d)))
-    vec_q05 = np.percentile(cos, 5, axis=0)
-    return {"params": list(params), "eigenvalues": w_ord, "vectors": Vo,
-            "var_ratio": w_ord / max(w_ord.sum(), 1e-12), "prior_var": prior_var,
-            "scores": scores, "mean": mean,
-            "eig_lo": np.percentile(eig, 5, axis=0), "eig_hi": np.percentile(eig, 95, axis=0),
-            "vec_stability": np.median(cos, axis=0), "vec_stability_q05": vec_q05,
-            "vec_random_cos": random_cos,
-            # a direction is IDENTIFIED when even its unlucky resamples beat a random direction
-            "identified": vec_q05 > random_cos,
-            "condition": float(w.max() / max(w.min(), 1e-12)),
-            "cond_lo": float(np.percentile(cond, 5)), "cond_hi": float(np.percentile(cond, 95))}
+# ---------------------------------------------------------------------
+# Main effects
+# ---------------------------------------------------------------------
+def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], *, seed: int
+                 ) -> dict[tuple[str, str], dict]:
+    """{(param, target): {levels, median, lo, hi}}: the median of the target at each value of the
+    parameter, with its 90 % bootstrap interval."""
+    rng, n_boot = np.random.default_rng(seed), 200
+    out = {}
+    for target in targets:
+        for p in params:
+            known = df[[p, target]].dropna()
+            levels = np.sort(known[p].unique())
+            medians, bands = [], []
+            for level in levels:
+                values = known.loc[known[p] == level, target].to_numpy(dtype=float)
+                medians.append(np.median(values))
+                if len(values) > 1:
+                    boot = np.median(rng.choice(values, size=(n_boot, len(values))), axis=1)
+                    bands.append(np.percentile(boot, [5, 95]))
+                else:
+                    bands.append([medians[-1]] * 2)
+            lo, hi = np.transpose(bands)
+            out[p, target] = {"levels": levels, "median": np.array(medians), "lo": lo, "hi": hi}
+    return out

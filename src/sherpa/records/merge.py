@@ -1,4 +1,4 @@
-"""Put several batches (the jobs of a study, reruns) together for the analyses.
+"""Put several batches (the shards of a study, reruns) together for the analyses.
 
 The simulations stay where they are. The merged folder holds:
 
@@ -36,7 +36,7 @@ def _put_together(tables: list[pd.DataFrame]) -> pd.DataFrame:
 
 
 def merge(roots: list[str], output_dir: str) -> dict:
-    """Merge these batches, or studies cut in jobs, into `output_dir`. Returns the report."""
+    """Merge these batches, or studies cut in shards, into `output_dir`. Returns the report."""
     batches = [batch for root in roots for batch in find_batches(root)]
     for batch in batches:
         if exists(join(batch, "manifest.tsv")):
@@ -54,7 +54,7 @@ def merge(roots: list[str], output_dir: str) -> dict:
             "uid": list(found),
             "sim_path": [relpath(join(batch, uid), output_dir) for uid in found],
             "in_completed": [uid in completed_uids for uid in found],
-            "job": basename(batch),
+            "batch": basename(batch),
         }))
         print(f"[UTL] :: [INFO ] : {batch}: {len(completed)} completed of "
               f"{len(plan)} planned, {len(found)} on disk")

@@ -5,8 +5,6 @@
     page 2   partial dependence on two parameters at a time, for the three that matter most
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Sequence
 

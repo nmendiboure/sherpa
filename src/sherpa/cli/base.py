@@ -1,7 +1,5 @@
 """What every command shares: its base class, the format of its help, two small checks."""
 
-from __future__ import annotations
-
 import argparse
 import os
 import textwrap

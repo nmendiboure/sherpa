@@ -1,160 +1,59 @@
 """The Hi-C map a kmerus is built on."""
 
-from typing import List
-
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
-from matplotlib.gridspec import GridSpec
 
-from sherpa.plots.style import (
-    CHR_COLORS_HEX,
-    DEFAULT_COLOR_SCALE,
-    ROMAN,
-)
+from sherpa.plots.style import CHR_COLORS_HEX, DEFAULT_COLOR_SCALE, ROMAN
 
 
-def plot_hic_map(
-        mat: np.ndarray,
-        bins: List[str],
-        title: str = "",
-        outpath: str = "",
-        log_scale: bool = False,
-        balanced: bool = False,
-        vmin: float | None = None,
-        vmax: float | None = None,
-) -> None:
-    def _log10_1p(x: np.ndarray) -> np.ndarray:
-        return np.log1p(x) / np.log(10)
-
-    def _log10(x: np.ndarray) -> np.ndarray:
-        return np.log10(x)
-
-    # ---------- 1) matrix ----------
-    z = np.asarray(mat, dtype=float)
-
-    if log_scale:
-        # Balanced matrices have values << 1: log1p(x) ≈ x gives no dynamic range.
-        # Use log10 directly; raw count matrices use log1p to handle zeros gracefully.
-        _transform = _log10 if balanced else _log10_1p
-        with np.errstate(invalid="ignore", divide="ignore"):
-            z = _transform(z)
-
-        if vmin is not None and vmin > 0:
-            vmin_plot = float(_transform(np.array([vmin], dtype=float))[0])
-        else:
-            finite = z[np.isfinite(z)]
-            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
-
-        if vmax is not None:
-            vmax_plot = float(_transform(np.array([vmax], dtype=float))[0])
-        else:
-            finite = z[np.isfinite(z)]
-            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
+def plot_hic_map(mat: np.ndarray, bins: list[str], title: str, outpath: str, *, balanced: bool) -> None:
+    """The map in log10, with the chromosomes on the left and below. A map of raw counts has zeros:
+    log10(1 + n). A balanced one holds values far below 1: log10, its lowest 2 % in one colour."""
+    seen = mat[np.isfinite(mat) & (mat > 0)]
+    if balanced:
+        shown = np.ma.masked_invalid(np.log10(mat, out=np.full(mat.shape, np.nan), where=mat > 0))
+        low, high = np.percentile(np.log10(seen), [2, 99.5])
     else:
-        finite = z[np.isfinite(z)]
-        if vmin is None:
-            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
-        else:
-            vmin_plot = vmin
+        shown = np.log10(1 + mat)
+        low, high = np.percentile(shown, [1, 99.5])
 
-        if vmax is None:
-            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
-        else:
-            vmax_plot = vmax
-
-    z = np.ma.masked_invalid(z)
-    # ---------- 2) colours and ticks ----------
-    n = len(bins)
-    x_colors, ticks, pos = [], [], []
-    prev, start = None, 0
-    for i, b in enumerate(bins):
-        c = int(b.split(":")[0])
-        x_colors.append(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-        if prev is None or prev != c:
-            if prev is not None:
-                pos.append((i + start)/2)
-            ticks.append(c)
-            start, prev = i, c
-    pos.append((n + start)/2)
-    rgb = np.array([to_rgb(h) for h in x_colors])   # hex -> RGB
-
-    # ---------- 3) figure + GridSpec ----------
     fig = plt.figure(figsize=(24, 18), dpi=300)
-    gs = GridSpec(
-        2, 3,
-        width_ratios  =[0.03, 0.93, 0.02],  # thin colour bar
-        height_ratios =[0.93, 0.03],
-        wspace=0.0, hspace=0.
-    )
-    ax_left = fig.add_subplot(gs[0, 0])
-    ax_heat = fig.add_subplot(gs[0, 1])
-    ax_cbar = fig.add_subplot(gs[0, 2])
-    ax_bot  = fig.add_subplot(gs[1, 1])
+    grid = fig.add_gridspec(2, 3, width_ratios=[0.03, 0.93, 0.02], height_ratios=[0.93, 0.03], wspace=0.0, hspace=0.0)
+    left, ax, colorbar_ax, below = (fig.add_subplot(grid[cell]) for cell in ((0, 0), (0, 1), (0, 2), (1, 1)))
+    image = ax.imshow(shown, cmap=DEFAULT_COLOR_SCALE, vmin=low, vmax=high, interpolation="none")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title(title, pad=10)
+    fig.colorbar(image, cax=colorbar_ax)
+    colorbar_ax.tick_params(labelsize=10)
 
-    # ---------- 4) chromosomes, on the left ----------
-    ax_left.imshow(rgb[:, None, :], aspect='auto', interpolation='none')
-    ax_left.set_xticks([]);  ax_left.set_yticks(pos)
-    roman_y = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
-    ax_left.set_yticklabels(roman_y, fontsize=18, va='center')
-    ax_left.tick_params(axis='y', length=0, pad=4)
-    for lbl, c in zip(ax_left.get_yticklabels(), ticks):
-        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-    for s in ax_left.spines.values(): s.set_visible(False)
-    ax_left.invert_xaxis()
+    chroms = np.array([int(b.split(":")[0]) for b in bins])
+    starts = np.flatnonzero(np.diff(chroms, prepend=0))
+    middles = (starts + np.append(starts[1:], len(bins))) / 2
+    names = [f"$\\mathit{{{ROMAN[c - 1]}}}$" for c in chroms[starts]]
+    colours = np.array([to_rgb(CHR_COLORS_HEX[c - 1]) for c in chroms])
+    left.imshow(colours[:, None], aspect="auto", interpolation="none")
+    left.set_xticks([])
+    left.set_yticks(middles, names, fontsize=18, va="center")
+    left.invert_xaxis()
+    below.imshow(colours[None], aspect="auto", interpolation="none")
+    below.set_yticks([])
+    below.set_xticks(middles, names, fontsize=18)
+    for bar in (left, below):
+        bar.tick_params(length=0, pad=4)
+        for label, c in zip([*bar.get_xticklabels(), *bar.get_yticklabels()], chroms[starts]):
+            label.set_color(CHR_COLORS_HEX[c - 1])
+    for side in (left, below, colorbar_ax):
+        side.spines[:].set_visible(False)
 
-    # ---------- 5) chromosomes, below ----------
-    ax_bot.imshow(rgb[None, :, :], aspect='auto', interpolation='none')
-    ax_bot.set_yticks([]);  ax_bot.set_xticks(pos)
-    roman_x = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
-    ax_bot.set_xticklabels(roman_x, fontsize=18)
-    ax_bot.tick_params(axis='x', length=0, pad=4)
-    for lbl, c in zip(ax_bot.get_xticklabels(), ticks):
-        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
-    for s in ax_bot.spines.values(): s.set_visible(False)
-
-    # ---------- 6) the map, square ----------
-    im = ax_heat.imshow(
-        z, cmap=DEFAULT_COLOR_SCALE,
-        vmin=vmin_plot,
-        vmax=vmax_plot,
-        origin='upper',
-        aspect='equal',
-        interpolation='none'
-    )
-    ax_heat.set_xticks([]); ax_heat.set_yticks([])
-    ax_heat.set_title(title, pad=10)
-
-    # ---------- 7) colour bar ----------
-    fig.colorbar(im, cax=ax_cbar)
-    ax_cbar.tick_params(labelsize=10)
-    for s in ax_cbar.spines.values(): s.set_visible(False)
-
-    # ---------- 8) put the bars against the map ----------
+    # The map is square, so narrower than its cell of the grid: bring the bars against it
     fig.canvas.draw()
-    heat_pos = ax_heat.get_position()
-
-    gap = 0.01
-    left_w = ax_left.get_position().width
-    ax_left.set_position([heat_pos.x0 - gap - left_w,
-                          heat_pos.y0,
-                          left_w,
-                          heat_pos.height])
-
-    bot_h = ax_bot.get_position().height
-    ax_bot.set_position([heat_pos.x0,
-                         ax_bot.get_position().y0 - gap,
-                         heat_pos.width,
-                         bot_h])
-
-    cbar_w = ax_cbar.get_position().width
-    ax_cbar.set_position([heat_pos.x1 + gap,
-                          heat_pos.y0,
-                          cbar_w,
-                          heat_pos.height])
-    # ---------- 9) note ----------
-    if log_scale:
-        plt.figtext(0.99, 0.01, "Log Scale", ha='right')
-
-    fig.savefig(outpath, bbox_inches='tight')
+    square, gap = ax.get_position(), 0.01
+    width, height = left.get_position().width, below.get_position().height
+    left.set_position([square.x0 - gap - width, square.y0, width, square.height])
+    below.set_position([square.x0, below.get_position().y0 - gap, square.width, height])
+    colorbar_ax.set_position([square.x1 + gap, square.y0, colorbar_ax.get_position().width, square.height])
+    fig.text(0.99, 0.01, "Log Scale", ha="right")
+    fig.savefig(outpath, bbox_inches="tight")
     plt.close(fig)

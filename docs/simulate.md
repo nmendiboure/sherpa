@@ -70,7 +70,7 @@ Replace `run` by `grid` or `scan`, with a yaml of the matching folder.
 | `-C` | archive each result as `.tar` |
 | `-K` | also write the files of each cell, and keep every record |
 | `-p N` | scan only: N sets instead of the yaml's `points` |
-| `--job 3/8` | grid and scan: cut the study into 8 shards, run the third ([on a cluster](#3-run-on-a-cluster), `submit.sh` does it) |
+| `--shard 3/8` | grid and scan: cut the study into 8 shards, run the third ([on a cluster](#3-run-on-a-cluster), `submit.sh` does it) |
 
 `sherpa run -h` lists them all.
 
@@ -151,7 +151,7 @@ the sets of the pilot are then reused.
 | File | Content |
 |---|---|
 | `logs/` | one log per shard: progress, errors |
-| `job_1/`, `job_2/`… | the results of each shard: `<uid>.tar`, one per parameter set |
+| `shard_1/`, `shard_2/`… | the results of each shard: `<uid>.tar`, one per parameter set |
 
 **If something goes wrong:**
 

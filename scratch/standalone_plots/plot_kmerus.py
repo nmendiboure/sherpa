@@ -1,8 +1,5 @@
-from __future__ import annotations
-
 import math
 from pathlib import Path
-from typing import List
 
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
@@ -29,7 +26,7 @@ plt.rcParams.update({
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def count_per_bin(kmerus: Kmerus, kmers: List[str]) -> np.ndarray:
+def count_per_bin(kmerus: Kmerus, kmers: list[str]) -> np.ndarray:
     """Occurrences of each k-mer in each Hi-C bin, both strands."""
     counts = np.zeros((len(kmers), len(kmerus.bin_chr)), dtype=np.int64)
     for i, kmer in enumerate(kmers):
@@ -38,7 +35,7 @@ def count_per_bin(kmerus: Kmerus, kmers: List[str]) -> np.ndarray:
     return counts
 
 
-def sliding_kmers(sequence: str, ksize: int, dedup: bool = True) -> List[str]:
+def sliding_kmers(sequence: str, ksize: int, dedup: bool = True) -> list[str]:
     """
     Extract k-mers from *sequence* via a sliding window.
     If *dedup* is True, return the unique set (preserving first occurrence).
@@ -62,7 +59,7 @@ def sliding_kmers(sequence: str, ksize: int, dedup: bool = True) -> List[str]:
 
 def plot_heatmap(
     mat: np.ndarray,
-    kmer_labels: List[str],
+    kmer_labels: list[str],
     filament_name: str,
     ksize: int,
     outpath: str,

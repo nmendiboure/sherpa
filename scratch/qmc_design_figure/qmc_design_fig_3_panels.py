@@ -14,8 +14,6 @@ sherpa (`Sobol(d, scramble=True, seed=...)`, `fast_forward(cursor_start)`,
 `i_j = floor(u_j * m_j)`, `theta_j = G_j[i_j]`).
 """
 
-from __future__ import annotations
-
 import matplotlib as mpl
 
 mpl.use("agg")

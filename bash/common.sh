@@ -1,7 +1,7 @@
 #!/bin/bash
-# What every SHERPA job shares. Sourced by run_local.sh, submit.sh and the Slurm scripts of
-# bash/<cluster>/. Nothing to edit here: the paths of a
-# machine go in bash/site.sh (copy bash/site.example.sh).
+# What the scripts of bash/ share: sourced by run_local.sh, submit.sh and the Slurm scripts of
+# bash/<cluster>/. Nothing to edit here: the settings of a machine go in bash/site.sh (copy
+# bash/site.example.sh).
 #
 # From the path of the yaml it takes the command and the genome:
 #   config/<command>/<donors>_<filament>[__<param>...].yaml
@@ -9,7 +9,7 @@
 #
 # In a Slurm job (sherpa_job), it runs one of:
 #   - the whole yaml: one job;
-#   - shard K of N (--job K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_JOBS).
+#   - shard K of N (--shard K/N): task K of a job array (SLURM_ARRAY_TASK_ID, N_SHARDS).
 
 HIC_MAP=resources/hicmap/AD265_AD266_S288c_1kb.mcool
 
@@ -32,7 +32,7 @@ scan_value() {
         inside { sub(/#.*/, ""); if ($1 == key) { print $2; exit } }' "$YAML"
 }
 
-# YAML -> SHERPA_SRC COMMAND STEM GENOME FASTA BIN KMERUS OUTDIR N_JOBS
+# YAML -> SHERPA_SRC COMMAND STEM GENOME FASTA BIN KMERUS OUTDIR N_SHARDS
 sherpa_setup() {
     SHERPA_SRC=${SHERPA_SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
     if [ -f "$SHERPA_SRC/bash/site.sh" ]; then
@@ -54,16 +54,16 @@ sherpa_setup() {
     BIN=${BIN:-5kb}
     KMERUS=${KMERUS:-$SHERPA_SRC/resources/kmerus/${GENOME}_kmerus_k8_$(( ${BIN%kb} * 1000 ))bp_raw}
     OUTDIR=${OUTDIR:-$SHERPA_SRC/outputs}
-    N_JOBS=${N_JOBS:-1}
+    N_SHARDS=${N_SHARDS:-1}
 }
 
-# Check N_JOBS against the yaml, before anything waits in a queue. Sets PLAN, and for a scan
+# Check N_SHARDS against the yaml, before anything waits in a queue. Sets PLAN, and for a scan
 # BLOCK (from the yaml) and POINTS (from the yaml unless set).
-sherpa_check_jobs() {
-    [[ "$N_JOBS" =~ ^[1-9][0-9]*$ ]] || die "the number of shards must be >= 1 (got $N_JOBS)"
+sherpa_check_shards() {
+    [[ "$N_SHARDS" =~ ^[1-9][0-9]*$ ]] || die "the number of shards must be >= 1 (got $N_SHARDS)"
     case "$COMMAND" in
     run)
-        [ "$N_JOBS" -eq 1 ] || die "config/run/ is one job: no number of shards (got $N_JOBS)"
+        [ "$N_SHARDS" -eq 1 ] || die "config/run/ is one job: no number of shards (got $N_SHARDS)"
         PLAN="one job: the parameter sets of the yaml"
         ;;
     scan)
@@ -73,14 +73,14 @@ sherpa_check_jobs() {
         [ -n "$POINTS" ] || die "$YAML has no 'points:' line under 'scan:'"
         is_pow2 "$POINTS" \
             || die "scan points must be a power of 2 (got $POINTS): choose $(pow2_choice "$POINTS")"
-        is_pow2 "$N_JOBS" \
-            || die "the number of shards of a scan must be a power of 2 (got $N_JOBS): choose $(pow2_choice "$N_JOBS")"
-        [ "$N_JOBS" -le "$POINTS" ] || die "$N_JOBS shards for $POINTS points"
+        is_pow2 "$N_SHARDS" \
+            || die "the number of shards of a scan must be a power of 2 (got $N_SHARDS): choose $(pow2_choice "$N_SHARDS")"
+        [ "$N_SHARDS" -le "$POINTS" ] || die "$N_SHARDS shards for $POINTS points"
         local first=$(( BLOCK * POINTS ))
-        PLAN="$N_JOBS shard(s) x $(( POINTS / N_JOBS )) sets = $POINTS (block $BLOCK: Sobol points $first to $(( first + POINTS - 1 )))"
+        PLAN="$N_SHARDS shard(s) x $(( POINTS / N_SHARDS )) sets = $POINTS (block $BLOCK: Sobol points $first to $(( first + POINTS - 1 )))"
         ;;
     grid)
-        PLAN="$N_JOBS shard(s), each 1/$N_JOBS of the combinations"
+        PLAN="$N_SHARDS shard(s), each 1/$N_SHARDS of the combinations"
         ;;
     esac
 }
@@ -99,14 +99,14 @@ sherpa_job() {
     [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once (docs/simulate.md)"
 
     local k=${SLURM_ARRAY_TASK_ID:-1}
-    sherpa_check_jobs
-    { [ "$k" -ge 1 ] && [ "$k" -le "$N_JOBS" ]; } || die "shard $k of $N_JOBS: submit with bash/submit.sh"
+    sherpa_check_shards
+    { [ "$k" -ge 1 ] && [ "$k" -le "$N_SHARDS" ]; } || die "shard $k of $N_SHARDS: submit with bash/submit.sh"
 
     local batch args=() tmp_args=()
     case "$COMMAND" in
     run)  batch=${NAME:-${STEM}_${SLURM_JOB_ID:-0}} ;;
-    scan) batch=${NAME:-$STEM}; args=(-p "$POINTS" --job "$k/$N_JOBS") ;;
-    grid) batch=${NAME:-$STEM}; args=(--job "$k/$N_JOBS") ;;
+    scan) batch=${NAME:-$STEM}; args=(-p "$POINTS" --shard "$k/$N_SHARDS") ;;
+    grid) batch=${NAME:-$STEM}; args=(--shard "$k/$N_SHARDS") ;;
     esac
 
     # write on the node's local disk when the cluster gives one, move <uid>.tar at the end
@@ -120,7 +120,7 @@ sherpa_job() {
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_MAX_THREADS=1
     sherpa_env
 
-    echo "[$(date)] $COMMAND $k/$N_JOBS on $(hostname), ${SLURM_CPUS_PER_TASK:-?} workers"
+    echo "[$(date)] $COMMAND $k/$N_SHARDS on $(hostname), ${SLURM_CPUS_PER_TASK:-?} workers"
     echo "          yaml   $YAML"
     echo "          genome $FASTA"
     echo "          batch  $OUTDIR/$COMMAND/$batch"

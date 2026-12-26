@@ -8,7 +8,9 @@ import pandas as pd
 
 import sherpa.cli as cli
 import sherpa.model.kinetics as kn
-from sherpa.model.rates import Rates
+from sherpa.model.engine.params import Params
+from sherpa.model.rates import make_params
+from sherpa.parameters import read_values
 from sherpa.records.totals import batch_files, cells_of
 
 
@@ -80,12 +82,9 @@ def _digest(path) -> str:
     return h.hexdigest()[:16]
 
 
-# --- The rates -----------------------------------------------------------------------------------
+# --- The engine ----------------------------------------------------------------------------------
 
-def make_rates(parameters: dict, *, ksize: int, size: int) -> Rates:
-    """The rates of a filament of `size` nt, from the parameters of a yaml."""
-    names = ("k_off1", "k_dloop", "koff1_adj", "l_commit", "rdh54_per_kb",
-             "rdh54_blocks_elongation", "k_off2", "k_dext", "k_clip", "l_flap", "l_ref", "l_half",
-             "s_mm")
-    return Rates(ksize=ksize, size=size, time_grid=kn.build_time_grid(parameters),
-                 **{name: parameters[name] for name in names})
+def engine_params(parameters: dict, *, ksize: int, size: int) -> Params:
+    """The Params of a filament of `size` nt, from the parameters of a yaml."""
+    return make_params(read_values(parameters), kn.build_time_grid(parameters), ksize=ksize,
+                       size=size, dsb_bin=0)

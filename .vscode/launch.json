@@ -538,7 +538,7 @@
       }
     },
     {
-      "name": "scan: Lys2 LY, job 1",
+      "name": "scan: Lys2 LY, shard 1",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -557,7 +557,7 @@
         "-A",
         "-p",
         "32",
-        "--job",
+        "--shard",
         "1/2"
       ],
       "cwd": "${workspaceFolder}",
@@ -569,7 +569,7 @@
       }
     },
     {
-      "name": "scan: Lys2 LY, job 2",
+      "name": "scan: Lys2 LY, shard 2",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -588,7 +588,7 @@
         "-A",
         "-p",
         "32",
-        "--job",
+        "--shard",
         "2/2"
       ],
       "cwd": "${workspaceFolder}",
@@ -600,7 +600,7 @@
       }
     },
     {
-      "name": "scan: Lys2 L, job 1",
+      "name": "scan: Lys2 L, shard 1",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -619,7 +619,7 @@
         "-A",
         "-p",
         "32",
-        "--job",
+        "--shard",
         "1/2"
       ],
       "cwd": "${workspaceFolder}",
@@ -631,7 +631,7 @@
       }
     },
     {
-      "name": "scan: merge Lys2 LY jobs",
+      "name": "scan: merge Lys2 LY shards",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -766,14 +766,14 @@
       }
     },
     {
-      "name": "analysis: calibrate Lys2 LY job 1 - DLC DLE AP",
+      "name": "analysis: calibrate Lys2 LY shard 1 - DLC DLE AP",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/scan/Lys2_LY/job_1",
+        "${workspaceFolder}/outputs/scan/Lys2_LY/shard_1",
         "-N",
         "DLC_DLE_AP",
         "--dlc",
@@ -819,7 +819,7 @@
       "args": [
         "calibrate",
         "-b",
-        "${workspaceFolder}/outputs/scan/Lys2_L/job_1",
+        "${workspaceFolder}/outputs/scan/Lys2_L/shard_1",
         "-N",
         "DLC_JS",
         "--dlc",
@@ -834,7 +834,7 @@
       }
     },
     {
-      "name": "analysis: compare Lys2 LY job 1 vs merged",
+      "name": "analysis: compare Lys2 LY shard 1 vs merged",
       "type": "debugpy",
       "request": "launch",
       "module": "sherpa",
@@ -843,7 +843,7 @@
         "-o",
         "${workspaceFolder}/outputs/compare/Lys2_LY_job1_vs_merged",
         "-c",
-        "${workspaceFolder}/outputs/scan/Lys2_LY/job_1/calib-DLC_DLE_AP",
+        "${workspaceFolder}/outputs/scan/Lys2_LY/shard_1/calib-DLC_DLE_AP",
         "-c",
         "${workspaceFolder}/outputs/scan/Lys2_LY_merged/calib-DLC_DLE_AP",
         "--labels",
@@ -869,7 +869,7 @@
         "-N",
         "L_LY_DLC_JS",
         "-c",
-        "${workspaceFolder}/outputs/scan/Lys2_L/job_1/calib-DLC_JS",
+        "${workspaceFolder}/outputs/scan/Lys2_L/shard_1/calib-DLC_JS",
         "-c",
         "${workspaceFolder}/outputs/scan/Lys2_LY_merged/calib-DLC_JS",
         "--min-common",

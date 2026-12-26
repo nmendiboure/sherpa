@@ -5,50 +5,31 @@
         [--pareto <batch>/calib-<name>/jointfit/pareto_LYS2.tsv --joint-best dlc dle --k-best 20]
 """
 
-from __future__ import annotations
-
 import argparse
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import figures as FG  # noqa: E402
-import loader as L  # noqa: E402
-import summary as SM  # noqa: E402
+import figures as FG
+import loader as L
+import summary as SM
 
-from sherpa.analysis.sweep import common as C  # noqa: E402
-from sherpa.analysis.sweep.archive import EVENTS, build_table, open_batch, read_npz  # noqa: E402
-from sherpa.run.executor import default_workers  # noqa: E402
+from sherpa.analysis.observables import OBSERVABLES
+from sherpa.analysis.sweep import common as C
+from sherpa.analysis.sweep.archive import EVENTS, build_table, open_grid, read_npz
+from sherpa.run.executor import default_workers
 
-# The rates the model is run at elsewhere (config/run/Lys2_LY.yaml). The ECDF ladders are slices
-# through this point, snapped to the nearest simulated level.
-REF = {"k_on": 1.2, "k_off1": 0.7}
-
+REF = {"k_on": 1.2, "k_off1": 0.7}       # as in config/run/Lys2_LY.yaml; first_passage goes through this point
 X, Y = "k_on", "k_off1"
-
-
-def _ref(dfp, param, override=None):
-    want = float(override) if override is not None else REF[param]
-    got = C.nearest(dfp[param].unique(), want)
-    if not np.isclose(got, want):
-        print(f"[kon]   {param}: reference {want:g} is not a simulated level, using {got:g}")
-    return got
 
 
 def add_derived(df, n_cells, min_events=200):
     df = df.copy()
-    df["conv"] = np.where(df["P__t_1st_association"] > 0.02,
-                          df["P__t_1st_dloop"] / df["P__t_1st_association"], np.nan)
+    df["conv"] = C.conversion(df)
     df["dext_given_dloop"] = np.where(df["P__t_1st_dloop"] > 0.02,
                                       df["P__t_1st_dext"] / df["P__t_1st_dloop"], np.nan)
-    # Fate of one sample (one kon event: ksize nt annealed to a k-mer-identical site). n_koff1
-    # and n_dloops are both counts of events over n_kon, so this is a per-sample budget and not
-    # a per-cell one. A sample the filament neither releases via koff1 nor matures into a
-    # D-loop is cleared when it changes bin (frags_on_move: drop) -- every bound fragment is
-    # lost on relocation -- plus a small residue still bound when the run ends.
+    # What becomes of a pairing: released by k_off1, turned into a D-loop, or lost when the filament moves
     df["released"] = df["release_frac"]
     df["matured"] = df["dloops_per_cell"] / df["probes_per_cell"]
     df["cleared"] = 1.0 - df["released"] - df["matured"]
@@ -99,9 +80,7 @@ def report(df, ref):
     print(f"[kon]   D-loops per sample: median {m.median():.2e} "
           f"(1 in {1 / m.median():.0f}), {m.min():.2e} to {m.max():.2e} -- genome-wide")
 
-    # the ratio above falls monotonically because its denominator grows; the product it hides
-    # does not. The optimum is a RIDGE, not a value: report where it runs, never a single koff1
-    # read off a median over kon, which is the median of a peak that moves.
+    # The best k_off1 depends on k_on: print where it goes, not one value.
     r = df.groupby(Y)[["probes_per_cell", "lys2_dloops_per_cell"]].median()
     lo, hi = r.iloc[0], r.iloc[-1]
     print(f"[kon]   across the {Y} range: samples/cell "
@@ -111,7 +90,7 @@ def report(df, ref):
     pk = {}
     for lv in sorted(df[X].dropna().unique()):
         s = df[np.isclose(df[X], lv)].sort_values(Y)
-        v = FG.C.smooth_levels(s.set_index(Y)["lys2_dloops_per_cell"])
+        v = C.smooth_levels(s.set_index(Y)["lys2_dloops_per_cell"])
         if v.notna().any():
             pk[float(lv)] = float(v.idxmax())
     if pk:
@@ -122,20 +101,17 @@ def report(df, ref):
 
 
 def report_best(best, observables, n_scored):
-    """The k winners as a table: which rates they are, and how each observable scored there.
-    Listed by d_joint but not ranked: the column shows how little separates the first from the
-    last, which is the point -- they are one region of the grid, not an ordered podium."""
+    """The best sets, with their scores. Their order means little: the scores are close."""
     cols = [f"d_{o}" for o in observables]
     d = best["d_joint"]
-    print(f"[kon]   best {len(best)} of {n_scored} scored theta on {FG.C.obs_text(observables)}: "
+    print(f"[kon]   best {len(best)} of {n_scored} scored theta on {C.obs_text(observables)}: "
           f"d_joint {d.min():.2f} to {d.max():.2f}")
     head = f"{'#':>4}  {X:>9} {Y:>9}  {'d_joint':>8}  " + " ".join(f"{c:>8}" for c in cols)
-    print("[kon]   " + head + ("   in_each" if "in_each" in best.columns else ""))
+    print("[kon]   " + head + "   in_each")
     for i, (_, r) in enumerate(best.sort_values("d_joint").iterrows(), 1):
         line = (f"{i:>4}  {r[X]:>9.4g} {r[Y]:>9.4g}  {r['d_joint']:>8.2f}  "
                 + " ".join(f"{r[c]:>8.2f}" for c in cols))
-        if "in_each" in best.columns:
-            line += f"   {'yes' if r['in_each'] else 'no':>7}"
+        line += f"   {'yes' if r['in_each'] else 'no':>7}"
         print("[kon]   " + line)
     span = {p: (float(best[p].min()), float(best[p].max())) for p in (X, Y)}
     print("[kon]   they span " + ",  ".join(f"{p} {lo:g}-{hi:g}" for p, (lo, hi) in span.items()))
@@ -169,20 +145,22 @@ def _sampling_table(batch, path, args):
 
 def _parse_args():
     ap = argparse.ArgumentParser(description="figures of a grid k_on x k_off1")
-    ap.add_argument("-b", "--batch", required=True, help="the grid, cut in jobs or not")
+    ap.add_argument("-b", "--batch", required=True, help="the grid, cut in shards or not")
     ap.add_argument("-o", "--output", help="folder of the figures (default: <batch>/sweep)")
     ap.add_argument("--format", default="pdf", help="format of the figures (default: pdf)")
     ap.add_argument("-w", "--workers", type=int, default=default_workers(),
                     help="number of worker processes (default: one per physical core)")
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
-    ap.add_argument("--ref-kon", type=float, default=None)
-    ap.add_argument("--ref-koff1", type=float, default=None)
+    ap.add_argument("--ref-kon", type=float, default=REF[X],
+                    help="k_on of the curves at fixed k_on (default: %(default)s)")
+    ap.add_argument("--ref-koff1", type=float, default=REF[Y],
+                    help="k_off1 of the curves at fixed k_off1 (default: %(default)s)")
     ap.add_argument("--pareto", default=None, metavar="TSV",
                     help="jointfit/pareto_<donor>.tsv of a calibration run on this grid; "
                          "adds the fit map and marks the k best-fitting rates on it")
-    ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
+    ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=OBSERVABLES,
                     metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
-                                        f"{', '.join(L.OBSERVABLES)} (default: dlc dle)")
+                                        f"{', '.join(OBSERVABLES)} (default: dlc dle)")
     ap.add_argument("--k-best", type=int, default=20,
                     help="how many best-fitting theta to mark (default: 20)")
     ap.add_argument("--trend", action="store_true",
@@ -199,10 +177,10 @@ def main():
     out = Path(args.output or Path(args.batch).expanduser().resolve() / "sweep")
     out.mkdir(parents=True, exist_ok=True)
 
-    batch = open_batch(args.batch)
+    batch = open_grid(args.batch)
     dfp, n_cells = batch.params, batch.n_cells
     df = add_derived(_sampling_table(batch, out / "sampling_table.tsv", args), n_cells)
-    ref = {X: _ref(dfp, X, args.ref_kon), Y: _ref(dfp, Y, args.ref_koff1)}
+    ref = {X: C.reference(dfp[X], X, args.ref_kon), Y: C.reference(dfp[Y], Y, args.ref_koff1)}
 
     held = {p: float(dfp[p].iloc[0]) for p in ("k_jump1_max", "k_jump2", "tau_open", "k_dloop")
             if p in dfp.columns}
@@ -230,7 +208,7 @@ def main():
             FG.fig_control(df, X, Y, out, args.format, trend=args.trend),
             FG.fig_tradeoff(df, out, args.format),
             FG.fig_turnover(df, X, Y, out, args.format, best=best,
-                            fit_label=f"fits {FG.C.obs_text(sel)}")]
+                            fit_label=f"fits {C.obs_text(sel)}")]
 
     if pareto is not None:
         made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.format))

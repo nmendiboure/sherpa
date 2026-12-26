@@ -1,17 +1,21 @@
 """The plan of a batch: its parameter sets with their uids, and those already simulated.
 
-Two tables in the batch folder, one row per parameter set:
+write_plan makes the folder of the batch:
 
-    parameters_space.tsv      the whole plan
-    completed_datasets.tsv    the sets that are finished, added one by one by the orchestrator
+    config.yaml               the yaml, and what it was run with (records/config.py)
+    parameters_space.tsv      one row per parameter set
+    completed_datasets.tsv    those that are finished, added one by one by the orchestrator
 """
 
+import os
 from os.path import exists, join
 from typing import NamedTuple
 
 import pandas as pd
 
 from sherpa.design import parameters_uid
+from sherpa.records.config import write_config
+from sherpa.run.prepare import RunSetup
 
 
 class Plan(NamedTuple):
@@ -27,12 +31,16 @@ def _read(path: str) -> pd.DataFrame:
     return pd.read_csv(path, sep="\t", dtype={"uid": str})
 
 
-def write_plan(batch_dir: str, datasets: list[dict], ksize: int, binning: int) -> Plan:
-    """Name the parameter sets and write the two tables. On a batch that exists, the sets already
-    completed are left out, and the others are added to the tables (another block of a scan)."""
+def write_plan(setup: RunSetup, datasets: list[dict]) -> Plan:
+    """Make the folder of the batch. If it exists, the sets already completed are left out, and
+    the new ones are added to the tables (another block of a scan)."""
+    batch_dir = setup.batch_dir
+    os.makedirs(batch_dir, exist_ok=True)
+    write_config(batch_dir, setup.yaml_text, setup.made_with)
+
     uids = [parameters_uid(d["parameters"]) for d in datasets]
-    table = pd.DataFrame([{"uid": uid, **d["parameters"], "ksize": ksize, "binning": binning}
-                          for uid, d in zip(uids, datasets)])
+    table = pd.DataFrame([{"uid": uid, **d["parameters"], "ksize": setup.filament.ksize,
+                           "binning": setup.genome.binsize} for uid, d in zip(uids, datasets)])
     space_path = join(batch_dir, "parameters_space.tsv")
     completed_path = join(batch_dir, "completed_datasets.tsv")
     if exists(space_path):

@@ -20,8 +20,6 @@ k-mers holding a non-acgt letter are not indexed. Inside one k-mer, occurrences 
 order: chromosomes in fasta order, watson by position, then crick by position.
 """
 
-from __future__ import annotations
-
 import hashlib
 import json
 import mmap as _mmap
@@ -203,24 +201,12 @@ def load_hic(mcool_path: str, bin_size: int, use_balanced: bool):
 
 
 def plot_hic(hic, chr_bins, bin_size, is_balanced, mcool_path):
-    # Balanced maps get their tails clipped (2nd / 99.5th percentile of log10 > 0),
-    # raw maps keep the full range.
-    from sherpa.plots.hic import plot_hic_map
+    """The map, next to its .mcool."""
+    from sherpa.plots.hic import plot_hic_map       # matplotlib is slow to import
 
-    vmin, vmax = 0.0, None
-    pos = hic[np.isfinite(hic) & (hic > 0)]
-    if is_balanced and pos.size:
-        lo, hi = 10 ** np.percentile(np.log10(pos), [2, 99.5])
-        if 0 < lo < hi:
-            vmin, vmax = float(lo), float(hi)
-
-    label = f"{format_bp_label(bin_size)}_{'balanced' if is_balanced else 'raw'}"
-    plot_hic_map(
-        mat=hic, bins=chr_bins, log_scale=True, balanced=is_balanced,
-        vmin=vmin, vmax=vmax,
-        title=f"Hi-C map ({label.replace('_', ', ')})",
-        outpath=join(dirname(mcool_path), f"hic_map_{label}.pdf"),
-    )
+    kind = "balanced" if is_balanced else "raw"
+    plot_hic_map(hic, chr_bins, f"Hi-C map ({format_bp_label(bin_size)}, {kind})",
+                 join(dirname(mcool_path), f"hic_map_{format_bp_label(bin_size)}_{kind}.pdf"), balanced=is_balanced)
 
 
 def index_kmers(genome: "gn.Genome", ksize: int, bin_size: int, bin_chr, bin_start) -> dict:

@@ -1,7 +1,5 @@
 """The figures of the homology length."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -24,9 +22,7 @@ def _handles(data):
     return [plt.Line2D([], [], color=c, lw=1.8, label=_lab(lab, d)) for lab, c, d in data]
 
 
-# =======================================================================================
 # dlc -- the synthetic DLC, and the measured one when given
-# =======================================================================================
 def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
     """`exp` = {label: table(time_hour, mean, sd)} of the in vivo DLC, one per substrate."""
     exp = exp or {}
@@ -55,9 +51,7 @@ def fig_dlc(data, outdir, fmt, *, n_hours, exp=None):
     return C.save(fig, Path(outdir) / f"dlc.{fmt}")
 
 
-# =======================================================================================
 # summary -- per-cell and per-D-loop bars, one panel each
-# =======================================================================================
 def fig_summary(data, outdir, fmt, *, n_hours):
     C.apply()
     labels = [lab for lab, _, _ in data]
@@ -92,9 +86,7 @@ def fig_summary(data, outdir, fmt, *, n_hours):
     return C.save(fig, Path(outdir) / f"summary.{fmt}")
 
 
-# =======================================================================================
 # size_spectrum -- the full D-loop size distribution, not just its mean
-# =======================================================================================
 def fig_size_spectrum(data, outdir, fmt, *, size_xmax=600):
     C.apply()
     fig, ax = plt.subplots(figsize=(0.62 * C.PAGE_W, 2.6), layout="constrained")
@@ -113,9 +105,7 @@ def fig_size_spectrum(data, outdir, fmt, *, size_xmax=600):
     return C.save(fig, Path(outdir) / f"size_spectrum.{fmt}")
 
 
-# =======================================================================================
 # kinetics -- the ECDFs: plateau = yield, slope = speed
-# =======================================================================================
 def fig_kinetics(data, outdir, fmt, *, n_hours):
     fig, axes = C.sheet(2, cbars=0, side=PANEL, sharey=True)
     events = (("dloop_curve", "First D-loop on LYS2"), ("dext_curve", "D-loop extension on LYS2"))

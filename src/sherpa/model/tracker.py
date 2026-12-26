@@ -1,5 +1,5 @@
-"""What one cell leaves: Tracker (counts, curves, contacts, D-loops) and Occupancy (the state of
-each nt of the filament). The engine fills them (engine/bridge.py), simulation.py saves them.
+"""What one cell leaves. The engine writes it in arrays (engine/records.py), Tracker makes the
+curves, the D-loops and the summary of the cell out of them.
 """
 
 import json
@@ -7,16 +7,22 @@ import zipfile
 from os.path import join
 
 import numpy as np
-from numpy import int16, uint8, uint16
 from numpy.typing import NDArray
 
+from sherpa.model.engine.records import Records
+from sherpa.model.genome import Genome
 from sherpa.model.kinetics import TimeGrid
 
-# the times of a D-loop, -1 if it never happened
-DLOOP_TIMES = ("t_microhomology", "t_creation", "t_disruption", "t_dext", "t_clip")
-# the curves that the engine writes as changes; the last two have one row per donor
-CURVES = ("n_bp_total", "n_bp_offtarget", "n_bp_ontarget", "n_fragments", "donor_n_bp_total",
-          "donor_DLC")
+# How many times each event happened in the cell
+EVENTS = (
+    "n_kon",       # association of a k-mer (k_on)
+    "n_koff1",     # dissociation of a fragment (k_off1)
+    "n_koff2",     # reversal of a D-loop (k_off2)
+    "n_kclip",     # 3' flap clipped on an internal D-loop (k_clip)
+    "n_kdloop",    # formation of a D-loop (k_dloop)
+    "n_kext",      # elongation of a fragment by 1 nt or more
+    "n_kdext",     # extension of a D-loop (k_dext); several per cell until k_stop
+)
 
 
 def savez_fast(path: str, **arrays) -> None:
@@ -42,88 +48,87 @@ def nonzero(name: str, contacts: NDArray) -> dict[str, NDArray]:
 
 
 class Tracker:
-    """One cell. The engine counts in steps and writes the curves as the change at each step.
-    summarize() adds them up, crops them where the search stopped, puts the times in seconds,
-    computes the summary of the cell at the precision of a step, then keeps the dumps."""
+    """A finished cell: its curves and contacts at each dump, its D-loops, its summary.
 
-    def __init__(self, cell_id: int, grid: TimeGrid, bins: list[str], donors: list[str],
-                 intra_bins_id: list[int], dsb_bin_id: int) -> None:
+    The engine counts in steps and writes the change of each curve at each step. Here the changes
+    are added up, the cell is cropped where its search stopped, the times are put in seconds. The
+    summary is computed at the precision of a step, then only the dumps are kept."""
+
+    def __init__(self, cell_id: int, grid: TimeGrid, genome: Genome, dsb_bin_id: int,
+                 donors: list[str], records: Records, counts, dloops) -> None:
+        """records, counts, dloops: what bridge.simulate returns."""
         self.id = cell_id
         self.grid = grid
         self.donors = donors
-        self.intra_bins_id = np.asarray(intra_bins_id, dtype=int)
+        self.intra_bins_id = np.asarray(genome.intra_bins_idx, dtype=int)
         self.dsb_bin_id = dsb_bin_id
+        # the step at which the search stopped, -1 if it never did
+        self.t_stop = int(counts.t_stop) if counts.t_stop < grid.n_steps else -1
 
-        # How many times each event happened
-        self.counter: dict[str, int] = {
-            "n_kon": 0,       # association of a k-mer (k_on)
-            "n_koff1": 0,     # dissociation of a fragment (k_off1)
-            "n_koff2": 0,     # reversal of a D-loop (k_off2)
-            "n_kclip": 0,     # 3' flap clipped on an internal D-loop (k_clip)
-            "n_kdloop": 0,    # formation of a D-loop (k_dloop)
-            "n_kext": 0,      # elongation of a fragment by 1 nt or more
-            "n_kdext": 0,     # extension of a D-loop (k_dext); several per cell until k_stop
-        }
-        self.t_stop = -1      # the step at which the search stopped, -1 if it never did
-
-        # Curves [steps], then [dumps] once summarized; one row per donor for the last two
-        n_steps = grid.n_steps
-        self.mobility: NDArray = np.zeros(n_steps, dtype=uint16)      # bin of the DSB
-        self.n_bp_total: NDArray = np.zeros(n_steps, dtype=int16)
-        self.n_bp_offtarget: NDArray = np.zeros(n_steps, dtype=int16)
-        self.n_bp_ontarget: NDArray = np.zeros(n_steps, dtype=int16)
-        self.n_fragments: NDArray = np.zeros(n_steps, dtype=int16)
-        self.donor_n_bp_total: NDArray = np.zeros((len(donors), n_steps), dtype=int16)
-        self.donor_DLC: NDArray = np.zeros((len(donors), n_steps), dtype=int16)
-
-        # Contacts [dumps, bins]
-        self.bins_contacts_all: NDArray = np.zeros((grid.n_dumps, len(bins)), dtype=uint16)
-        self.bins_contacts_dloops: NDArray = np.zeros((grid.n_dumps, len(bins)), dtype=uint16)
-
-        self.dloops: dict[str, NDArray] = {}      # one array per column, one value per D-loop
-        self.summary: dict[str, int | float | str] = {}
-
-    # ------------------------------------------------------------------
-    # Once the cell is over
-    # ------------------------------------------------------------------
-    def summarize(self) -> None:
-        """Finish the curves and the D-loops, compute the summary, keep the dumps."""
+        self.bins_contacts_all = records.contacts               # [dump, bin]
+        self.bins_contacts_dloops = records.contacts_dloops
+        self.occupancy = records.occupancy                      # [dump, nt of the filament]
+        self.mobility = records.mobility                        # [step] bin where the filament is
+        self.curves = {                                         # [step] or [donor, step]
+            "n_bp_total": records.bp, "n_bp_offtarget": records.bp_off,
+            "n_bp_ontarget": records.bp_on, "n_fragments": records.n_fragments,
+            "donor_n_bp_total": records.donor_bp, "donor_DLC": records.donor_dlc}
         self._add_up_curves()
-        self._crop()
-        self._date_dloops()
-        self.summary = {
-            **self.counter,
+
+        self.dloops = self._dloops_table(dloops, genome)        # {column: one value per D-loop}
+        self.summary: dict[str, int | float | str] = {
+            **{event: int(counts[event]) for event in EVENTS},
             "n_moves": int(np.count_nonzero(np.diff(self.mobility))),
-            "t_1st_association": self._first(self.n_bp_total),
+            "t_1st_association": self._first(self.curves["n_bp_total"]),
             **self._dloops_summary(),
             **self._extensions_summary(),
-            **{f"{d}_t_1st_association": self._first(self.donor_n_bp_total[i])
-               for i, d in enumerate(self.donors)},
+            **{f"{d}_t_1st_association": self._first(self.curves["donor_n_bp_total"][i])
+               for i, d in enumerate(donors)},
             **self._places_summary(),
         }
-        self._keep_dumps()
 
+        self.curves = {name: grid.at_dumps(curve) for name, curve in self.curves.items()}
+        self.mobility = grid.at_dumps(self.mobility, start=dsb_bin_id)
+
+    # ------------------------------------------------------------------
+    # The steps of __init__
+    # ------------------------------------------------------------------
     def _add_up_curves(self) -> None:
-        """From the change at each step to the value at each step."""
-        for name in CURVES:
-            setattr(self, name, np.cumsum(getattr(self, name), axis=-1, dtype=uint16))
+        """From the change at each step to the value at each step. Nothing after the stop."""
+        for name, change in self.curves.items():
+            self.curves[name] = np.cumsum(change, axis=-1, dtype=np.uint16)
+        if self.t_stop != -1:
+            for curve in self.curves.values():
+                curve[..., self.t_stop + 1:] = 0
+            self.mobility = self.mobility[:self.t_stop + 1]
 
-    def _crop(self) -> None:
-        """The cell ends with the step where the search stopped: nothing after."""
-        if self.t_stop == -1:
-            return
-        for name in CURVES:
-            getattr(self, name)[..., self.t_stop + 1:] = 0
-        self.mobility = self.mobility[:self.t_stop + 1]
+    def _dloops_table(self, rows: NDArray, genome: Genome) -> dict[str, NDArray]:
+        """The D-loops, one array per column, times in seconds (-1: never happened).
 
-    def _date_dloops(self) -> None:
-        """The times in seconds. period: how long a D-loop lasted, until its disruption or its
-        extension, else until the search stopped, else until the end."""
-        d, grid = self.dloops, self.grid
-        d.update({name: grid.seconds(d[name]) for name in DLOOP_TIMES})
-        end = grid.seconds(self.t_stop if self.t_stop != -1 else grid.n_steps - 1)
-        left = np.maximum(d["t_disruption"], d["t_dext"])
-        d["period"] = np.where(left == -1, end, left).astype(left.dtype) - d["t_creation"]
+        type     the name of the donor, "H" elsewhere
+        period   how long it lasted: until its disruption or its extension, else until the
+                 search stopped, else until the end of the cell"""
+        seconds = self.grid.seconds
+        place = {row: chr_strand for chr_strand, row in genome.seq_row.items()}
+        chr_strand = np.array([place[row] for row in rows["seq"].tolist()], int).reshape(-1, 2)
+        table = {
+            "t_microhomology": seconds(rows["t_fragment"]),
+            "t_creation": seconds(rows["t0"]),
+            "t_disruption": seconds(rows["t_off"]),
+            "t_dext": seconds(rows["t_dext"]),
+            "t_clip": seconds(rows["t_clip"]),
+            "size": rows["end"] - rows["start"] + 1,
+            "n_mismatches": np.array(rows["n_mm"]),
+            "tail_3p": np.array(rows["tail_3p"]),
+            "chr": chr_strand[:, 0].astype(np.int32),
+            "strand": chr_strand[:, 1].astype(np.int32),
+            "bin": genome.bins_start[rows["bin"]].astype(np.int32),
+            "type": np.array(["H", *self.donors], "U16")[rows["donor"] + 1],
+        }
+        end = seconds(self.t_stop if self.t_stop != -1 else self.grid.n_steps - 1)
+        left = np.maximum(table["t_disruption"], table["t_dext"])
+        table["period"] = np.where(left == -1, end, left).astype(left.dtype) - table["t_creation"]
+        return table
 
     def _first(self, curve: NDArray) -> int | float:
         """When the curve leaves 0, inf if it never does."""
@@ -188,11 +193,6 @@ class Tracker:
             "nt_in_contact_inter": round(nt - nt_intra, 3),
         }
 
-    def _keep_dumps(self) -> None:
-        for name in CURVES:
-            setattr(self, name, self.grid.at_dumps(getattr(self, name)))
-        self.mobility = self.grid.at_dumps(self.mobility, start=self.dsb_bin_id)
-
     # ------------------------------------------------------------------
     # Out
     # ------------------------------------------------------------------
@@ -201,15 +201,13 @@ class Tracker:
         out = {
             **nonzero("bins_contacts", self.bins_contacts_all),
             **nonzero("bins_contacts_dloops_only", self.bins_contacts_dloops),
-            "n_bp_total": self.n_bp_total,
-            "n_bp_offtarget": self.n_bp_offtarget,
-            "n_bp_ontarget": self.n_bp_ontarget,
-            "n_fragments": self.n_fragments,
+            **{name: self.curves[name] for name in ("n_bp_total", "n_bp_offtarget",
+                                                     "n_bp_ontarget", "n_fragments")},
             "mobility": self.mobility,
         }
         for i, d in enumerate(self.donors):
-            out[f"{d}_n_bp_total"] = self.donor_n_bp_total[i]
-            out[f"{d}_DLC"] = self.donor_DLC[i]
+            out[f"{d}_n_bp_total"] = self.curves["donor_n_bp_total"][i]
+            out[f"{d}_DLC"] = self.curves["donor_DLC"][i]
         return out
 
     def save(self, trajs_dir: str, stats_dir: str, filament_name: str) -> None:
@@ -220,15 +218,3 @@ class Tracker:
                   encoding="utf-8") as fh:
             json.dump({"summary": self.summary}, fh, ensure_ascii=False)
         savez_fast(join(stats_dir, f"{filament_name}_dloops_cell_{self.id}.npz"), **self.dloops)
-
-
-class Occupancy:
-    """The state of each nt of the filament at each dump, for the figure of a cell."""
-
-    def __init__(self, grid: TimeGrid, filament_size: int, filament_name: str):
-        self.filament_name = filament_name
-        self.mat: NDArray = np.zeros((grid.n_dumps, filament_size), dtype=uint8)
-
-    def save(self, cell_id: int, path: str) -> None:
-        savez_fast(path, occupancy=self.mat, filament_name=np.array([self.filament_name]),
-                   cell_id=np.array([cell_id]))

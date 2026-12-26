@@ -47,6 +47,7 @@ One option has the same name and the same meaning in every command.
 | `aggregate -f` | `--format` |
 | `compare --p_point` | `--p-point` |
 | `extract.sh`, written by `-C` | `sherpa extract` |
+| `grid`, `scan`: `--job K/N`, folders `job_K` | `--shard K/N`, folders `shard_K`: a shard is a part of a study, a job belongs to Slurm |
 | sweep scripts: `--out`, `--fmt`, `-t`, `-k` | `--output`, `--format`, `-w`, `--k-best` |
 
 `compare` also follows the calibrations made on DLC alone, or on DLC and DLE: it looked for the set `all`,
@@ -142,6 +143,11 @@ The analyses refuse a batch still in `.tar`, and `merge` a batch already merged.
   simulations: a study extended with `block: 1` needs `--recompute`.
 - `calibrate` refuses a curve whose `time_frac` is not a fraction of the simulated `n_hours`.
 - `compare` refuses calibrations scored with other settings (`--sem`, `--smoothing-dlc`).
+- `compare` no longer stops when a calibration accepts no set. Its figures on the summed score (`pca_*`,
+  `joint_*`) work with any curves, not only with the four, and their legend gives the `--p-point` asked.
+- `calibration.yaml` has changed: run `calibrate` again before `compare` or `combine`.
+- One table where there were two: `fit_sensitivity_<donor>.tsv` has the 4C, `chi2_top_p.tsv` the summed score.
+  `pca_summary.tsv` has the numbers of a whole batch.
 - `sherpa aggregate` draws in the format of the yaml, unless `--format` is given.
 
 ### No figure or table twice
@@ -179,10 +185,10 @@ The `uid` only names the parameters of the model. With the same `-N`, another fi
 
 ### Removed
 
-- Reading older results: folders `shard_K` and `part_K`, `.tar.gz` archives, cells and calibrations of
+- Reading older results: folders `part_K`, `.tar.gz` archives, cells and calibrations of
   1.x. The module `analysis/compare/across.py`, which no command used.
-- In a merged batch, `manifest.tsv` gives the folders relative to it: the batch and its jobs can move
-  together.
+- In a merged batch, `manifest.tsv` gives the folders relative to it: the batch and its shards can move
+  together. Its column `job` is now `batch`.
 
 ### The Hi-C map
 

@@ -83,7 +83,7 @@ def test_tmpdir_works_elsewhere_and_brings_back_an_archive(run, make_config, tmp
 def test_a_job_needs_the_name_of_its_study(make_config, tiny_genome, tmp_path):
     with pytest.raises(ValueError, match="needs -N"):
         sherpa("grid", "-f", tiny_genome["fasta"], "-k", tiny_genome["kmerus"],
-               "-o", tmp_path / "out", "-y", make_config(k_on=[0.6, 1.2]), "--job", "1/2")
+               "-o", tmp_path / "out", "-y", make_config(k_on=[0.6, 1.2]), "--shard", "1/2")
     assert not (tmp_path / "out").exists()
 
 

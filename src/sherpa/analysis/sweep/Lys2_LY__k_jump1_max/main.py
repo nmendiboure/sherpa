@@ -4,38 +4,24 @@
     python src/sherpa/analysis/sweep/Lys2_LY__k_jump1_max/main.py -b STUDY_DIR [-o OUTPUT]
 """
 
-from __future__ import annotations
-
 import argparse
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import figures as FG  # noqa: E402
-import loader as L  # noqa: E402
-import summary as SM  # noqa: E402
+import figures as FG
+import loader as L
+import summary as SM
 
-from sherpa.analysis.sweep import common as C  # noqa: E402
-from sherpa.analysis.sweep.archive import read_npz  # noqa: E402
-from sherpa.run.executor import default_workers  # noqa: E402
+from sherpa.analysis.sweep import common as C
+from sherpa.analysis.sweep.archive import read_npz
+from sherpa.run.executor import default_workers
 
-# The reference point of the study: the slice every ladder and time course is drawn through.
-# A value between two simulated levels is snapped to the nearer one (and the snap is printed).
+# The curves at fixed parameters go through this point.
 REF = {"k_jump1_max": 0.30, "tau_open": 180.0, "k_jump2": 0.05}
 LOG_Y = {"tau_open": False, "k_jump2": True}
 X = "k_jump1_max"
-
-
-def _ref(dfp, param, override=None):
-    want = float(override) if override is not None else float(
-        REF.get(param, np.median(dfp[param].unique())))
-    got = C.nearest(dfp[param].unique(), want)
-    if not np.isclose(got, want):
-        print(f"[jump]   {param}: reference {want:g} is not a simulated level, using {got:g}")
-    return got
 
 
 def _slice(batch, swept, n, held, value):
@@ -49,12 +35,11 @@ def grid_spec(batch, ref_x=None, ref_y=None):
     """What the figures say of a grid, None if it is not k_jump1_max against one parameter."""
     dfp = batch.params
     ys = [c for c in batch.changing if c != X]
-    if X not in batch.changing or len(ys) != 1:
+    if X not in batch.changing or len(ys) != 1 or ys[0] not in REF:
         return None
     y = ys[0]
     return {"x": X, "y": y, "log_x": True, "log_y": LOG_Y.get(y, True),
-            "ref_x": _ref(dfp, X, ref_x), "ref_y": _ref(dfp, y, ref_y),
-            # the knob the grid does not sweep is a fact of the simulation, read from the plan
+            "ref_x": C.reference(dfp[X], X, ref_x or REF[X]), "ref_y": C.reference(dfp[y], y, ref_y or REF[y]),
             "fixed": {p: float(dfp[p].iloc[0]) for p in FG.KNOBS if p not in batch.changing}}
 
 
@@ -65,7 +50,7 @@ def _timecourse(batch, spec, outdir, fmt, sm):
     spec = dict(spec, fixed={**spec["fixed"], x: spec["ref_x"]})
     series = {}
     for level, sim in sims.items():
-        contacts, layout = read_npz(sim, f"{batch.filament}_bins_aggr.npz")["contacts"], L.read_layout(sim)
+        contacts, layout = read_npz(sim, f"{batch.filament}_bins_aggr.npz")["contacts"], L.read_layout(sim, batch.donor)
         tot = contacts.sum(axis=1)
         inter = contacts[:, layout["chroms"] != layout["dsb_chrom"]].sum(axis=1)
         series[level] = np.where(tot > 0, inter / np.maximum(tot, 1), np.nan)
@@ -80,7 +65,7 @@ def analyse_grid(name, batch, df, outdir, sm, args):
     """The figures of one grid. Returns its spec."""
     spec, fmt = grid_spec(batch, args.ref_x, args.ref_y), args.format
     if spec is None:
-        print(f"[jump] {name}: expected {X} + exactly one other varying param -- skipped")
+        print(f"[jump] {name}: not {X} against k_jump2 or tau_open: skipped")
         return None
     x, y = spec["x"], spec["y"]
     print(f"\n[jump] {name}: {len(df)}/{len(batch.params)} sims · {x} x {y} · donor={batch.donor} "
@@ -110,7 +95,7 @@ def _study_figures(name, batch, outdir, args):
     same point of parameter space in every grid, so they are drawn once."""
     dfp, fmt = batch.params, args.format
     y = next(c for c in batch.changing if c != X)
-    ref = _ref(dfp, y, args.ref_y)
+    ref = C.reference(dfp[y], y, args.ref_y or REF[y])
     row = dfp[np.isclose(dfp[y].astype(float), ref)]
     fixed = {p: float(row[p].iloc[0]) for p in FG.KNOBS if p in row.columns and p != X}
     spec = {"x": X, "y": y, "log_x": True, "log_y": LOG_Y.get(y, True), "ref_y": ref,
@@ -131,7 +116,7 @@ def _study_figures(name, batch, outdir, args):
         profiles = {level: read_npz(sim, f"{batch.filament}_4c_profiles_aggr.npz")["profiles_4c"].sum(axis=0)
                     for level, sim in sims.items()}
         if profiles:
-            layout = L.read_layout(next(iter(sims.values())))
+            layout = L.read_layout(next(iter(sims.values())), batch.donor)
             made.append(FG.fig_genome_4c(profiles, layout, spec, outdir, fmt))
     return made
 
@@ -149,10 +134,10 @@ def _parse_args():
     ap.add_argument("--no-heavy", action="store_true",
                     help="skip inter_timecourse / genome_4c (they read the ~5 MB contact arrays)")
     ap.add_argument("--ref-x", type=float, default=None,
-                    help=f"reference k_jump1,max slice, overrides REF ({REF['k_jump1_max']:g})")
+                    help=f"k_jump1_max of the curves at fixed k_jump1_max (default: {REF[X]:g})")
     ap.add_argument("--ref-y", type=float, default=None,
-                    help=f"reference tau_open / k_jump2 slice, overrides REF "
-                         f"({REF['tau_open']:g} / {REF['k_jump2']:g})")
+                    help=f"the same for the other parameter (default: k_jump2 {REF['k_jump2']:g}, "
+                         f"tau_open {REF['tau_open']:g})")
     return ap.parse_args()
 
 
@@ -183,8 +168,6 @@ def main():
         print(f"[jump] {len([m for m in made if m])} study figures")
 
     if len(specs) > 1:
-        # yield against exposure, coloured by the grain of that exposure: 1/kjump2 (exact, from
-        # the knob) on one grid, tau_open on the other
         frames = []
         for name, spec in specs.items():
             d = tables[name]

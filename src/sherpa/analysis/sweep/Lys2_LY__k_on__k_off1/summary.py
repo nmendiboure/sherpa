@@ -1,7 +1,5 @@
 """The numbers the text quotes from the k_on x k_off1 grid."""
 
-from __future__ import annotations
-
 import numpy as np
 import pandas as pd
 
@@ -13,16 +11,6 @@ def _envelope(df, key, metric="P__t_1st_dext", n=12):
     d = d[d[key] > 0]
     g = d.groupby(pd.qcut(np.log10(d[key]), n, duplicates="drop"), observed=True)[metric]
     return float((g.quantile(0.9) - g.quantile(0.1)).median()), g.median()
-
-
-def _speed_range(df, x, y, tcol, pcol, n_levels=7, min_p=0.10):
-    # the t1/2 range fig_speed draws: masked and smoothed exactly as it does
-    d = df.copy()
-    d.loc[d[pcol] < min_p, tcol] = np.nan
-    curves = [C.smooth_levels(d[np.isclose(d[y], lv)].groupby(x)[tcol].median().sort_index())
-              for lv in C.levels(np.sort(d[y].dropna().unique()), n_levels)]
-    v = pd.concat(curves).dropna()
-    return float(v.max()), float(v.min())
 
 
 def _ridge(df, x, y, metric="lys2_dloops_per_cell"):
@@ -118,7 +106,7 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
     m = df.groupby(y)["matured"].median()
     med = float(df["matured"].median())
     add("dloops_per_sample_median", f"{med:.3e}", "median of dloops_per_cell / probes_per_cell")
-    add("samples_per_dloop", round(1 / med), "1 / the above")
+    add("samples_per_dloop", f"{1 / med:.0f}", "1 / the above")
     add("yield_per_sample_fold_drop", m.iloc[0] / m.iloc[-1], "median at koff1=min over koff1=max")
     ridge = _ridge(df, x, y)
     if ridge:
@@ -139,11 +127,11 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
         if len(inside):
             add("best_matured_median", f"{inside['matured'].median():.3e}",
                 "median D-loops per sample over the k best")
-            add("best_samples_per_dloop", round(1 / float(inside["matured"].median())), "1 / the above")
+            add("best_samples_per_dloop", f"{1 / inside['matured'].median():.0f}", "1 / the above")
 
     # --- the cost ------------------------------------------------------------------------
     q = df.dropna(subset=["fidelity"]).copy()
-    q["quintile"] = pd.qcut(q["P__t_1st_dext"], 5)
+    q["quintile"] = pd.qcut(q["P__t_1st_dext"], 5, duplicates="drop")
     fq = q.groupby("quintile", observed=True).agg(fid=("fidelity", "median"),
                                                   th=("th__t_1st_dext", "median"))
     add("fidelity_lowest_yield_quintile", fq["fid"].iloc[0], "median fidelity, least productive fifth")
@@ -152,11 +140,9 @@ def table(df, x, y, n_cells, ref=None, best=None, observables=("dlc", "dle")):
     add("thalf_highest_yield_quintile_h", fq["th"].iloc[-1], "same, most productive fifth")
 
     # --- the drawn t1/2 ranges -----------------------------------------------------------
-    for tcol, pcol, tag in (("th__t_1st_association", "P__t_1st_association", "reaching"),
-                            ("th__t_1st_dext", "P__t_1st_dext", "dext")):
-        hi, lo = _speed_range(df, x, y, tcol, pcol)
-        add(f"thalf_{tag}_slowest_h", hi, f"max of the {tcol} ladder fig_speed draws")
-        add(f"thalf_{tag}_fastest_h", lo, "min of the same ladder")
+    for event, tag in (("t_1st_association", "reaching"), ("t_1st_dext", "dext")):
+        curves = C.speed_curves(df, x, y, event, n_levels=7, min_p=0.10, smoothed=True)
+        C.add_speed_range(sm, f"thalf_{tag}", curves, event)
 
     # --- outcome ranges -----------------------------------------------------------------
     for col, tag in (("P__t_1st_association", "reaching"), ("P__t_1st_dloop", "dloop")):

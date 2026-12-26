@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 import re
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import Sequence
 
 import cooler
 import h5py
@@ -108,7 +106,7 @@ def parse_resolution(value) -> int:
     return int(m.group(1)) * {"bp": 1, "kb": 1_000, "mb": 1_000_000}[m.group(2)]
 
 
-def list_mcool_resolutions(mcool_path: str) -> List[int]:
+def list_mcool_resolutions(mcool_path: str) -> list[int]:
     with h5py.File(mcool_path, "r") as h5:
         if "resolutions" not in h5:
             raise ValueError(f"'{mcool_path}' is not a multi-resolution cooler.")
@@ -119,7 +117,7 @@ def load_hic_resolution(
     mcool_path: str,
     bin_size: int,
     use_balanced: bool = False,
-) -> Tuple[np.ndarray, List[Tuple[int, int, int]]]:
+) -> tuple[np.ndarray, list[tuple[int, int, int]]]:
     """
     Load one resolution from a .mcool. Returns
       - mat            : dense matrix, after excluding plasmids / mt DNA
@@ -157,7 +155,7 @@ def load_hic_resolution(
 
 
 def find_bin_index(
-    bin_intervals: Sequence[Tuple[int, int, int]],
+    bin_intervals: Sequence[tuple[int, int, int]],
     chrom: int,
     pos: int,
 ) -> int | None:
@@ -177,7 +175,7 @@ def _rolling_mean(arr: np.ndarray, w: int) -> np.ndarray:
     return np.convolve(np.pad(arr, pad, mode="edge"), kern, mode="valid")
 
 
-def _build_genome_axis(intervals: Sequence[Tuple[int, int, int]]):
+def _build_genome_axis(intervals: Sequence[tuple[int, int, int]]):
     """
     Concatenate chromosomes head-to-tail into a single genomic X-axis (bp).
     Returns:
@@ -187,7 +185,7 @@ def _build_genome_axis(intervals: Sequence[Tuple[int, int, int]]):
     chr_offsets: dict[int, int] = {}
     cum = 0
     # Iterate by chromosome in order of first appearance
-    seen_order: List[int] = []
+    seen_order: list[int] = []
     for c, s, e in intervals:
         if c not in chr_offsets:
             chr_offsets[c] = cum - s
@@ -221,8 +219,8 @@ def plot_4c_resolutions(
     mcool_path: str,
     dsb_chrom,
     dsb_pos: int,
-    extra_positions: List[Tuple[str, object, int]] | None = None,
-    resolutions: List[int] | None = None,
+    extra_positions: list[tuple[str, object, int]] | None = None,
+    resolutions: list[int] | None = None,
     use_balanced: bool = False,
     out_path: str = "4c_resolutions.pdf",
     title: str | None = None,

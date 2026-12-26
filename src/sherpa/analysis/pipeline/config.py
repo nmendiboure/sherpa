@@ -1,182 +1,89 @@
 """The settings of `sherpa importance` and `sherpa calibrate`."""
 
-from __future__ import annotations
-
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Sequence
-
-
-@dataclass(frozen=True)
-class RFConfig:
-    """The one random forest, for every stage that fits some."""
-    n_estimators: int = 300        # enough trees for stable permutation importance; cost is fine offline
-    min_samples_leaf: int = 5      # mild smoothing; avoids leaves of 1 sim on a 10k design
-    max_features: str = "log2"     # decorrelates trees on ~10-15 parameters
-
+from typing import Mapping
 
 CALIB_PREFIX = "calib-"
 IMPORTANCE_DIR = "importance"
 
 
 @dataclass(frozen=True)
+class RFConfig:
+    """The random forests."""
+    n_estimators: int = 300
+    min_samples_leaf: int = 5
+    max_features: str = "log2"
+
+
+@dataclass(frozen=True)
 class AnalysisConfig:
-    """One frozen config object, built once from the CLI, threaded through every stage.
-
-    Two kinds of analysis share it, told apart by `calib_name`:
-      - None   -> the IMPORTANCE analysis: what the parameters do to the model's own outputs, no
-                  experiment involved. One per batch, in <root>/importance/.
-      - a name -> one CALIBRATION against one set of experiments, in <root>/calib-<name>/. A batch
-                  carries as many as there are data sets to fit (DLC_JS, DLC_DLE_AP-4C_AD404...).
-    """
+    """An importance analysis (calib_name is None), or a calibration on some experiments."""
     batch_dir: Path
-    calib_name: Optional[str] = None        # None = importance; else the calibration's name
-    exp_dlc: Optional[Path] = None          # WT DLC curve (cols: time_hour/time_frac/mean/sd)
-    exp_dle: Optional[Path] = None          # WT DLE curve (same cols)
-    use_sem: bool = False                   # score/plot WT curves with sd/sqrt(n) where the file has n > 1
-    exp_4c_2h: Optional[Path] = None        # donorless 4C profile at 2 h (cols: chr/chr_bins/genome_bins/<freq>)
-    exp_4c_4h: Optional[Path] = None        # donorless 4C profile at 4 h (same cols)
-    output_root: Optional[Path] = None      # default: <batch_dir>; holds importance/ and calib-*/
-    donors: Optional[Sequence[str]] = None  # default: all donors in the batch config (LYS2 today)
+    calib_name: str | None = None
+    experiments: Mapping[str, str] = field(default_factory=dict)    # observable -> measured data
+    output_root: Path | None = None      # default: the batch
+    n_workers: int = 1
+    seed: int = 42
 
-    # --- reproducibility ---
-    seed: int = 42                          # master seed; each stage uses seed + its index
-    n_workers: int = 1                      # worker processes; 1 = all in this process (breakpoints work)
-
-    # --- scoring ---
-    max_weight_ratio: float = 4.0
-    # ^ The one scoring knob: no timepoint may weigh more than 4x another in its curve's chi^2
-    #   (score.sigma clips sigma to [median/4^0.25, median*4^0.25]). Unbanded, the tiny error bar
-    #   on the WT DLE 2h point would swamp the whole curve fit -- the replicate counts (n=2..17)
-    #   just don't support that. 1 = plain Euclidean (all timepoints equal); higher = closer to
-    #   raw 1/sd^2. Also subsumes the old sd floor: a reported zero lands on median/4^0.25, not 0.
-
-    accept_quantile: float = 0.95
-    # ^ A sim is accepted below the q95 of chi2_{number of measures}: what a correct model would score.
-    #   Analytic, so the threshold depends on the experiment alone, never on the batch.
-
-    allowed_xc: Optional[Sequence[int]] = (500,)
-    # ^ Crosslinker densities the DLC argmin may pick. Can only SUBSET what aggregation stored
-    #   (250/500/1000/2000 since detection is Poisson, 1 - exp(-bp/xc)). One value by default:
-    #   the density is a property of the protocol, so it is shared by every theta and construct,
-    #   not fitted per sim. (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
-
-    smoothing_dlc: Optional[float] = None
-    # ^ DLC only: moving average on the SIMULATED curve before scoring, in seconds on each side
-    #   (smoothing.py; 0 = the raw curve). It depends only on the curve, so the score stays
-    #   batch-independent. None = the value the calibration folder recorded, else 0:
-    #   orchestrator.resolve_calibration settles it before any stage reads it.
-
-    # --- 4c scoring (per-chromosome contact split at 2 h / 4 h) ---
-    fourc_cv: float = 0.25
-    # ^ Assumed relative error on the experimental per-chromosome fractions (no replicate SD ships
-    #   with the pooled 4C profile). sigma scales with each chromosome's own magnitude, so a
-    #   chromosome the model can't reach (e.g. the strain-specific chr15 hotspot) contributes a
-    #   bounded residual instead of swamping the chi^2. Swap for a per-bin SEM if one ever ships.
-
-    fourc_floor_frac: float = 0.05
-    # ^ Absolute floor (frac of the median non-zero exp fraction) so a near-empty chromosome can't
-    #   blow up the ratio -- a no-op on every real chromosome. 4C needs no max_weight_ratio since
-    #   its sigma is already self-scaling per chromosome.
-
-    fourc_donor_neighbours: int = 3
-    # ^ Donor bin -> mean of this many neighbours each side (same chromosome), so the sim's
-    #   target donor peak and the experiment's masked-out donor region cancel the same way and
-    #   the comparison stays donorless-vs-donorless.
-
-    trust_cv_r2: float = 0.5
-    # ^ Sensitivity: a forest explaining < 50% of a target's variance cannot rank its drivers, so
-    #   its importances are hatched rather than reported.
-
-    # --- level screen (jointfit): which LEVELS to keep, which parameter to fix ---
-    screen_keep_frac: float = 0.75
-    # ^ A level is kept when its acceptance rate is >= this fraction of the best level's rate.
-    #   The posterior's constrained/rf_importance say a parameter matters but not WHERE to cut --
-    #   on X1300M k_off1's posterior interval was 0.95x the prior's width ("no information") while
-    #   its best level still accepted 2.3x more often than its worst. Per-level rate catches that.
-    #   0.75 keeps the shoulder of a peak and drops the tail; 1.0 keeps only the argmax (follows
-    #   binomial noise), 0.5 keeps nearly everything on a shallow profile.
-
-    screen_smoothing: int = 1
-    # ^ Moving average of the rate before the keep rule, in levels on each side. A rate read
-    #   on ~750 sims has a binomial SE of ~0.017, so an unsmoothed argmax is decided by whichever
-    #   level happened to win. 1 is the smallest window that survives one noisy level.
-
-    screen_min_per_level: int = 30
-    # ^ Below this many sims at a level the rate is still written, but the parameter's flag
-    #   becomes 'too_thin' instead of a verdict. Same spirit as min_accept_entropy.
-
-    screen_flat_p: float = 0.05
-    # ^ 'flat' (candidate for being fixed) requires BOTH tests to fail to reject homogeneity:
-    #   chi^2 on (level x accepted) AND Kruskal-Wallis on the composite rank -- they ask different
-    #   questions. On X1300M k_jump2 was flat on the acceptance test alone (p=0.34) yet carried 37%
-    #   of the 4C-4h score variance; fixing it on that one test would have been the expensive
-    #   mistake of that campaign.
-
-    screen_passes: int = 2
-    # ^ Pass 1 reads each parameter over the whole design; pass 2 re-reads it inside the box pass 1
-    #   kept. A marginal profile averages over every other parameter and smears a ridge -- on
-    #   X1300M the k_dext optimum shifts with joint_l_min, and only pass 2 shows it. 1 disables it.
-
-    screen_cond_top_k: int = 5
-    # ^ Pass 2 conditions on this many parameters -- the ones with the most contrast in pass 1,
-    #   never the parameter being read (leave-one-out). Conditioning on all of them looks right and
-    #   isn't: on X1300M the full 13-parameter box keeps ~1% of the design (24 sims/level), so the
-    #   profile measures the draw, not the model. 5 keeps ~800 sims, about what 18k sims can afford.
-
-    # --- identifiability (posterior) ---
-    min_accept_entropy: int = 30
-    # ^ Below this, no entropy is written: with under ~2 draws per prior level the statistic
-    #   reflects which levels happened to be drawn, not the posterior's shape.
-
-    n_entropy_null: int = 400   # re-draws building the finite-sample null each entropy is read against
-
-    # --- noisefloor (diagnostic: gates nothing) ---
-    reroll_quantile: float = 0.95   # Delta = the q05..q95 span of a fixed theta's re-scores
-    nf_top_k: int = 20              # the fits asked "are you tied?"; Delta is their median width
-    nf_n_boot: int = 500            # re-scores per fit
-
-    # --- presentation ---
-    top_n: int = 20   # best fits drawn in the fit overlay + per-sim grid
-
-    # The joint-fit "compatible with both" region is the CALIBRATED joint chi^2 threshold
-    # (score.accept_joint at accept_quantile), not a tunable ball: no knob to set here.
-
+    # --- importance ---
     rf: RFConfig = field(default_factory=RFConfig)
+    trust_cv_r2: float = 0.5                # below, a forest is not trusted to rank the parameters
 
-    # --- derived helpers (no new knobs) ---
-    def root(self) -> Path:
-        """Where the analyses of this batch live: the batch dir itself unless -o says otherwise."""
-        return Path(self.output_root) if self.output_root else Path(self.batch_dir)
+    # --- score of a curve (score.py) ---
+    use_sem: bool = False                   # standard error instead of the standard deviation
+    smoothing_dlc: float | None = None   # s on each side. None: what the calibration recorded, else 0
+    crosslinker: int = 500                  # bp per crosslink, which sets the DLC detected
+    max_weight_ratio: float = 4.0           # no point of a curve weighs more than 4 times another
 
-    def output(self) -> Path:
-        """This analysis' own folder: <root>/importance or <root>/calib-<name>."""
-        if self.calib_name is None:
-            return self.root() / IMPORTANCE_DIR
-        return self.root() / f"{CALIB_PREFIX}{self.calib_name}"
+    # --- score of a 4C profile (fourc.py) ---
+    fourc_cv: float = 0.25                  # relative error assumed on the share of a chromosome
+    fourc_floor_frac: float = 0.05          # smallest error, as a fraction of the median share
+    fourc_donor_neighbours: int = 3         # bins on each side that replace those of a donor
 
+    # --- acceptance ---
+    accept_quantile: float = 0.95
+
+    # --- noisefloor ---
+    nf_top_k: int = 20                      # best fits whose cells are drawn again...
+    nf_n_boot: int = 500                    # ...this many times
+    reroll_quantile: float = 0.95
+
+    # --- which values of each parameter to keep (screen.py) ---
+    screen_keep_frac: float = 0.75          # a value is kept above this fraction of the best acceptance rate
+    screen_smoothing: int = 1               # of the rates, in values on each side
+    screen_min_per_level: int = 30          # fewer simulations per value: no verdict
+    screen_flat_p: float = 0.05             # a parameter is flat when no test falls below
+    screen_cond_top_k: int = 5              # a 2nd pass reads each parameter among the values kept of these
+
+    # --- posterior ---
+    min_accept_entropy: int = 30            # fewer accepted sets: no posterior
+    n_entropy_null: int = 400               # random draws an entropy is compared to
+
+    # --- figures ---
+    top_n: int = 20                         # best fits drawn
+
+    @property
     def is_calibration(self) -> bool:
         return self.calib_name is not None
 
-    def experiments(self) -> dict:
-        """tag -> path of every experiment given, in the fixed order dlc, dle, 4c2h, 4c4h."""
-        return {t: p for t, p in (("dlc", self.exp_dlc), ("dle", self.exp_dle),
-                                  ("4c2h", self.exp_4c_2h), ("4c4h", self.exp_4c_4h)) if p}
+    @property
+    def root(self) -> Path:
+        return Path(self.output_root or self.batch_dir)
+
+    @property
+    def output(self) -> Path:
+        return self.root / (f"{CALIB_PREFIX}{self.calib_name}" if self.is_calibration else IMPORTANCE_DIR)
 
     def scoring_settings(self) -> dict:
-        """Every setting that changes a score or an acceptance. Together with the experiments' own
-        content this IS a calibration: two runs that agree on both produce the same numbers, so a
-        calibration folder records them (calibration.yaml) and refuses to be reused for others."""
-        return {"use_sem": bool(self.use_sem), "max_weight_ratio": float(self.max_weight_ratio),
-                "accept_quantile": float(self.accept_quantile),
-                "allowed_xc": [int(x) for x in self.allowed_xc] if self.allowed_xc else None,
-                "smoothing_dlc": float(self.smoothing_dlc), "fourc_cv": float(self.fourc_cv),
-                "fourc_floor_frac": float(self.fourc_floor_frac),
-                "fourc_donor_neighbours": int(self.fourc_donor_neighbours),
-                "donors": list(self.donors) if self.donors else None}
+        """Every setting that changes a score or an acceptance: calibration.yaml records them."""
+        return {"use_sem": self.use_sem, "smoothing_dlc": self.smoothing_dlc,
+                "crosslinker": self.crosslinker, "max_weight_ratio": self.max_weight_ratio,
+                "fourc_cv": self.fourc_cv, "fourc_floor_frac": self.fourc_floor_frac,
+                "fourc_donor_neighbours": self.fourc_donor_neighbours,
+                "accept_quantile": self.accept_quantile}
 
-    def stage_seed(self, stage_name: str) -> int:
-        """Per-stage seed, keyed on the stage NAME and not its position in the run: with an index,
-        `--stages noisefloor` and `--stages all` gave the same stage two different seeds."""
-        import zlib
-        return int(self.seed) + int(zlib.crc32(str(stage_name).encode()) % 100_000)
+    def stage_seed(self, stage: str) -> int:
+        """The same for a stage run alone or with the others."""
+        return self.seed + zlib.crc32(stage.encode()) % 100_000

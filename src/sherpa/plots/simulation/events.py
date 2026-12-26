@@ -1,108 +1,39 @@
-"""When events first happen in a cell: ECDF over the cells of the first association, D-loop and
-D-loop extension, genome-wide or on one donor.
-"""
+"""When things first happen in a cell: the fraction of the cells that have had a pairing, a D-loop, an
+extension, anywhere or on one donor."""
 
-import os
 from os.path import join
-from typing import List, Tuple
 
 import matplotlib.pyplot as plt
-import numpy as np
 
 from sherpa.plots.style import dump_hours, time_axis
 
+EVENTS = {"t_1st_association": ("First association", "blue"),
+          "t_1st_dloop": ("First D-loop", "red"),
+          "t_1st_dext": ("D-loop extension", "green")}
+
 
 def plot_ecdf_events(
-    ecdf_dict: dict,
-    filament_name: str,
-    outdir: str,
-    n_hours: float,
-    donor: str | None = None,
-    plot_format: str = "png",
+    ecdf            : dict,
+    donor           : str | None,
+    filament_name   : str,
+    outdir          : str,
+    n_hours         : float,
+    plot_format     : str,
 ) -> None:
-    """
-    Plot ECDF curves for key event times.
-
-    If donor is None:
-        - use global keys: "t_1st_association", "t_1st_dloop", "t_1st_dext"
-    If donor is not None:
-        - use donor-specific keys:
-          f"{donor}_t_1st_association", f"{donor}_t_1st_dloop", f"{donor}_t_1st_dext"
-
-    Curves:
-        - blue  : first association
-        - red   : first D-loop
-        - green : D-loop extension
-    """
-
-    if donor is None:
-        keys = ["t_1st_association", "t_1st_dloop", "t_1st_dext"]
-        title = f"{filament_name} – ECDF of global events"
-        suffix = "global"
-    else:
-        keys = [
-            f"{donor}_t_1st_association",
-            f"{donor}_t_1st_dloop",
-            f"{donor}_t_1st_dext",
-        ]
-        title = f"{filament_name} – ECDF of events for donor {donor}"
-        suffix = f"donor_{donor}"
-
-    # Collect available curves (ignore missing keys gracefully)
-    curves: List[Tuple[str, np.ndarray]] = []
-    for k in keys:
-        arr = ecdf_dict.get(k, None)
-        if arr is None:
-            continue
-        arr = np.asarray(arr, dtype=float).ravel()
-        if arr.size == 0:
-            continue
-        curves.append((k, arr))
-
-    if not curves:
-        return
-
+    """donor: None for the whole genome."""
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-
-    color_map = {"association": "blue", "dloop": "red", "dext": "green"}
-    label_map = {
-        "association": "First association",
-        "dloop": "First D-loop",
-        "dext": "D-loop extension",
-    }
-
-    for k, arr in curves:
-        if "t_1st_association" in k:
-            kind = "association"
-        elif "t_1st_dloop" in k:
-            kind = "dloop"
-        elif "t_1st_dext" in k:
-            kind = "dext"
-        else:
-            continue
-
-        ax.plot(
-            dump_hours(arr.size, n_hours),
-            arr,
-            linewidth=2.0,
-            color=color_map.get(kind, "black"),
-            label=label_map.get(kind, k),
-        )
-
-    ax.set_title(title, fontsize=22, pad=20)
+    for event, (label, colour) in EVENTS.items():
+        curve = ecdf[f"{donor}_{event}" if donor else event]
+        ax.plot(dump_hours(curve.size, n_hours), curve, linewidth=2.0, color=colour, label=label)
+    ax.set_title(f"{filament_name} – ECDF of " + (f"events for donor {donor}" if donor else "global events"),
+                 fontsize=22, pad=20)
     time_axis(ax, n_hours)
     ax.set_ylabel("Fraction of cells", fontsize=20, labelpad=20)
-
     ax.set_ylim(0.0, 1.05)
-
     ax.tick_params(axis="y", labelsize=18)
     ax.grid(True, color="lightgray", alpha=0.5)
     ax.legend(fontsize=18, loc="lower right")
-
     fig.tight_layout()
-
-    os.makedirs(outdir, exist_ok=True)
-    fname = f"{filament_name}_ecdf_events_{suffix}.{plot_format}"
-    outpath = join(outdir, fname)
-    fig.savefig(outpath, format=plot_format, bbox_inches="tight")
+    suffix = f"donor_{donor}" if donor else "global"
+    fig.savefig(join(outdir, f"{filament_name}_ecdf_events_{suffix}.{plot_format}"), bbox_inches="tight")
     plt.close(fig)

@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Lys2 LY, job 1" type="PythonConfigurationType" factoryName="Python" folderName="scan">
+  <configuration default="false" name="merge Lys2 LY shards" type="PythonConfigurationType" factoryName="Python" folderName="scan">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -13,7 +13,7 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="scan -f $PROJECT_DIR$/resources/genomes/S288c-Lys2.fa -k $PROJECT_DIR$/resources/kmerus/S288c-Lys2_kmerus_k8_5000bp_raw -y $PROJECT_DIR$/config/scan/Lys2_LY.yaml -o $PROJECT_DIR$/outputs/scan -N Lys2_LY -A -p 32 --job 1/2" />
+    <option name="PARAMETERS" value="merge -o $PROJECT_DIR$/outputs/scan/Lys2_LY_merged -b $PROJECT_DIR$/outputs/scan/Lys2_LY" />
     <option name="SHOW_COMMAND_LINE" value="false" />
     <option name="EMULATE_TERMINAL" value="false" />
     <option name="MODULE_MODE" value="true" />

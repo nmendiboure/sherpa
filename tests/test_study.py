@@ -1,4 +1,4 @@
-"""A study on the cluster: jobs, archives, merge, then the analyses."""
+"""A study on the cluster: shards, archives, merge, then the analyses."""
 
 import json
 import os
@@ -20,22 +20,22 @@ from helpers import (
 SRC = Path(__file__).parents[1] / "src"
 
 
-def test_the_jobs_of_a_scan(run, make_config, tmp_path):
-    """8 points in two jobs, each in its folder: the points 0 to 3 and 4 to 7, no parameter set in
-    common. sobol_design.json gives the next block, merge joins the jobs."""
+def test_the_shards_of_a_scan(run, make_config, tmp_path):
+    """8 points in two shards, each in its folder: the points 0 to 3 and 4 to 7, no parameter set in
+    common. merge puts them together."""
     config = make_config(k_on=[0.5, 2, "log"], k_dloop=[0.5, 2, "log"], n_cells=1,
                          scan={"points": 8, "block": 0, "values": 100})
-    for job in ("1/2", "2/2"):
-        batch = run(config, "--job", job, command="scan")
-    designs = [json.loads((batch / job / "sobol_design.json").read_text()) for job in ("job_1", "job_2")]
-    assert [(d["cursor_start"], d["cursor_end"], d["points"], d["next_block"]) for d in designs] == [
-        (0, 4, 8, 1), (4, 8, 8, 1)]
-    first, second = (set(completed(batch / job)) for job in ("job_1", "job_2"))
+    for shard in ("1/2", "2/2"):
+        batch = run(config, "--shard", shard, command="scan")
+    shards = [batch / "shard_1", batch / "shard_2"]
+    designs = [json.loads((shard / "sobol_design.json").read_text()) for shard in shards]
+    assert [(d["first_point"], d["last_point"], d["points"]) for d in designs] == [(0, 3, 8), (4, 7, 8)]
+    first, second = (set(completed(shard)) for shard in shards)
     assert len(first) == len(second) == 4 and not first & second
 
     sherpa("merge", "-o", tmp_path / "merged", "-b", batch)
     manifest = read_table(tmp_path / "merged" / "manifest.tsv")
-    assert set(manifest["uid"]) == first | second and set(manifest["job"]) == {"job_1", "job_2"}
+    assert set(manifest["uid"]) == first | second and set(manifest["batch"]) == {"shard_1", "shard_2"}
 
 
 def test_from_the_run_to_the_merge(make_config, tiny_genome, tmp_path):

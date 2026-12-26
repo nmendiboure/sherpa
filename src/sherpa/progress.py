@@ -4,8 +4,6 @@ In a terminal, a bar. Elsewhere (a file, the log of a cluster), a line every LIN
 would leave there each of its redraws. The bar belongs to the main process: the workers only compute.
 """
 
-from __future__ import annotations
-
 import logging
 import multiprocessing as mp
 import sys
@@ -28,8 +26,9 @@ COLOURS = {
     "explain": "magenta",
     # calibrate
     "fit": "cyan",
-    "fit 4c": "blue",
     "noisefloor": "yellow",
+    # sweeps
+    "reading": "cyan",
 }
 BOLD, PLAIN = "\033[1m", "\033[0m"
 LOOK = "{desc} {percentage:3.0f}% {bar} {n_fmt}/{total_fmt} {unit}s · {elapsed} < {remaining} · {rate_fmt}"

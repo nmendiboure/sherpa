@@ -45,11 +45,11 @@ def test_uid_reads_a_number_not_its_writing():
     assert _uids(design.run_sets(fixed)) == _uids(design.grid_sets(in_a_grid)[:1])
 
 
-def test_grid_refuses_more_jobs_than_combinations():
-    with pytest.raises(ValueError, match="4 jobs for 2 combinations: at most 2"):
-        design.grid_sets(_data(k_on=[1.0, 2.0]), job=1, n_jobs=4)
-    with pytest.raises(ValueError, match="2 jobs for 1 combinations"):
-        design.grid_sets(_data(k_on=1.0), job=2, n_jobs=2)
+def test_grid_refuses_more_shards_than_combinations():
+    with pytest.raises(ValueError, match="4 shards for 2 combinations: at most 2"):
+        design.grid_sets(_data(k_on=[1.0, 2.0]), shard=1, n_shards=4)
+    with pytest.raises(ValueError, match="2 shards for 1 combinations"):
+        design.grid_sets(_data(k_on=1.0), shard=2, n_shards=2)
 
 
 def test_a_value_written_twice_is_refused():
@@ -101,12 +101,12 @@ def test_grid_skips_incoherent_moves():
     assert len(datasets) == 3
 
 
-def test_grid_jobs_are_a_disjoint_cover():
+def test_grid_shards_are_a_disjoint_cover():
     data = _data(k_on=[1.0, 2.0, 3.0], k_dloop=[0.1, 0.2, 0.3, 0.4])
     full = design.grid_sets(data)
-    jobs = [_uids(design.grid_sets(data, k, 3)) for k in (1, 2, 3)]
-    assert set.union(*jobs) == _uids(full)
-    assert sum(len(p) for p in jobs) == len(full)
+    shards = [_uids(design.grid_sets(data, k, 3)) for k in (1, 2, 3)]
+    assert set.union(*shards) == _uids(full)
+    assert sum(len(p) for p in shards) == len(full)
 
 
 # --- the values of a scan ----------------------------------------------------------
@@ -162,14 +162,15 @@ SCAN_DATA = dict(k_on=[0.5, 1.0, 1.5, 2.0], k_dloop=[0.1, 0.2, 0.3, 0.4],
 
 
 def test_scan_is_pinned():
-    """The scrambled Sobol stream decides which points a batch holds, and later jobs
-    continue it block by block: a change of scipy that moves it breaks that continuity."""
+    """A later block or shard continues the same points: a change of scipy that moves them breaks
+    the studies in progress."""
     datasets, meta = design.scan_sets(_data(**SCAN_DATA), 8)
     assert _values(datasets, "k_on", "k_dloop", "tau_cut") == [
         (0.5, 0.3, 10.0), (2.0, 0.2, 30.0), (1.5, 0.4, 20.0), (1.0, 0.1, 40.0),
         (1.0, 0.4, 30.0), (1.5, 0.1, 10.0), (2.0, 0.3, 40.0), (0.5, 0.2, 20.0)]
-    assert meta == {"cursor_start": 0, "cursor_end": 8, "n_points": 8, "n_sets": 8,
-                    "n_collisions": 0, "n_incoherent": 0}
+    assert meta == {"parameters": ["k_on", "k_dloop", "tau_cut"], "seed_zero": 1999, "points": 8,
+                    "block": 0, "shard": "1/1", "first_point": 0, "last_point": 7, "n_sets": 8,
+                    "n_duplicates": 0, "n_incoherent": 0}
 
 
 def test_scan_block_is_balanced():
@@ -181,54 +182,44 @@ def test_scan_block_is_balanced():
 
 
 def test_scan_blocks_continue_the_stream():
-    """Block [8, 16) holds the points a draw of 16 meets at ranks 8..15: what --job and
-    `scan: block:` rely on to extend a study without redrawing it."""
+    """Another block, or another shard, takes the points after the first ones."""
     fine = [i / 1000 for i in range(1000)]          # fine grids: no snapping collision
     data = _data(k_on=fine, k_dloop=fine)
     whole, _ = design.scan_sets(data, 16)
-    later, meta = design.scan_sets(data, 8, 8)
-    assert _values(later, "k_on", "k_dloop") == _values(whole, "k_on", "k_dloop")[8:]
-    assert (meta["cursor_start"], meta["cursor_end"]) == (8, 16)
+    for args in ((8, 1), (16, 0, 2, 2)):                # block 1 of 8 points, shard 2/2 of 16
+        later, meta = design.scan_sets(data, *args)
+        assert _values(later, "k_on", "k_dloop") == _values(whole, "k_on", "k_dloop")[8:]
+        assert (meta["first_point"], meta["last_point"]) == (8, 15)
 
 
-def test_scan_counts_grid_collisions():
+def test_scan_counts_duplicates():
     """Two levels each: 8 points fall on at most 4 grid points, each kept once."""
     datasets, meta = design.scan_sets(_data(k_on=[1.0, 2.0], k_dloop=[0.1, 0.2]), 8)
-    assert len(datasets) == meta["n_sets"] == 4 and meta["n_collisions"] == 4
-
-
-@pytest.mark.parametrize("n_points, match", [(6, "8"), (18000, "16384 or 32768"), (0, "power of 2")])
-def test_scan_refuses_a_number_of_points_that_is_not_a_power_of_2(n_points, match):
-    with pytest.raises(ValueError, match=match):
-        design.scan_sets(_data(**SCAN_DATA), n_points)
-
-
-def test_scan_refuses_a_block_off_its_boundary():
-    with pytest.raises(ValueError, match="start at a multiple of 8"):
-        design.scan_sets(_data(**SCAN_DATA), 8, 4)
+    assert len(datasets) == meta["n_sets"] == 4 and meta["n_duplicates"] == 4
 
 
 @pytest.mark.parametrize("points, block", [(8192, 0), (8192, 1), (16, 3)])
-@pytest.mark.parametrize("n_jobs", [1, 2, 4, 8])
-def test_jobs_cut_the_study_into_equal_balanced_blocks(points, block, n_jobs):
-    """The jobs of a study tile [block x points, (block+1) x points), each a block of
-    points/N points on its own boundary."""
-    blocks = [design.sobol_job(points, block, k, n_jobs) for k in range(1, n_jobs + 1)]
+@pytest.mark.parametrize("n_shards", [1, 2, 4, 8])
+def test_shards_cut_the_study_into_equal_balanced_blocks(points, block, n_shards):
+    """They hold the points block x points to (block + 1) x points - 1, each starting on a multiple
+    of its size."""
+    blocks = [design.sobol_points(points, block, k, n_shards) for k in range(1, n_shards + 1)]
     assert blocks[0][0] == block * points
-    assert all(n == points // n_jobs and first % n == 0 for first, n in blocks)
+    assert all(n == points // n_shards and first % n == 0 for first, n in blocks)
     assert all(a[0] + a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
     assert blocks[-1][0] + blocks[-1][1] == (block + 1) * points
 
 
-@pytest.mark.parametrize("points, block, job, n_jobs, match", [
+@pytest.mark.parametrize("points, block, shard, n_shards, match", [
     (12000, 0, 1, 8, "8192 or 16384"),
+    (0, 0, 1, 1, "power of 2"),
     (4096.5, 0, 1, 1, "points: must be a whole number"),
     (4096, 0.5, 1, 1, "block: must be a whole number"),
-    (8192, 0, 1, 6, "4 or 8 jobs"),
-    (8, 0, 1, 16, "at most 8 jobs"),
-    (8192, 0, 9, 8, "jobs are 1 to 8"),
+    (8192, 0, 1, 6, "4 or 8 shards"),
+    (8, 0, 1, 16, "at most 8 shards"),
+    (8192, 0, 9, 8, "shards are 1 to 8"),
     (8192, -1, 1, 1, "block must be >= 0"),
 ])
-def test_sobol_job_refuses_what_would_unbalance_the_study(points, block, job, n_jobs, match):
+def test_a_study_that_would_be_unbalanced_is_refused(points, block, shard, n_shards, match):
     with pytest.raises(ValueError, match=match):
-        design.sobol_job(points, block, job, n_jobs)
+        design.sobol_points(points, block, shard, n_shards)

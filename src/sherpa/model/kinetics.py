@@ -10,8 +10,6 @@ A rate k (1/min) becomes the probability of an event during one step, p = 1 - ex
 one event per step: this is right as long as k dt is small (warn_fast_rates).
 """
 
-from __future__ import annotations
-
 import math
 import warnings
 from typing import Any, Mapping
@@ -94,11 +92,11 @@ class TimeGrid:
     # Is dt short enough?
     # ------------------------------------------------------------------
     def warn_fast_rates(self, rates: Mapping[str, float]) -> None:
-        """Warn for each rate (1/min) with mu = k dt >= 0.1: more than 5 % off the underlying
+        """Warn for each rate (1/min) with mu = k dt above 0.1: more than 5 % off the underlying
         Poisson process, and more than 20 % off from mu = 0.5."""
         for name, k in rates.items():
             mu = float(k) * self.dt_minutes
-            if mu >= 0.1:
+            if mu > 0.1:
                 level = "severe" if mu >= 0.5 else "biased"
                 warnings.warn(f"[Kinetics] {name}={k:.4g} min^-1 with dt={self.dt:.3g}s "
                               f"-> mu={mu:.3f} ({level}). Suggest dt <= {6.0 / k:.3g}s.",

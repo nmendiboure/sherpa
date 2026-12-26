@@ -11,12 +11,9 @@ The uid of a set is a hash of its values (parameters_uid); the seed of every cel
 The type and the limits of each parameter are in parameters.py.
 """
 
-from __future__ import annotations
-
 import hashlib
 import itertools
 from collections import Counter
-from typing import Optional
 
 import numpy as np
 from scipy.stats import qmc
@@ -36,11 +33,7 @@ def parameters_uid(params: dict) -> str:
 
 
 def uid_to_seed_int(uid: str) -> int:
-    """Convert a hex UID string to a uint32 seed component.
-
-    Takes the first 8 hex characters (32 bits) of the UID, giving a value in
-    [0, 2^32 - 1] that can be combined with seed_zero and cell_id.
-    """
+    """Its first 8 characters, as a 32-bit number: a part of the seed of each cell."""
     return int(uid[:8], 16)
 
 
@@ -48,10 +41,8 @@ def uid_to_seed_int(uid: str) -> int:
 # One parameter set
 # ----------------------------------------------------------------------------
 def coherent(params: dict) -> bool:
-    """False for a parameter set the model refuses: D-loops dropped on a jump
-    while the fragments, less stable, are kept (docs/parameters.md, 'Mobility').
-    The designs skip such sets, so a grid may list every value of
-    frags_on_move and dloops_on_move."""
+    """False when a jump would lose the D-loops and keep the fragments, less stable. A grid or a
+    scan skips such sets."""
     return not (params.get("dloops_on_move") == "drop" and params.get("frags_on_move") == "keep")
 
 
@@ -72,7 +63,7 @@ class _Design:
         self.uids: set[str] = set()
         self.n_duplicates = self.n_incoherent = 0
 
-    def make(self, values: dict) -> Optional[dict]:
+    def make(self, values: dict) -> dict | None:
         """The set with these values for the varied parameters, None if it is skipped."""
         params = {k: read_value(k, v) for k, v in {**self.fixed, **values}.items()}
         if not coherent(params):
@@ -150,14 +141,14 @@ def _pow2_choice(n: int) -> str:
     return f"{high // 2} or {high}" if high > 1 else "1, 2, 4..."
 
 
-def sobol_job(points: int, block: int = 0, job: int = 1, n_jobs: int = 1) -> tuple[int, int]:
-    """(first Sobol point, number of points) that job K of N reads in a scan, K from 1.
+def sobol_points(points: int, block: int = 0, shard: int = 1, n_shards: int = 1) -> tuple[int, int]:
+    """(first Sobol point, number of points) of shard K of N in a scan, K from 1.
 
-    A study holds `points` Sobol points, the block [block x points, (block + 1) x points):
-    block 0 is the first study, block 1 extends it. Its N jobs cut it into N equal blocks.
-    `points` and N are powers of 2, so every job reads a balanced block of 2^m points that
-    starts on a multiple of 2^m, and so does the whole study.
-    """
+    The block B of a study holds the points B x points to (B + 1) x points - 1: B = 0 is the first
+    study, B = 1 extends it. Its shards cut it in N equal parts.
+
+    Sobol points are evenly spread only by groups of 2^m that start on a multiple of 2^m: `points`
+    and N must be powers of 2."""
     for name, value in (("points", points), ("block", block)):
         if type(value) is not int:
             raise ValueError(f"scan: {name}: must be a whole number (got {value!r})")
@@ -166,27 +157,19 @@ def sobol_job(points: int, block: int = 0, job: int = 1, n_jobs: int = 1) -> tup
                          f"balanced only in blocks of 2^m. Choose {_pow2_choice(points)}.")
     if block < 0:
         raise ValueError(f"scan block must be >= 0 (got {block})")
-    if not _is_pow2(n_jobs):
-        raise ValueError(f"the number of jobs of a scan must be a power of 2 (got {n_jobs}): "
-                         f"choose {_pow2_choice(n_jobs)} jobs")
-    if n_jobs > points:
-        raise ValueError(f"{n_jobs} jobs for {points} points: at most {points} jobs")
-    if not 1 <= job <= n_jobs:
-        raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
-    per_job = points // n_jobs
-    return block * points + (job - 1) * per_job, per_job
+    if not _is_pow2(n_shards):
+        raise ValueError(f"the number of shards of a scan must be a power of 2 (got {n_shards}): "
+                         f"choose {_pow2_choice(n_shards)} shards")
+    if n_shards > points:
+        raise ValueError(f"{n_shards} shards for {points} points: at most {points} shards")
+    _check_shard(shard, n_shards)
+    per_shard = points // n_shards
+    return block * points + (shard - 1) * per_shard, per_shard
 
 
-def _check_sobol_block(n_points: int, first: int = 0) -> None:
-    """A Sobol block is balanced when it holds 2^m points and starts at a multiple of 2^m:
-    refuse anything else, naming the powers of 2 around a wrong n_points."""
-    if not _is_pow2(n_points):
-        raise ValueError(f"a Sobol block must hold a power of 2 of points (got {n_points}): "
-                         f"Sobol points are balanced only in blocks of 2^m. "
-                         f"Choose {_pow2_choice(n_points)}.")
-    if first < 0 or first % n_points:
-        raise ValueError(f"a Sobol block of {n_points} points must start at a multiple of "
-                         f"{n_points} (got {first})")
+def _check_shard(shard: int, n_shards: int) -> None:
+    if not 1 <= shard <= n_shards:
+        raise ValueError(f"shard {shard} does not exist: shards are 1 to {n_shards}")
 
 
 def _print_levels(sets: list[dict], keys) -> None:
@@ -214,13 +197,12 @@ def run_sets(data: dict) -> list[dict]:
     return [s for s in sets if s is not None]
 
 
-def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
-    """`sherpa grid`: every combination of the lists, or the share of job K of N.
+def grid_sets(data: dict, shard: int = 1, n_shards: int = 1) -> list[dict]:
+    """`sherpa grid`: every combination of the lists, or those of shard K of N.
 
-    Every job goes through the same grid in the same order and keeps one combination out of N:
-    the jobs share the grid without overlap, and take about the same time."""
-    if not 1 <= job <= n_jobs:
-        raise ValueError(f"job {job} does not exist: jobs are 1 to {n_jobs}")
+    Every shard goes through the same grid in the same order and keeps one combination out of N:
+    they share the grid without overlap, and take about the same time."""
+    _check_shard(shard, n_shards)
     fixed, lists = _split_params(data)
     refuse_repeats(lists)
     design = _Design(data, fixed)
@@ -229,24 +211,22 @@ def grid_sets(data: dict, job: int = 1, n_jobs: int = 1) -> list[dict]:
         new = design.make(dict(zip(lists, values)))
         if new is None:
             continue
-        if n_total % n_jobs == job - 1:
+        if n_total % n_shards == shard - 1:
             sets.append(new)
         n_total += 1
-    if n_jobs > n_total:
-        raise ValueError(f"{n_jobs} jobs for {n_total} combinations: at most {n_total} jobs")
-    print(f"[CMD] :: [INFO ] : job {job}/{n_jobs}: {len(sets)} of the {n_total} combinations")
+    if n_shards > n_total:
+        raise ValueError(f"{n_shards} shards for {n_total} combinations: at most {n_total} shards")
+    print(f"[CMD] :: [INFO ] : shard {shard}/{n_shards}: {len(sets)} of the {n_total} combinations")
     return sets
 
 
-def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Optional[dict]]:
-    """`sherpa scan`: the Sobol points [first, first + n_points), each snapped onto the lists.
+def scan_sets(data: dict, points: int, block: int = 0, shard: int = 1,
+              n_shards: int = 1) -> tuple[list[dict], dict | None]:
+    """`sherpa scan`: the Sobol points of the study, or those of shard K of N, each one snapped onto
+    the lists. The points depend only on seed_zero and on the number of lists.
 
-    The points depend only on seed_zero and the number of lists. n_points is a power of 2 and
-    `first` a multiple of it: such a block is balanced on its own (see sobol_job). It is not a
-    Saltelli design: variance-based Sobol indices cannot be computed from it.
-
-    Returns the sets and what sobol_design.json says of them (None if the yaml has no list)."""
-    _check_sobol_block(n_points, first)
+    Returns the sets, and what sobol_design.json says of them (None if the yaml has no list)."""
+    first, n_points = sobol_points(points, block, shard, n_shards)
     fixed, lists = _split_params(data)
     if not lists:
         return [data], None
@@ -267,15 +247,20 @@ def scan_sets(data: dict, n_points: int, first: int = 0) -> tuple[list[dict], Op
         if new is not None:
             sets.append(new)
 
-    print(f"[CMD] :: [INFO ] : Sobol points {first} to {first + n_points - 1}, seed {seed}: "
+    last = first + n_points - 1
+    print(f"[CMD] :: [INFO ] : Sobol points {first} to {last}, seed {seed}: "
           f"{len(sets)} parameter sets ({design.n_duplicates} duplicates, "
           f"{design.n_incoherent} incoherent)")
     _print_levels(sets, lists)
     return sets, {
-        "cursor_start": first,
-        "cursor_end": first + n_points,
-        "n_points": n_points,
+        "parameters": list(lists),
+        "seed_zero": seed,
+        "points": points,
+        "block": block,
+        "shard": f"{shard}/{n_shards}",
+        "first_point": first,
+        "last_point": last,
         "n_sets": len(sets),
-        "n_collisions": design.n_duplicates,
+        "n_duplicates": design.n_duplicates,
         "n_incoherent": design.n_incoherent,
     }

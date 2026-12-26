@@ -8,20 +8,16 @@ LYS2, nothing else varying.
 RUNS_DIR holds the three runs, in the folders Lys2_LY/, Lys2_L/ and Lys2_L500/.
 """
 
-from __future__ import annotations
-
 import argparse
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import figures as FG  # noqa: E402
-import loader as L  # noqa: E402
+import figures as FG
+import loader as L
 
-from sherpa.analysis.io.experiment import read_exp_curve  # noqa: E402
-from sherpa.analysis.sweep import common as C  # noqa: E402
+from sherpa.analysis.io.experiment import read_curve
+from sherpa.analysis.sweep import common as C
 
 
 def summary(data, n_hours):
@@ -51,7 +47,6 @@ def _parse_args():
     ap.add_argument("-o", "--output", help="folder of the figures (default: <batch>/sweep)")
     ap.add_argument("--donor", default="LYS2", help="donor locus (default: LYS2)")
     ap.add_argument("--crosslinker", type=int, default=500, help="crosslink density of the DLC curve")
-    ap.add_argument("--n-hours", type=float, default=8.0, help="simulated duration in h (default: 8)")
     ap.add_argument("--exp-dlc", nargs="+", action="extend", default=[], metavar="LABEL=TSV",
                     help="in vivo DLC (time_hour/mean/sd) of each substrate")
     ap.add_argument("--sem", action="store_true", help="error bar = sd/sqrt(n) where the tsv has n > 1")
@@ -65,22 +60,23 @@ def main():
     out = Path(args.output or batch / "sweep")
     out.mkdir(parents=True, exist_ok=True)
 
-    data = L.build_all(batch, donor=args.donor, crosslinker=args.crosslinker, n_hours=args.n_hours)
+    data = L.build_all(batch, donor=args.donor, crosslinker=args.crosslinker)
+    n_hours = data[0][2]["n_hours"]
     exp = {}
     for item in args.exp_dlc:
         label, _, path = item.partition("=")
-        exp[label] = read_exp_curve(path, sem=args.sem)
+        exp[label] = read_curve(path, sem=args.sem)
 
     for label, _, d in data:
-        med = f">{args.n_hours:.0f}h" if d["median_censored"] else f"{d['median_first_h']:.2f} h"
+        med = f">{n_hours:.0f}h" if d["median_censored"] else f"{d['median_first_h']:.2f} h"
         print(f"[len] {label:>4} ({d['seq_len']:>4} bp): n/cell {d['n_per_cell']:5.2f}  "
               f"D-loop ext. {d['dext_pct']:5.1f}%  1st-D-loop {med:>7}  size {d['size_bp']:3.0f} bp")
-    p, t = summary(data, args.n_hours).write(out)
+    p, t = summary(data, n_hours).write(out)
 
-    made = [FG.fig_dlc(data, out, args.format, n_hours=args.n_hours, exp=exp),
-            FG.fig_summary(data, out, args.format, n_hours=args.n_hours),
+    made = [FG.fig_dlc(data, out, args.format, n_hours=n_hours, exp=exp),
+            FG.fig_summary(data, out, args.format, n_hours=n_hours),
             FG.fig_size_spectrum(data, out, args.format),
-            FG.fig_kinetics(data, out, args.format, n_hours=args.n_hours)]
+            FG.fig_kinetics(data, out, args.format, n_hours=n_hours)]
     print(f"[len] {len(made)} figures + {len(t)} quoted numbers ({p.name}) -> {out}")
 
 

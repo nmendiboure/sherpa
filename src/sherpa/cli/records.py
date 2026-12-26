@@ -27,7 +27,7 @@ def _add_batches(p) -> None:
     """The batches, shared by extract and merge."""
     p.add_argument("-b", "--batch", required=True, nargs="+", action="extend",
                    metavar="BATCH_DIR",
-                   help="batches, or folders that hold some: the job_* of a study are found "
+                   help="batches, or folders that hold some: the shards of a study are found "
                         "(-b A B or -b A -b B)")
 
 
@@ -97,13 +97,13 @@ class Extract(AbstractCommand):
 
 class Merge(AbstractCommand):
     """
-    Put batches together, or the jobs of one study, for the analyses. The simulations stay where
+    Put batches together, or the shards of one study, for the analyses. The simulations stay where
     they are: OUTPUT holds the tables of all of them, and manifest.tsv tells where each one is.
 
     Run `sherpa extract` first.
     """
 
-    summary = "put batches or jobs together for the analyses"
+    summary = "put batches or shards together for the analyses"
 
     @staticmethod
     def add_arguments(p):

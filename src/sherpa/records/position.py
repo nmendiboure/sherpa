@@ -18,8 +18,6 @@ the broken chromosome stay in the tables and on the measured-viability plot (gre
 left out of r), but not on the contact plots, where their contacts flatten the axis.
 """
 
-from __future__ import annotations
-
 import os
 from os.path import join
 

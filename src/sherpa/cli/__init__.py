@@ -1,7 +1,9 @@
 """The `sherpa` command line: one subcommand per class of COMMANDS.
 
-The commands live by theme: simulate.py (kmerize, run, grid, scan, profile), records.py (aggregate, compress,
-extract, merge), analyse.py (importance, calibrate, compare, combine); base.py holds what they share.
+    simulate.py    kmerize, run, grid, scan, profile
+    records.py     aggregate, compress, extract, merge
+    analyse.py     importance, calibrate, compare, combine
+    base.py        what they share
 """
 
 import argparse
@@ -13,6 +15,7 @@ from sherpa.cli.records import Aggregate, Compress, Extract, Merge
 from sherpa.cli.simulate import Grid, Kmerize, Profile, Run, Scan
 
 DESCRIPTION = """
+
 SHERPA simulates the homology search of a Rad51-ssDNA filament after a double-strand break in
 budding yeast, one cell at a time, from the break to the extension of a D-loop. It pools thousands
 of cells into D-loop capture (DLC), D-loop extension (DLE) and 4C-like profiles, and calibrates the

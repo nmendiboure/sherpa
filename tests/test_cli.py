@@ -3,7 +3,7 @@
 import pytest
 
 import sherpa.cli as cli
-from sherpa.cli.simulate import _check_one_node, _scan_block
+from sherpa.cli.simulate import Scan, _check_one_node
 
 INPUTS = "-f g.fa -k kmerus -y conf.yaml -o out"
 
@@ -20,10 +20,10 @@ INPUTS = "-f g.fa -k kmerus -y conf.yaml -o out"
     (f"run {INPUTS} -N X0100 -n 50 -w 4 -T /scratch -A -C -K",
      dict(name="X0100", cells=50, workers=4, tmpdir="/scratch", aggregate=True, compress=True,
           keep_traj=True)),
-    (f"grid {INPUTS}", dict(job=None, cells=None)),
-    (f"grid {INPUTS} --job 1/3 -n 5", dict(job=(1, 3), cells=5)),
-    (f"scan {INPUTS}", dict(points=None, job=None)),
-    (f"scan {INPUTS} -p 1024 -j 4/4", dict(points=1024, job=(4, 4))),
+    (f"grid {INPUTS}", dict(shard=None, cells=None)),
+    (f"grid {INPUTS} --shard 1/3 -n 5", dict(shard=(1, 3), cells=5)),
+    (f"scan {INPUTS}", dict(points=None, shard=None)),
+    (f"scan {INPUTS} -p 1024 --shard 4/4", dict(points=1024, shard=(4, 4))),
     (f"profile {INPUTS}", dict(yaml="conf.yaml")),
 
     ("aggregate -s sim", dict(simu="sim", format=None, kmerus=None)),
@@ -37,8 +37,8 @@ INPUTS = "-f g.fa -k kmerus -y conf.yaml -o out"
     ("importance -b batch",
      dict(batch="batch", output=None, workers=None, explain=False, recompute=False)),
     ("calibrate -b batch -N DLC_JS --dlc dlc.tsv --4c2h x.tsv",
-     dict(batch="batch", name="DLC_JS", dlc="dlc.tsv", dle=None, exp_4c_2h="x.tsv", stages="all",
-          smoothing_dlc=None, sem=False)),
+     dict(batch="batch", name="DLC_JS", dlc="dlc.tsv", dle=None, stages="all",
+          smoothing_dlc=None, sem=False, **{"4c2h": "x.tsv"})),
     ("compare -o out -c c1 -c c2", dict(calib=["c1", "c2"], p_point=5, set="all", donor=None)),
     ("compare -o out -c c1 c2", dict(calib=["c1", "c2"])),
     ("combine -o out -N L_LY -c c1 -c c2",
@@ -53,11 +53,11 @@ def test_what_a_command_receives(line, received):
     "frobnicate",
     "run -f g.fa -k kmerus -o out", "grid -f g.fa -k kmerus -o out", "scan -f g.fa -k kmerus -o out",
     f"run {INPUTS} -n ten",
-    f"run {INPUTS} --points 8", f"run {INPUTS} --job 1/2", f"grid {INPUTS} --points 8",
+    f"run {INPUTS} --points 8", f"run {INPUTS} --shard 1/2", f"grid {INPUTS} --points 8",
     f"scan {INPUTS} --poin 8",                                       # no abbreviation
-    f"scan {INPUTS} --job 0/8", f"scan {INPUTS} --job 9/8",
+    f"scan {INPUTS} --shard 0/8", f"scan {INPUTS} --shard 9/8",
     *[f"{command} -w 0" for command in (f"run {INPUTS}", "extract -b b1", "importance -b b1")],
-    f"grid {INPUTS} --job 3", f"grid {INPUTS} --job a/b", f"grid {INPUTS} --job 1/0",
+    f"grid {INPUTS} --shard 3", f"grid {INPUTS} --shard a/b", f"grid {INPUTS} --shard 1/0",
 ])
 def test_a_wrong_line_is_refused(line, capsys):
     with pytest.raises(SystemExit) as exit_:
@@ -87,33 +87,37 @@ def test_version_and_help(line, start, capsys):
     assert capsys.readouterr().out.lower().startswith(start)
 
 
-# --- scan: points from the yaml, jobs, nodes --------------------------------------
+# --- scan: points from the yaml, shards, nodes ------------------------------------
 
-def scan_block(tmp_path, block, options):
-    """(points, block, first point) that a scan reads from its yaml and its options."""
+def scan_points(monkeypatch, tmp_path, block, options):
+    """(points, block, shard, number of shards) that a scan reads from its yaml and its options."""
+    monkeypatch.setattr("sherpa.cli.simulate.require", lambda path: None)
     path = tmp_path / "scan.yaml"
     path.write_text(f"{block}\nparameters: {{k_on: [1, 2]}}", encoding="utf-8")
-    return _scan_block(cli.build_parser().parse_args(f"scan -f f -k k -o o -y {path} {options}".split()))
+    line = f"scan -f f -k k -o o -N name -y {path} {options}"
+    command = Scan(cli.build_parser().parse_args(line.split()))
+    command.check()
+    return command.points
 
 
 @pytest.mark.parametrize("block, options, expected", [
-    ("scan: {points: 8192}", "", (8192, 0, 0)),
-    ("scan: {points: 8192, block: 1}", "", (8192, 1, 8192)),
-    ("scan: {points: 8192}", "--job 4/8", (8192, 0, 3072)),
-    ("scan: {points: 8192, block: 2}", "-p 16", (16, 2, 32)),
+    ("scan: {points: 8192}", "", (8192, 0, 1, 1)),
+    ("scan: {points: 8192, block: 1}", "", (8192, 1, 1, 1)),
+    ("scan: {points: 8192}", "--shard 4/8", (8192, 0, 4, 8)),
+    ("scan: {points: 8192, block: 2}", "-p 16", (16, 2, 1, 1)),
 ])
-def test_scan_reads_points_and_block_in_the_yaml(tmp_path, block, options, expected):
-    assert scan_block(tmp_path, block, options) == expected
+def test_scan_reads_points_and_block_in_the_yaml(monkeypatch, tmp_path, block, options, expected):
+    assert scan_points(monkeypatch, tmp_path, block, options) == expected
 
 
 @pytest.mark.parametrize("block, options, match", [
     ("", "", "no `scan: points:`"),
     ("scan: {points: 12000}", "", "8192 or 16384"),
-    ("scan: {points: 8192}", "--job 1/6", "4 or 8 jobs"),
+    ("scan: {points: 8192}", "--shard 1/6", "4 or 8 shards"),
 ])
-def test_scan_stops_before_writing_anything(tmp_path, block, options, match):
+def test_scan_stops_before_writing_anything(monkeypatch, tmp_path, block, options, match):
     with pytest.raises(ValueError, match=match):
-        scan_block(tmp_path, block, options)
+        scan_points(monkeypatch, tmp_path, block, options)
 
 
 @pytest.mark.parametrize("command", ["run", "scan", "grid", "profile"])

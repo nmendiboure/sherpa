@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="compare Lys2 LY job 1 vs merged" type="PythonConfigurationType" factoryName="Python" folderName="analysis">
+  <configuration default="false" name="calibrate Lys2 LY shard 1 - DLC DLE AP" type="PythonConfigurationType" factoryName="Python" folderName="analysis">
     <module name="sherpa" />
     <option name="ENV_FILES" value="" />
     <option name="INTERPRETER_OPTIONS" value="" />
@@ -13,9 +13,9 @@
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <option name="SCRIPT_NAME" value="sherpa" />
-    <option name="PARAMETERS" value="compare -o $PROJECT_DIR$/outputs/compare/Lys2_LY_job1_vs_merged -c $PROJECT_DIR$/outputs/scan/Lys2_LY/job_1/calib-DLC_DLE_AP -c $PROJECT_DIR$/outputs/scan/Lys2_LY_merged/calib-DLC_DLE_AP --labels job1,merged" />
+    <option name="PARAMETERS" value="calibrate -b $PROJECT_DIR$/outputs/scan/Lys2_LY/shard_1 -N DLC_DLE_AP --dlc $PROJECT_DIR$/resources/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv --dle $PROJECT_DIR$/resources/dle/DLE_WT_LYS2_only_2kb(LY)_AP.tsv" />
     <option name="SHOW_COMMAND_LINE" value="false" />
-    <option name="EMULATE_TERMINAL" value="false" />
+    <option name="EMULATE_TERMINAL" value="true" />
     <option name="MODULE_MODE" value="true" />
     <option name="REDIRECT_INPUT" value="false" />
     <option name="INPUT_FILE" value="" />

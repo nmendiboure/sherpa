@@ -1,7 +1,5 @@
 """The figures of the mobility study."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -52,9 +50,7 @@ def _heat(ax, df, spec, metric, **kw):
     return C.heat(ax, df, spec["x"], spec["y"], metric, log_x=spec["log_x"], log_y=spec["log_y"], **kw)
 
 
-# =======================================================================================
 # exposure_map -- the dose: the exposure the filament ends up getting
-# =======================================================================================
 def fig_exposure(df, spec, outdir, fmt):
     fig, axes = C.sheet(3)
     floor = float(np.nanmin(df["inter_contact_frac"]))
@@ -71,9 +67,7 @@ def fig_exposure(df, spec, outdir, fmt):
     return C.save(fig, _out(outdir, "exposure_map", spec, fmt))
 
 
-# =======================================================================================
 # finding_ecdf -- first passage along a ladder of kjump1_max
-# =======================================================================================
 def fig_ecdf(curves, spec, outdir, fmt, *, n_hours):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     levels = sorted(curves)
@@ -93,9 +87,7 @@ def fig_ecdf(curves, spec, outdir, fmt, *, n_hours):
     return C.save(fig, _out(outdir, "finding_ecdf", spec, fmt))
 
 
-# =======================================================================================
 # outcome_maps -- encounter / D-loop / D-loop extension on LYS2, one [0, 1] scale
-# =======================================================================================
 def fig_outcomes(df, spec, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
     # the map says "Reaching" where the ECDFs say "Encountering"
@@ -110,24 +102,15 @@ def fig_outcomes(df, spec, outdir, fmt):
     return C.save(fig, _out(outdir, "outcome_maps", spec, fmt))
 
 
-# =======================================================================================
 # cost_of_travel -- invasion quality: conversion of a reach into a D-loop, and fidelity
 # (one column per grid, one row per quantity)
-# =======================================================================================
-def with_conv(df):
-    d = df.copy()
-    d["conv"] = np.where(d["P__t_1st_association"] > 0.02,
-                         d["P__t_1st_dloop"] / d["P__t_1st_association"].replace(0, np.nan), np.nan)
-    return d
-
-
 def fig_cost(frames, outdir, fmt):
     """`frames` = [(spec, df), ...], one per grid."""
     rows = (("conv", "D-loop among cells reaching LYS2", C.CONV),
             ("fidelity", C.FIDELITY, C.ONTARGET_FRAC))
     fig, axes = C.grid(len(frames), 2, cbars=1)
     for j, (spec, df) in enumerate(frames):
-        d = with_conv(df)
+        d = df.assign(conv=C.conversion(df))
         for i, (m, _ttl, _cbl) in enumerate(rows):
             ax = axes[i][j]
             pc = _heat(ax, d, spec, m, vmin=0.0, vmax=1.0, cmap="magma",
@@ -143,27 +126,17 @@ def fig_cost(frames, outdir, fmt):
     return C.save(fig, Path(outdir) / f"cost_of_travel.{fmt}")
 
 
-# =======================================================================================
 # speed -- t1/2 among the cells that reach the event
-# =======================================================================================
 def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     x, y = spec["x"], spec["y"]
-    cols = ["th__t_1st_association", "th__t_1st_dext"]
-    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_1st_dext"]].apply(
-        pd.to_numeric, errors="coerce")
-    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
-        d.loc[d[pcol] < min_p, tcol] = np.nan     # a median over a handful of cells is noise
-
-    all_levels = np.sort(d[y].dropna().unique())
-    sm = C.cmap_mappable(all_levels, log=spec["log_y"])
-    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], C.EXTEND)):
-        for lv in C.levels(all_levels, 9):
-            s = d[d[y] == lv].groupby(x)[m].median().sort_index()
-            ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(lv))
+    sm = C.cmap_mappable(np.unique(df[y]), log=spec["log_y"])
+    for ax, event, title in ((axes[0], "t_1st_association", C.REACH), (axes[1], "t_1st_dext", C.EXTEND)):
+        for level, s in C.speed_curves(df, x, y, event, n_levels=9, min_p=min_p).items():
+            ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(level))
         ax.set_xscale("log")
         ax.set_xlabel(C.label(x))
-        ax.set_title(ttl)
+        ax.set_title(title)
         ax.grid(alpha=0.15)
         C.stamp(ax, held_text(spec.get("fixed")))
     axes[0].set_ylabel(C.T_HALF)
@@ -172,9 +145,7 @@ def fig_speed(df, spec, outdir, fmt, *, min_p=0.05):
     return C.save(fig, _out(outdir, "speed", spec, fmt))
 
 
-# =======================================================================================
 # exposure_collapse / isoexposure_dwell -- is exposure the whole story?
-# =======================================================================================
 def fig_collapse(frames, outdir, fmt):
     """D-loop extension fraction against realised exposure, every sim of every grid, coloured by the
     grain of that exposure. `frames` = [(spec, df, colour_key, log_colour), ...]."""
@@ -235,9 +206,7 @@ def fig_isoexposure(df, spec, outdir, fmt):
     return C.save(fig, _out(outdir, "isoexposure_dwell", spec, fmt))
 
 
-# =======================================================================================
 # yield_speed -- the fastest end of a kjump2 sweep is not its highest extension fraction
-# =======================================================================================
 def yield_speed_series(df, spec, x_levels=None, min_p=0.05):
     """[(x level, table sorted by y with th__t_1st_dext and the yield)], four kjump1_max references by default."""
     x, y = spec["x"], spec["y"]
@@ -285,9 +254,7 @@ def fig_yield_speed(df, spec, outdir, fmt):
     return C.save(fig, _out(outdir, "yield_speed", spec, fmt))
 
 
-# =======================================================================================
 # inter_timecourse / genome_4c -- the spatial signature, resolved in time
-# =======================================================================================
 def fig_inter_timecourse(series, spec, outdir, fmt, *, n_hours, hours_4c=()):
     """`series` = {level of the second knob: inter-chromosomal fraction per dump}, at a fixed kjump1_max."""
     fig, (ax,) = C.sheet(1, cbars=0, side=2.45)
@@ -334,16 +301,12 @@ def fig_genome_4c(profiles, layout, spec, outdir, fmt):
     return C.save(fig, _out(outdir, "genome_4c", spec, fmt))
 
 
-# =======================================================================================
 # search_steps -- each step of the search against the variable that governs it
-# =======================================================================================
 def search_steps_tables(frames):
     """[(label, marker, table)] with the jump rate and the reach-to-D-loop conversion."""
     out = []
     for (name, df), mk in zip(frames, ["o", "^"]):
-        d = with_conv(df)
-        d["jumps_h"] = pd.to_numeric(d["moves_per_h"], errors="coerce") / 2.0
-        d["conv"] = d["conv"].clip(0, 1)
+        d = df.assign(conv=C.conversion(df).clip(0, 1), jumps_h=df["moves_per_h"] / 2.0)
         out.append((name, mk, d.dropna(subset=["jumps_h", "f_away", "conv"]).query("jumps_h > 0")))
     return out
 

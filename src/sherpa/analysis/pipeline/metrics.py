@@ -14,9 +14,7 @@ would mostly be chance.
 On-target means on a donor, off-target anywhere else.
 """
 
-from __future__ import annotations
-
-from typing import Dict, NamedTuple, Sequence
+from typing import NamedTuple, Sequence
 
 import numpy as np
 import pandas as pd
@@ -104,7 +102,7 @@ def _spread(values: np.ndarray) -> float:
 # One simulation
 # ---------------------------------------------------------------------
 
-def _search(sim, encounter: np.ndarray, n_hours: float) -> Dict[str, float]:
+def _search(sim, encounter: np.ndarray, n_hours: float) -> dict[str, float]:
     contacts = _numbers(sim.stats.loc["nt_in_contact"]).sum()
     inter = _numbers(sim.stats.loc["nt_in_contact_inter"]).sum()
     return {
@@ -114,7 +112,7 @@ def _search(sim, encounter: np.ndarray, n_hours: float) -> Dict[str, float]:
     }
 
 
-def _dloops(sim, met_donor: np.ndarray, donors: Sequence[str]) -> Dict[str, float]:
+def _dloops(sim, met_donor: np.ndarray, donors: Sequence[str]) -> dict[str, float]:
     dloops, on_cell = sim.dloops, _numbers(sim.stats.loc["n_ontarget_dloops"]) > 0
     ontarget = (dloops["donor"] != "H").to_numpy()
     extended = np.isfinite(_numbers(dloops["t_dext"]))
@@ -137,7 +135,7 @@ def _dloops(sim, met_donor: np.ndarray, donors: Sequence[str]) -> Dict[str, floa
     return out
 
 
-def _dlc_dle(sim, extension: np.ndarray, n_hours: float, dump_every: float) -> Dict[str, float]:
+def _dlc_dle(sim, extension: np.ndarray, n_hours: float, dump_every: float) -> dict[str, float]:
     """The two quantities measured in vivo, at each of HOURS that the simulation reaches."""
     paired = np.sum([sim.dlc_raw[d] for d in sorted(sim.dlc_raw)], axis=0, dtype=float)
     detected = 1 - np.exp(-paired / CROSSLINK_BP)                      # [cells, dumps]
@@ -150,10 +148,10 @@ def _dlc_dle(sim, extension: np.ndarray, n_hours: float, dump_every: float) -> D
     return out
 
 
-def reduce_metrics(sim, param_row: Dict, ctx: Dict) -> Dict[str, float]:
+def reduce_metrics(sim, params: dict, context: dict) -> dict[str, float]:
     """The row of a loaded simulation, called by the importance stage (io.mapreduce) in its
-    workers. ctx = {changing, donors}."""
-    n_hours, donors = float(param_row["n_hours"]), ctx["donors"]
+    workers. context = {changing, donors}."""
+    n_hours, donors = float(params["n_hours"]), context["donors"]
 
     def first(event: str) -> np.ndarray:           # of each cell on any donor, in s; NaN if never
         return np.fmin.reduce([_numbers(sim.stats.loc[f"{d}_{event}"]) for d in donors])
@@ -163,9 +161,9 @@ def reduce_metrics(sim, param_row: Dict, ctx: Dict) -> Dict[str, float]:
         "n_cells": sim.stats.shape[1],
         **_search(sim, encounter, n_hours),
         **_dloops(sim, np.isfinite(encounter), donors),
-        **_dlc_dle(sim, first("t_1st_dext"), n_hours, float(param_row["dump_every"])),
+        **_dlc_dle(sim, first("t_1st_dext"), n_hours, float(params["dump_every"])),
     }
     order = [m.name for m in metrics_of(donors)]
     row = {name: row[name] for name in [*order, *(k for k in row if k not in order)]}
-    parameters = {p: float(param_row[p]) for p in ctx["changing"]}
+    parameters = {p: float(params[p]) for p in context["changing"]}
     return parameters | {name: round(float(value), 6) for name, value in row.items()}

@@ -1,203 +1,67 @@
 """Read what the analyses need of one simulation, from its records/aggregated/."""
 
-from __future__ import annotations
-
-import io
-import os
-import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from functools import partial
+from pathlib import Path
+from typing import Sequence
 
 import numpy as np
 import pandas as pd
 
-_AGGR = "records/aggregated"
-
 
 @dataclass
 class SimulationData:
+    """One simulation. Only what was asked for is filled."""
     uid: str
-    dlc: Optional[Dict[str, Dict[int, np.ndarray]]] = None
-    dlc_raw: Optional[Dict[str, np.ndarray]] = None   # donor -> [n_cells x n_dumps] per-cell DLC
-    ecdf: Optional[Dict[str, np.ndarray]] = None
-    stats: Optional[pd.DataFrame] = None
-    dloops: Optional[pd.DataFrame] = None
-    fourc: Optional[np.ndarray] = None                # [hours_4c x n_bins] population 4C profiles
-    bins: Optional[np.ndarray] = None                 # [dumps x n_bins] raw contact counts (noisefloor)
-    mi: Optional[Dict[str, np.ndarray]] = None        # multi-invasions (aggregate.multi_invasions)
-    frac_bp: Optional[Dict[str, np.ndarray]] = None   # % of the filament that is paired, over time
-    missing: Tuple[str, ...] = ()
-    error: Optional[str] = None
-
-    @property
-    def ok(self) -> bool:
-        return self.error is None and not self.missing
+    stats: pd.DataFrame | None = None                        # [statistic, cell]
+    dloops: pd.DataFrame | None = None                       # one row per D-loop
+    ecdf: dict[str, np.ndarray] | None = None                # event -> share of the cells that had it
+    mi: dict[str, np.ndarray] | None = None                  # multi-invasions
+    frac_bp: dict[str, np.ndarray] | None = None             # % of the filament that is paired
+    fourc: np.ndarray | None = None                          # [hour, bin] contacts of the break
+    dlc: dict[str, dict[int, np.ndarray]] | None = None      # donor -> crosslinker -> curve
+    dlc_raw: dict[str, np.ndarray] | None = None             # donor -> [cell, dump] bp
 
 
-def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str]:
-    """Resource key -> member path under <uid>/records/aggregated/ (per-donor for dlc)."""
-    smap: Dict[str, str] = {}
-    if "stats" in requested:
-        smap["stats"] = f"{_AGGR}/{filament}_summary_stats.tsv.gz"
-    if "dloops" in requested:
-        smap["dloops"] = f"{_AGGR}/{filament}_dloops.tsv.gz"
-    if "ecdf" in requested:
-        smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
-    if "4c" in requested:
-        smap["4c"] = f"{_AGGR}/{filament}_4c_profiles_aggr.npz"
-    if "mi" in requested:
-        smap["mi"] = f"{_AGGR}/{filament}_mi_aggr.npz"
-    if "frac_bp" in requested:
-        smap["frac_bp"] = f"{_AGGR}/{filament}_frac_bp_aggr.npz"
-    if "bins" in requested:
-        smap["bins"] = f"{_AGGR}/{filament}_bins_aggr.npz"
-    if "dlc" in requested:
-        for d in (donors or []):
-            smap[f"dlc:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_crosslinked_aggr.npz"
-    if "dlc_raw" in requested:
-        for d in (donors or []):
-            smap[f"dlc_raw:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_raw.npz"
-    return smap
+def load_simulation(folder, filament: str, donors: Sequence[str], what: Sequence[str]) -> SimulationData:
+    """`what`: the fields of SimulationData to read."""
+    folder = Path(folder)
+    prefix = folder / "records" / "aggregated" / filament
+    data = SimulationData(uid=folder.name)
+    for field in what:
+        if field in _PER_DONOR:
+            name, read = _PER_DONOR[field]
+            setattr(data, field, {d: read(f"{prefix}_{d}_{name}") for d in donors})
+        else:
+            name, read = _FILES[field]
+            setattr(data, field, read(f"{prefix}_{name}"))
+    return data
 
 
-def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
-    """Read each requested member that exists as bytes, keyed by its suffix."""
-    blobs: Dict[str, bytes] = {}
-    for suf in suffixes:
-        path = os.path.join(sim_dir, suf)
-        if os.path.isfile(path):
-            with open(path, "rb") as fh:
-                blobs[suf] = fh.read()
-    return blobs
+def _arrays(path: str) -> dict[str, np.ndarray]:
+    with np.load(path) as npz:
+        return {k: npz[k] for k in npz.files}
 
 
-def _read_tsv(b: bytes, **kwargs) -> pd.DataFrame:
-    """`read_csv` over in-memory bytes, transparently handling gzip (sniffed from
-    the magic number, since a BytesIO buffer has no filename to infer from)."""
-    compression = "gzip" if b[:2] == b"\x1f\x8b" else None
-    return pd.read_csv(io.BytesIO(b), sep="\t", compression=compression, **kwargs)
+def _array(name: str, path: str) -> np.ndarray:
+    with np.load(path) as npz:
+        return npz[name]
 
 
-def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
-    data = SimulationData(uid=uid)
-    if ({"dlc", "dlc_raw"} & requested) and donors is None:
-        data.error = "dlc/dlc_raw requested but 'donors' is None"
-        return data
-
-    missing: List[str] = []
-    try:
-        if "stats" in requested:
-            b = blobs.get(smap["stats"])
-            if b is None:
-                missing.append(smap["stats"])
-            else:
-                data.stats = _read_tsv(b, index_col=0)
-
-        if "dloops" in requested:
-            b = blobs.get(smap["dloops"])
-            if b is None:
-                missing.append(smap["dloops"])
-            else:
-                data.dloops = _read_tsv(b)
-
-        if "ecdf" in requested:
-            b = blobs.get(smap["ecdf"])
-            if b is None:
-                missing.append(smap["ecdf"])
-            else:
-                with np.load(io.BytesIO(b)) as npz:
-                    data.ecdf = {k: npz[k] for k in npz.files}
-
-        for curves in {"mi", "frac_bp"} & requested:
-            b = blobs.get(smap[curves])
-            if b is None:
-                missing.append(smap[curves])
-            else:
-                with np.load(io.BytesIO(b)) as npz:
-                    setattr(data, curves, {k: npz[k] for k in npz.files})
-
-        if "4c" in requested:
-            b = blobs.get(smap["4c"])
-            if b is None:
-                missing.append(smap["4c"])
-            else:
-                with np.load(io.BytesIO(b)) as npz:
-                    data.fourc = np.asarray(npz["profiles_4c"], dtype=float)
-
-        if "bins" in requested:
-            b = blobs.get(smap["bins"])
-            if b is None:
-                missing.append(smap["bins"])
-            else:
-                with np.load(io.BytesIO(b)) as npz:
-                    data.bins = np.asarray(npz["contacts"])
-
-        if "dlc" in requested:
-            dlc: Dict[str, Dict[int, np.ndarray]] = {}
-            for d in (donors or []):
-                suf = smap.get(f"dlc:{d}", "")
-                b = blobs.get(suf)
-                if b is None:
-                    missing.append(suf or f"dlc:{d}")
-                    continue
-                with np.load(io.BytesIO(b)) as npz:
-                    cache: Dict[int, np.ndarray] = {}
-                    for key in npz.files:
-                        try:
-                            t = int(key.split(".")[0][3:])
-                        except (ValueError, IndexError):
-                            continue
-                        cache[t] = npz[key]
-                dlc[d] = cache
-            data.dlc = dlc
-
-        if "dlc_raw" in requested:
-            raw: Dict[str, np.ndarray] = {}
-            for d in (donors or []):
-                suf = smap.get(f"dlc_raw:{d}", "")
-                b = blobs.get(suf)
-                if b is None:
-                    missing.append(suf or f"dlc_raw:{d}")
-                    continue
-                with np.load(io.BytesIO(b)) as npz:
-                    raw[d] = npz["arr"]   # [n_cells x n_dumps], per-cell DLC counts
-            data.dlc_raw = raw
-
-        data.missing = tuple(missing)
-        if strict and missing:
-            data.error = f"missing required file(s): {missing}"
-        return data
-    except Exception as e:  # noqa: BLE001
-        data.error = f"{type(e).__name__}: {e}"
-        return data
+def _by_crosslinker(path: str) -> dict[int, np.ndarray]:
+    """Its arrays are named arr500, arr1000..."""
+    return {int(name.removeprefix("arr")): curve for name, curve in _arrays(path).items()}
 
 
-def load_simulation(uid, batch_dir, filament, donors=None, what=None, strict=True) -> SimulationData:
-    """Load one sim's `what` (subset of {dlc,ecdf,stats,dloops}; all four if None)
-    from its <uid>/ dir under batch_dir."""
-    requested = set(what) if what is not None else {"dlc", "ecdf", "stats", "dloops"}
-    sim_dir = os.path.join(str(batch_dir), str(uid))
-    smap = _resource_suffix_map(filament, donors, requested)
-    try:
-        blobs = _blobs_from_dir(sim_dir, list(smap.values()))
-    except Exception as e:  # noqa: BLE001
-        d = SimulationData(uid=uid)
-        d.error = f"{type(e).__name__}: {e}"
-        return d
-    return _parse_blobs(uid, blobs, smap, requested, donors, strict)
-
-
-def scan_batch_dir(batch_dir) -> Tuple[str, List[str]]:
-    """Single (non-merged) extracted batch: locate parameters_space.tsv and the <uid>/ sim dirs."""
-    params_path = None
-    avail: List[str] = []
-    with os.scandir(batch_dir) as it:
-        for e in it:
-            if e.is_file():
-                if e.name == "parameters_space.tsv":
-                    params_path = e.path
-            elif e.is_dir() and re.fullmatch(r"[0-9a-f]+", e.name):
-                avail.append(e.name)
-    if not params_path:
-        raise FileNotFoundError(f"No parameters_space.tsv in {batch_dir}")
-    return params_path, avail
+_FILES = {
+    "stats": ("summary_stats.tsv.gz", partial(pd.read_csv, sep="\t", index_col=0)),
+    "dloops": ("dloops.tsv.gz", partial(pd.read_csv, sep="\t")),
+    "ecdf": ("ecdf_aggr.npz", _arrays),
+    "mi": ("mi_aggr.npz", _arrays),
+    "frac_bp": ("frac_bp_aggr.npz", _arrays),
+    "fourc": ("4c_profiles_aggr.npz", partial(_array, "profiles_4c")),
+}
+_PER_DONOR = {
+    "dlc": ("dlc_crosslinked_aggr.npz", _by_crosslinker),
+    "dlc_raw": ("dlc_raw.npz", partial(_array, "arr")),
+}

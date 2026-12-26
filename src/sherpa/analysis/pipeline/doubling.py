@@ -8,8 +8,6 @@ of the others, so no effect is mistaken for another. An effect that changes sign
 optimum) averages out: main_effects.pdf shows it, and the forest still ranks the parameter.
 """
 
-from __future__ import annotations
-
 from typing import Sequence
 
 import numpy as np

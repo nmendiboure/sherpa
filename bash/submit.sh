@@ -31,7 +31,7 @@ case "${1:-}" in
     *.yaml) YAML=$1 ;;
     *)      die "$USAGE" ;;
 esac
-N_JOBS=${2:-}
+N_SHARDS=${2:-}
 PILOT=${3:-}
 [ $# -le 3 ] || die "$USAGE"
 [ -z "$PILOT" ] || [ "$PILOT" = pilot ] || die "unknown option: $PILOT (only: pilot)"
@@ -47,7 +47,7 @@ JOB=$HERE/$CLUSTER
 if [ "$COMMAND" != run ] && [ -z "${2:-}" ]; then
     die "in how many shards? $USAGE"
 fi
-sherpa_check_jobs
+sherpa_check_shards
 [ -x "$SHERPA_SRC/.venv/bin/sherpa" ] || die "no .venv in $SHERPA_SRC: run uv sync there"
 [ -d "$KMERUS" ] || die "no kmerus $KMERUS: build it once, from $SHERPA_SRC:
   .venv/bin/sherpa kmerize --binning $BIN -f ${FASTA#"$SHERPA_SRC"/} -m $HIC_MAP -o resources/kmerus"
@@ -65,7 +65,7 @@ if [ "$COMMAND" = run ]; then
 else
     # a job array, one task per shard
     LOG=$LOGS/%x_%A_%a.log
-    ARRAY=1-$N_JOBS
+    ARRAY=1-$N_SHARDS
     [ -z "$PILOT" ] || ARRAY=1
     case "$CLUSTER" in
     ifb/*)     # IFB caps a user at 300 CPUs
@@ -76,10 +76,10 @@ else
     WHAT="job array $ARRAY"
 fi
 SB+=(--output="$LOG" --error="$LOG")
-[ -z "$PILOT" ] || WHAT="$WHAT: PILOT, only shard 1 of $N_JOBS"
+[ -z "$PILOT" ] || WHAT="$WHAT: PILOT, only shard 1 of $N_SHARDS"
 
 mkdir -p "$LOGS"
-export SHERPA_SRC YAML GENOME FASTA BIN KMERUS OUTDIR NAME N_JOBS
+export SHERPA_SRC YAML GENOME FASTA BIN KMERUS OUTDIR NAME N_SHARDS
 export POINTS="${POINTS:-}"
 
 echo "sherpa $COMMAND, $CLUSTER"

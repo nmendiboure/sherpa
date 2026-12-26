@@ -9,7 +9,7 @@ class Donor(NamedTuple):
     """One donor: the nt [start, end] of a strand. Fixed for the whole run.
 
     The simulation never handles this object: every (site, locus) pair already carries the `id`
-    of the donor it lies in, -1 if none (PairTable.bind_donors).
+    of the donor it lies in, -1 if none (inputs.make_pairs).
     """
     id: int                  # its rank in the yaml
     name: str
@@ -17,8 +17,7 @@ class Donor(NamedTuple):
     strand: int
     start: int               # on its own strand
     end: int
-    bins: list[int]          # start of the Hi-C bins it lies in
-    bins_str: list[str]      # the same bins, as "<chr>:<start>"
+    bins: list[str]          # the Hi-C bins it lies in, "<chr>:<start>"
 
 
 def make_donor(id: int, conf: dict, genome: Genome, ksize: int) -> Donor:
@@ -31,6 +30,5 @@ def make_donor(id: int, conf: dict, genome: Genome, ksize: int) -> Donor:
         ends = [genome.chr_sizes[chr_] - pos - ksize for pos in ends]
 
     first, last = sorted(pos // genome.binsize for pos in ends)
-    bins = [i * genome.binsize for i in range(first, last + 1)]
-    return Donor(id=id, name=conf["name"], chr=chr_, strand=strand, start=start, end=end,
-                 bins=bins, bins_str=[f"{chr_}:{b}" for b in bins])
+    bins = [f"{chr_}:{i * genome.binsize}" for i in range(first, last + 1)]
+    return Donor(id=id, name=conf["name"], chr=chr_, strand=strand, start=start, end=end, bins=bins)

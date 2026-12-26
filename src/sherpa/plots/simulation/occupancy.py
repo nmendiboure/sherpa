@@ -1,8 +1,6 @@
-"""Filament occupancy over time, averaged over the cells: the DLC curve of a donor (D-loops seen
-through a crosslinking probe) and the fraction of filament bp in each state.
-"""
+"""What the filament holds over time, averaged over the cells: the DLC on a donor, and the fraction of the
+filament that is paired."""
 
-import os
 from os.path import join
 
 import matplotlib.pyplot as plt
@@ -11,224 +9,87 @@ import numpy as np
 from sherpa.plots.style import dump_hours, time_axis
 
 
-def plot_aggregated_dlc(
-    arr             : np.array,
+def plot_dlc(
+    curve           : np.ndarray,
     donor           : str,
+    crosslinker     : int,
     filament_name   : str,
     n_cells         : int,
     outdir          : str,
     n_hours         : float,
-    crosslinker     : int = 1,
-    plot_format     : str = "png",
+    plot_format     : str,
 ) -> None:
-    y = np.asarray(arr, dtype=float).ravel()
-    n_dumps = y.size
-    if n_dumps == 0 or (not np.isfinite(y).any()):
-        return
-
-    os.makedirs(outdir, exist_ok=True)
-
     fig, ax = plt.subplots(figsize=(16, 12), dpi=96)
-
-    ax.plot(dump_hours(y.size, n_hours), y, color="darkgreen", linewidth=2.0, label=donor)
-
-    title = (
-        f"Aggregated D-loop capture (crosslink density: {crosslinker})\n"
-        f"{filament_name} on {donor}\n"
-        f"Normalized over {n_cells} cells"
-    )
-
-    ax.set_title(title, fontsize=22, pad=20)
+    ax.plot(dump_hours(curve.size, n_hours), curve, color="darkgreen", linewidth=2.0)
+    ax.set_title(f"Aggregated D-loop capture (crosslink density: {crosslinker})\n{filament_name} on {donor}\n"
+                 f"Normalized over {n_cells} cells", fontsize=22, pad=20)
     time_axis(ax, n_hours, size=22)
     ax.set_ylabel("Proportion of D-loop", fontsize=20, labelpad=25)
-
-    # ---- Y limits: small proportional margin below 0 ----
-    y_max = float(np.nanmax(y))
-    y_range = max(y_max, 1e-6)  # avoid zero-range case
-
-    y_margin = y_range * 0.02
-
-    y_lim_down = -y_margin
-    y_lim_up = y_max + y_margin
-    ax.set_ylim(y_lim_down, y_lim_up)
+    margin = 0.02 * max(curve.max(), 1e-6)
+    ax.set_ylim(-margin, curve.max() + margin)
     ax.tick_params(axis="y", labelsize=22)
-
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
     ax.grid(True, color="lightgray")
-
-    filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
-    output_path = join(outdir, filename)
-
-    plt.tight_layout()
-    plt.savefig(output_path, format=plot_format, bbox_inches="tight")
+    fig.tight_layout()
+    fig.savefig(join(outdir, f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"),
+                bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_aggregated_frac_bp(
-        mat             : np.ndarray,
-        attr            : str,
-        filament_name   : str,
-        filament_size   : int,
-        outdir          : str,
-        n_hours         : float,
-        plot_format     : str = "png",
-) -> None:
-    """
-    Plot the fraction of filament base pairs that are in a given state
-    (on-target on a given donor, total, off-target) as a function of time.
-    """
-
-
-    y = np.asarray(mat, dtype=float).ravel()
-    n_dumps = y.shape[0]
-    if n_dumps == 0:
-        return
-
-    # Output path
-    os.makedirs(outdir, exist_ok=True)
-    output_path = os.path.join(outdir, f"{filament_name}_{attr}.{plot_format}")
-
-    # If everything is NaN or zero, avoid a useless blank plot
-    if not np.isfinite(y).any() or np.nanmax(y) == 0:
-        return
-
+def _paired_fraction(curves: list[tuple[np.ndarray, str, str]], title: str, ylabel: str, path: str, *, n_hours: float,
+                     filament_size: int, ylim: tuple[float, float], digits: int) -> None:
+    """curves: [(values, name, colour)]."""
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
-
-    ax.plot(dump_hours(n_dumps, n_hours), y, color="blue", linewidth=2.0, label=attr)
-
-    # Title
-    pretty_attr = attr.replace("frac_bp_", "").replace("_", " ")
-    ax.set_title(
-        f"{filament_name} – fraction of bp {pretty_attr}\n"
-        f"(filament length: {filament_size} nt)",
-        fontsize=22,
-        pad=20,
-    )
-
+    for values, name, colour in curves:
+        ax.plot(dump_hours(values.size, n_hours), values, color=colour, linewidth=2.0, label=name)
+    ax.set_title(f"{title}\n(filament length: {filament_size} nt)", fontsize=22, pad=20)
     time_axis(ax, n_hours)
-    ax.set_ylabel("Fraction of filament occupied (%)", fontsize=20, labelpad=20)
-
-    # Y formatting
-    ymax = float(np.nanmax(y)) * 1.1
-    if not np.isfinite(ymax) or ymax <= 0:
-        ymax = 1.0
-    ax.set_ylim(0.0, ymax)
-
-    ax.tick_params(axis="y", labelsize=18)
-
-    # "Nice" Y ticks
-    yticks = np.linspace(0, ymax, 11)
-    ax.set_yticks(yticks)
-    ax.set_yticklabels([f"{t:.4f}" for t in yticks])
-
+    ax.set_ylabel(ylabel, fontsize=20, labelpad=20)
+    ax.set_ylim(*ylim)
+    ticks = np.linspace(*ylim, 11)
+    ax.set_yticks(ticks, [f"{t:.{digits}f}" for t in ticks], fontsize=18)
     ax.grid(True, color="lightgray", alpha=0.5)
     ax.legend(fontsize=18, loc="upper right")
-
     fig.tight_layout()
-    fig.savefig(output_path, format=plot_format, bbox_inches="tight")
+    fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_aggr_log10_ontarget_offtarget_frac_bp(
-    ontarget_arr         : np.ndarray,
-    offtarget_arr         : np.ndarray,
+def plot_paired_fraction(
+    fraction        : np.ndarray,
+    attr            : str,
     filament_name   : str,
     filament_size   : int,
-    donor_name      : str,
     outdir          : str,
     n_hours         : float,
-    plot_format     : str = "png",
+    plot_format     : str,
 ) -> None:
-    """
-    Plot aggregated on-target (on a donor) vs off-target filament occupancy over time,
-    after log10 transform to compress large dynamic ranges.
+    """The part of the filament paired with a donor, off the donors, or in all: `attr` says which."""
+    if fraction.max() > 0:
+        what = attr.removeprefix("frac_bp_").replace("_", " ")
+        _paired_fraction([(fraction, attr, "blue")], f"{filament_name} – fraction of bp {what}",
+                         "Fraction of filament occupied (%)", join(outdir, f"{filament_name}_{attr}.{plot_format}"),
+                         n_hours=n_hours, filament_size=filament_size, ylim=(0.0, 1.1 * fraction.max()), digits=4)
 
-    Notes
-    -----
-    - Uses a log10-safe transform: y_log10 = log10(max(y, eps)),
-      where eps is derived from the smallest strictly positive value found
-      across both arrays (fallback to 1e-12).
-    - on-target is plotted in blue, off-target in red.
-    """
 
-    ontarget = np.asarray(ontarget_arr, dtype=float).ravel()
-    offtarget = np.asarray(offtarget_arr, dtype=float).ravel()
-
-    n_dumps = int(min(ontarget.size, offtarget.size))
-    if n_dumps <= 0:
+def plot_log10_paired_fractions(
+    on_donor        : np.ndarray,
+    off_target      : np.ndarray,
+    donor           : str,
+    filament_name   : str,
+    filament_size   : int,
+    outdir          : str,
+    n_hours         : float,
+    plot_format     : str,
+) -> None:
+    """The filament paired with a donor and off the donors, in log10. A point without any pairing is put a
+    thousand times below the lowest one."""
+    both = np.stack([on_donor, off_target])
+    if not (both > 0).any():
         return
-
-    ontarget = ontarget[:n_dumps]
-    offtarget = offtarget[:n_dumps]
-
-    # If everything is NaN or <= 0, avoid blank / meaningless plots
-    finite_pos = np.concatenate([ontarget, offtarget])
-    finite_pos = finite_pos[np.isfinite(finite_pos) & (finite_pos > 0)]
-    if finite_pos.size == 0:
-        return
-
-    # ---- log10-safe epsilon ----
-    # Use a tiny fraction of the smallest positive value to keep ordering stable.
-    min_pos = float(finite_pos.min())
-    eps = max(min_pos * 1e-3, 1e-12)
-
-    with np.errstate(divide="ignore", invalid="ignore"):
-        ontarget_log = np.log10(np.where(np.isfinite(ontarget) & (ontarget > 0), ontarget, eps))
-        offtarget_log = np.log10(np.where(np.isfinite(offtarget) & (offtarget > 0), offtarget, eps))
-
-    # Output path
-    os.makedirs(outdir, exist_ok=True)
-    output_path = os.path.join(outdir, f"{filament_name}_log10_{donor_name}_vs_offtarget_frac_bp.{plot_format}")
-
-    x = dump_hours(n_dumps, n_hours)
-    # ---- Plot ----
-    fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
-
-    ax.plot(x, ontarget_log, color="blue", linewidth=2.2, label=f"On-target ({donor_name})")
-    ax.plot(x, offtarget_log, color="red",  linewidth=2.2, label="Off-target")
-
-    ax.set_title(
-        f"{filament_name} – log10 fraction of filament occupancy\n"
-        f"(filament length: {filament_size} nt)",
-        fontsize=22,
-        pad=20,
-    )
-    time_axis(ax, n_hours)
-    ax.set_ylabel("log10(fraction of filament occupied)", fontsize=20, labelpad=20)
-
-    # Y formatting
-    y_all = np.concatenate([ontarget_log, offtarget_log])
-    y_all = y_all[np.isfinite(y_all)]
-    if y_all.size == 0:
-        plt.close(fig)
-        return
-
-    y_min = float(np.min(y_all))
-    y_max = float(np.max(y_all))
-    if y_min == y_max:
-        y_min -= 0.5
-        y_max += 0.5
-    else:
-        y_pad = (y_max - y_min) * 0.05
-        y_min -= y_pad
-        y_max += y_pad
-
-    ax.set_ylim(y_min, y_max)
-    ax.tick_params(axis="y", labelsize=18)
-
-    # "Nice" Y ticks
-    yticks = np.linspace(y_min, y_max, 11)
-    ax.set_yticks(yticks)
-    ax.set_yticklabels([f"{t:.3f}" for t in yticks], fontsize=16)
-
-    ax.grid(True, color="lightgray", alpha=0.5)
-    ax.legend(fontsize=18, loc="upper right")
-
-    fig.tight_layout()
-    fig.savefig(output_path, format=plot_format, bbox_inches="tight")
-    plt.close(fig)
+    both = np.log10(np.where(both > 0, both, max(both[both > 0].min() * 1e-3, 1e-12)))
+    margin = 0.05 * np.ptp(both) or 0.5
+    _paired_fraction([(both[0], f"On-target ({donor})", "blue"), (both[1], "Off-target", "red")],
+                     f"{filament_name} – log10 fraction of filament occupancy", "log10(fraction of filament occupied)",
+                     join(outdir, f"{filament_name}_log10_{donor}_vs_offtarget_frac_bp.{plot_format}"),
+                     n_hours=n_hours, filament_size=filament_size, ylim=(both.min() - margin, both.max() + margin),
+                     digits=3)

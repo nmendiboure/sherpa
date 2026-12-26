@@ -1,4 +1,4 @@
-"""One donor against another over time: the ratio of their DLC or DLE curves."""
+"""One donor against another over time: the ratio of their DLC or of their DLE."""
 
 from os.path import join
 
@@ -9,132 +9,62 @@ import numpy as np
 from sherpa.plots.style import dump_hours, time_axis
 from sherpa.smoothing import smooth
 
-# The axis of a ratio is linear up to this value, logarithmic above
-LINEAR_UP_TO = 50
+START = 1.0             # h: before, there are too few D-loops
+LINEAR_UP_TO = 50       # the axis is logarithmic above
 
 
 def plot_inter_donors_ratio(
-        arr1: np.ndarray,
-        arr2: np.ndarray,
-        donor1: str,
-        donor2: str,
-        filament_name: str,
-        agg_type: str,
-        outdir: str,
-        n_cells: int,
-        n_hours: float,
-        dump_every: float,
-        start_at: float = 1.,
-        auto_orient: bool = True,
-        each_side: int = 0,                 # rolling median, in points on each side
-        min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
-        plot_format: str = "png",
-):
-    # ---- 0. Coerce & validate ----
-    arr1 = np.asarray(arr1, dtype=np.float64).ravel()
-    arr2 = np.asarray(arr2, dtype=np.float64).ravel()
-
-    if arr1.shape != arr2.shape:
-        raise ValueError(
-            f"arr1 and arr2 must have the same length; "
-            f"got {arr1.shape} vs {arr2.shape}."
-        )
-
-    n_dumps = arr1.shape[0]
-    if n_dumps == 0:
+    curve1          : np.ndarray,
+    curve2          : np.ndarray,
+    donor1          : str,
+    donor2          : str,
+    kind            : str,
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    n_hours         : float,
+    dump_every      : float,
+    each_side       : int,
+    largest_on_top  : bool,
+    plot_format     : str,
+) -> None:
+    """donor1 over donor2; with largest_on_top, the higher curve over the other. kind: DLC or DLE.
+    each_side: smoothing (rolling median), in points."""
+    if largest_on_top and curve2.mean() > curve1.mean():
+        curve1, curve2, donor1, donor2 = curve2, curve1, donor2, donor1
+    if not (curve2 > 0).any():
+        return
+    # Without the points where the denominator is almost 0: the ratio jumps there
+    seen = curve2[curve2 > 0]
+    enough = curve2 >= max(np.quantile(seen, 0.02), 1e-3 * seen.mean())
+    ratio = np.divide(curve1, curve2, out=np.full(curve1.shape, np.nan), where=enough)
+    ratio = smooth(ratio, each_side, np.nanmedian)
+    hours = dump_hours(ratio.size, n_hours)
+    ratio, hours = ratio[hours >= START], hours[hours >= START]
+    if not np.isfinite(ratio).any():
         return
 
-    # ---- 1. Numerator orientation ----
-    #   By default the higher-mean donor is placed on the numerator so the ratio
-    #   reads >= 1 ("preference"). When auto_orient is False the caller has fixed
-    #   the orientation explicitly (donor1 = numerator, donor2 = denominator) --
-    #   e.g. a `donor_ratios` entry from the YAML -- so we leave it untouched.
-    if auto_orient:
-        mean1 = np.nanmean(arr1) if np.isfinite(arr1).any() else 0.0
-        mean2 = np.nanmean(arr2) if np.isfinite(arr2).any() else 0.0
-        if mean2 > mean1:
-            arr1, arr2 = arr2, arr1
-            donor1, donor2 = donor2, donor1
-
-    # ---- 2. Data-driven denominator threshold ----
-    #
-    #   Instead of  arr2 != 0.0  (lets near-zero values through),
-    #   compute the min_denom_quantile-th quantile of *positive* denominator
-    #   values.  Any step where arr2 is below that floor is masked to NaN.
-    #   This suppresses spikes caused by transient near-zero activity in arr2.
-    #
-    pos_mask = arr2 > 0.0
-    if pos_mask.any():
-        min_denom = float(np.quantile(arr2[pos_mask], min_denom_quantile))
-        # Clamp to a hard floor so a very tight distribution cannot set it to ~0
-        min_denom = max(min_denom, np.nanmean(arr2[pos_mask]) * 1e-3)
-    else:
-        min_denom = np.inf   # nothing is valid; will hit the early-exit below
-
-    with np.errstate(divide="ignore", invalid="ignore"):
-        arr = np.where(arr2 >= min_denom, arr1 / arr2, np.nan)
-
-    if not np.isfinite(arr).any():
-        return
-
-    # ---- 3. Rolling-median smoothing on the ratio ----
-    #
-    #   Applied *after* masking so isolated NaN islands do not contaminate
-    #   neighbors.  A median is used instead of a mean because it is
-    #   insensitive to the rare remaining outliers at the mask boundary.
-    #
-    arr = smooth(arr, each_side, np.nanmedian)
-
-    # ---- 4. X axis ----
-    x = dump_hours(n_dumps, n_hours)
-    arr, x = arr[x >= start_at], x[x >= start_at]
-    if not np.isfinite(arr).any():
-        return
-
-    # ---- 5. Y limits ----
-    finite_vals = arr[np.isfinite(arr)]
-    y_min  = float(np.min(finite_vals))
-    y_max  = float(np.max(finite_vals))
-    y_range  = max(y_max - y_min, 1e-6)
-    y_margin = y_range * 0.02
-    y_lim_lo = max(0.0, y_min - y_margin)
-    y_lim_hi = y_max + y_margin
-
-    # ---- 6. Plot ----
     fig, ax = plt.subplots(figsize=(14, 12), dpi=96)
-    ax.plot(x, arr, color="purple", linewidth=2.0)
+    ax.plot(hours, ratio, color="purple", linewidth=2.0)
+    smoothing = f"rolling median (±{each_side * dump_every:g} s)" if each_side else "raw"
+    ax.set_title(f"{filament_name} {kind} preference between donors {donor1} and {donor2}\n"
+                 f"Normalized over {n_cells} cells  —  {smoothing}", fontsize=22, pad=20)
+    time_axis(ax, n_hours, size=22, start=START)
+    ax.set_ylabel(f"Ratio of {kind} (donor {donor1} / donor {donor2})", fontsize=20, labelpad=25)
 
-    smooth_label = f"rolling median (±{each_side * dump_every:g} s)" if each_side else "raw"
-    title = (
-        f"{filament_name} {agg_type} preference between donors {donor1} and {donor2}\n"
-        f"Normalized over {n_cells} cells  —  {smooth_label}"
-    )
-    ax.set_title(title, fontsize=22, pad=20)
-    time_axis(ax, n_hours, size=22, start=start_at)
-    ax.set_ylabel(
-        f"Ratio of {agg_type} (donor {donor1} / donor {donor2})",
-        fontsize=20, labelpad=25,
-    )
-
-    # ---- 7. Y scale: linear up to 50, logarithmic above ----
-    if y_max > LINEAR_UP_TO:
+    low, high = np.nanmin(ratio), np.nanmax(ratio)
+    margin = 0.02 * max(high - low, 1e-6)
+    low, highest, high = max(0.0, low - margin), high, high + margin
+    if highest > LINEAR_UP_TO:
         decades = [n * 10 ** e for e in range(2, 10) for n in (1, 2, 5)]
         ax.set_yscale("symlog", linthresh=LINEAR_UP_TO)
-        ax.set_yticks([t for t in (*range(0, LINEAR_UP_TO + 1, 10), *decades) if y_lim_lo <= t <= y_lim_hi])
+        ax.set_yticks([t for t in (*range(0, LINEAR_UP_TO + 1, 10), *decades) if low <= t <= high])
         ax.yaxis.set_minor_locator(mticker.NullLocator())
         ax.yaxis.set_major_formatter(mticker.StrMethodFormatter("{x:g}"))
-    ax.set_ylim(y_lim_lo, y_lim_hi)
+    ax.set_ylim(low, high)
     ax.tick_params(axis="y", labelsize=22)
-
-    # ---- 8. Style & save ----
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
     ax.grid(True, color="lightgray", which="major")
-
-    filename = (
-        f"{filament_name}_inter_donors_preference_"
-        f"{agg_type}_{donor1}_vs_{donor2}.{plot_format}"
-    )
-    plt.tight_layout()
-    plt.savefig(join(outdir, filename), format=plot_format, bbox_inches="tight")
+    fig.tight_layout()
+    fig.savefig(join(outdir, f"{filament_name}_inter_donors_preference_{kind}_{donor1}_vs_{donor2}.{plot_format}"),
+                bbox_inches="tight")
     plt.close(fig)

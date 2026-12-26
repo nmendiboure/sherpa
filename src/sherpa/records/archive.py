@@ -22,7 +22,7 @@ def remove_folder(path: str) -> None:
 def compress(folder: str, remove: bool = False) -> None:
     """Archive the folder in <folder>.tar. Not gzipped: its files already are, one more pass
     would take 9 times longer to gain 8 %. The renamings: <uid>/ and <uid>.tar are complete, or
-    absent, even if the job is killed here."""
+    absent, even if sherpa is killed here."""
     start = time.time()
     with tarfile.open(folder + ".tar.part", "w") as tar:
         tar.add(folder, arcname="")
@@ -55,7 +55,7 @@ def _extract_one(folder: str, keep_tar: bool) -> str | None:
 
 
 def extract(roots: list[str], keep_tar: bool = False, n_workers: int = 1) -> int:
-    """Unpack every <uid>.tar of these batches (or studies cut in jobs) next to it, and remove it
+    """Unpack every <uid>.tar of these batches (or studies cut in shards) next to it, and remove it
     unless `keep_tar`. Returns how many failed."""
     folders = [join(batch, uid) for root in roots for batch in find_batches(root)
                for uid in list_simulations(batch) if exists(join(batch, uid + ".tar"))]

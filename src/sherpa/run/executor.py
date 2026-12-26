@@ -1,16 +1,9 @@
 """Where the cells of a run are computed: how many worker processes, and the pool they form.
 
-One worker per physical core by default; -w sets another number. Two workers per core (two
-hyperthreads) can be faster: with the numba engine, on 8 cores with 2 threads each, 16 workers took
-5.6 s where 8 took 7.0 s. The Python engine lost by it: on 14 cores of which 6 with 2 threads, 20
-workers were 25 % slower than 14. Pinning a worker to a core gained nothing (the kernel already
-spreads them), so workers are not pinned.
-
-The cores counted are those this process may use (its affinity), not the machine's: under
-Slurm they are the job's allocation (--cpus-per-task), on a laptop the whole machine.
+One worker per physical core by default. -w sets another number: up to two per core (hyperthreads) can
+be a little faster. Only the cores this process may use are counted: under Slurm, those of the job
+(--cpus-per-task).
 """
-
-from __future__ import annotations
 
 import multiprocessing as mp
 import os
@@ -50,10 +43,8 @@ def make_pool(n_workers: int, initializer: Callable | None = None,
               initargs: tuple = ()) -> ProcessPoolExecutor:
     """A pool of n_workers processes, each set up by initializer(*initargs).
 
-    Linux forks: the workers share the parent's genome, kmerus and filament copy-on-write, and
-    initargs are inherited, not pickled. Python 3.14 no longer forks by default, so it is asked
-    for. Elsewhere (macOS, where fork is unsafe) the platform's default: each worker unpickles
-    its own copy of initargs, so it needs that much more memory.
+    On Linux the workers are forked: they share the memory of the parent (genome, pairs, compiled
+    engine). On macOS, where fork is unsafe, each one receives its own copy.
     """
     method = "fork" if sys.platform.startswith("linux") else None
     return ProcessPoolExecutor(n_workers, mp_context=mp.get_context(method),

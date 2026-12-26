@@ -1,4 +1,4 @@
-"""One parameter set, as the engine reads it. Built by bridge.to_params.
+"""One parameter set, as the engine reads it. Built by make_params (model/rates.py).
 
 k_X is a rate (1/min), p_X the probability of the event during one step. Times are in steps.
 """

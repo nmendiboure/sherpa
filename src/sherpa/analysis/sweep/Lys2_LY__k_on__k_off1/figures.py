@@ -1,30 +1,22 @@
 """The figures of the k_on x k_off1 grid."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 from matplotlib.colors import LogNorm
 
 from sherpa.analysis.figures import style as S
 from sherpa.analysis.sweep import common as C
 
-# One sample = one kon event: ksize nt of the filament annealed to a k-mer-identical site, i.e. one
-# synaptic complex. The table keys still say "probes"; the axes say "8-mer contacted", as the paper
-# does, and a per-sample ratio keeps the word "sample".
+# A sample, or a probe in the tables, is one pairing of 8 nt (a k_on event).
 SAMPLES_H = "8-mer contacted per hour"
 SAMPLES_CELL = "8-mer contacted per cell"
 
 
 def _log_axis(ax, label):
-    """A log y axis that reads within the decade. Labelled ticks as dense as the span allows
-    (1-2-3-4-5-6-8 within about a decade, 1-2-5 over two, decades only beyond), unlabelled minors
-    at every integer, and the common power of ten pulled into the axis label so the ticks are plain
-    numbers ("2", "0.5") instead of one 10^e per decade."""
+    """A log y axis with plain numbers, its power of ten in the label; powers only beyond two decades."""
     tk = plt.matplotlib.ticker
     lo, hi = ax.get_ylim()
     span = np.log10(hi / lo)
@@ -43,9 +35,7 @@ def _log_axis(ax, label):
     ax.set_ylabel(label if e == 0 else f"{label} ($\\times10^{{{e}}}$)")
 
 
-# =======================================================================================
 # sampling -- what the two rates deliver, and the ceiling koff1 puts on it
-# =======================================================================================
 def fig_sampling(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2, cbars=2)
     pc = C.heat(ax0, df, x, y, "probes_per_h", log_c=True, title="Sampling rate")
@@ -65,9 +55,7 @@ def fig_sampling(df, x, y, outdir, fmt):
     return C.save(fig, Path(outdir) / f"sampling.{fmt}")
 
 
-# =======================================================================================
 # outcome_maps -- the three steps of the search on one [0, 1] scale
-# =======================================================================================
 def fig_outcomes(df, x, y, outdir, fmt):
     fig, axes = C.sheet(3, cbars=1)
     panels = [("P__t_1st_association", C.REACH),
@@ -81,9 +69,7 @@ def fig_outcomes(df, x, y, outdir, fmt):
     return C.save(fig, Path(outdir) / f"outcome_maps.{fmt}")
 
 
-# =======================================================================================
 # efficiency -- what a visit is worth, and what the sampling costs in specificity
-# =======================================================================================
 def fig_efficiency(df, x, y, outdir, fmt):
     fig, (ax0, ax1) = C.sheet(2)
     pc = C.heat(ax0, df, x, y, "conv", vmin=0.0, vmax=1.0, cmap="magma", title=C.CONV_TITLE)
@@ -95,9 +81,7 @@ def fig_efficiency(df, x, y, outdir, fmt):
     return C.save(fig, Path(outdir) / f"efficiency.{fmt}")
 
 
-# =======================================================================================
 # load -- the D-loops the sampling produces, on the donor and elsewhere
-# =======================================================================================
 def fig_load(df, x, y, outdir, fmt):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
     lo = float(np.nanmin(df[["ontarget_per_cell", "offtarget_per_cell"]].to_numpy()))
@@ -110,9 +94,7 @@ def fig_load(df, x, y, outdir, fmt):
     return C.save(fig, Path(outdir) / f"load.{fmt}")
 
 
-# =======================================================================================
 # first_passage -- the ECDFs: plateau = fraction of cells, slope = speed
-# =======================================================================================
 def fig_first_passage(rows, outdir, fmt, *, n_hours):
     """`rows` = [(swept param, held param, held value, {level: {event: curve}})], one per row."""
     fig, axes = C.grid(2, len(rows), cbars=1, sharey=True, sharex=True, side=1.55)
@@ -136,36 +118,23 @@ def fig_first_passage(rows, outdir, fmt, *, n_hours):
     return C.save(fig, Path(outdir) / f"first_passage.{fmt}")
 
 
-# =======================================================================================
 # speed -- t1/2 among the cells that get there, so it reads as a speed
-# =======================================================================================
 def fig_speed(df, x, y, outdir, fmt, *, min_p=0.10):
     fig, axes = C.sheet(2, cbars=1, sharey=True)
-    cols = ["th__t_1st_association", "th__t_1st_dext"]
-    d = df[[x, y] + cols + ["P__t_1st_association", "P__t_1st_dext"]].apply(
-        pd.to_numeric, errors="coerce")
-    for tcol, pcol in zip(cols, ("P__t_1st_association", "P__t_1st_dext")):
-        d.loc[d[pcol] < min_p, tcol] = np.nan       # a median over a handful of cells is noise
-
-    all_levels = np.sort(d[y].dropna().unique())
-    sm = C.cmap_mappable(all_levels)
-    for ax, m, ttl in ((axes[0], cols[0], C.REACH), (axes[1], cols[1], "Extension time on LYS2")):
-        for lv in C.levels(all_levels, 7):
-            s = d[np.isclose(d[y], lv)].groupby(x)[m].median().sort_index()
-            s = C.smooth_levels(s)     # one sim per grid point
-            ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(lv))
+    sm = C.cmap_mappable(np.unique(df[y]))
+    for ax, event, title in ((axes[0], "t_1st_association", C.REACH), (axes[1], "t_1st_dext", "Extension time on LYS2")):
+        for level, s in C.speed_curves(df, x, y, event, n_levels=7, min_p=min_p, smoothed=True).items():
+            ax.plot(s.index, s.values, "-", lw=1.1, color=sm.to_rgba(level))
         ax.set_xscale("log")
         ax.set_xlabel(C.label(x))
-        ax.set_title(ttl)
+        ax.set_title(title)
         ax.grid(alpha=0.15)
     axes[0].set_ylabel(C.T_HALF)
     C.shared_cbar(fig, sm, axes, C.label(y))
     return C.save(fig, Path(outdir) / f"speed.{fmt}")
 
 
-# =======================================================================================
 # control -- the outcome follows the throughput, not the affinity
-# =======================================================================================
 def fig_control(df, x, y, outdir, fmt, *, trend=False):
     d = df.assign(affinity=df[x] / df[y])
     fig, axes = C.sheet(2, cbars=2, sharey=True)
@@ -188,9 +157,7 @@ def fig_control(df, x, y, outdir, fmt, *, trend=False):
     return C.save(fig, Path(outdir) / f"control.{fmt}")
 
 
-# =======================================================================================
 # tradeoff -- what the throughput costs, and what it does not
-# =======================================================================================
 def fig_tradeoff(df, outdir, fmt):
     d = df.dropna(subset=["fidelity", "P__t_1st_dext", "th__t_1st_dext"]).copy()
     d = d[d["P__t_1st_dext"] > 0.05]
@@ -208,9 +175,7 @@ def fig_tradeoff(df, outdir, fmt):
     return C.save(fig, Path(outdir) / f"tradeoff.{fmt}")
 
 
-# =======================================================================================
 # turnover -- where a sample goes, and what koff1 buys
-# =======================================================================================
 def _accepted_span(ax, best, y, label=None):
     # the koff1 interval spanned by the k best-fitting theta: a wash, and dashed edges that
     # still read on top of a filled panel
@@ -235,10 +200,10 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
 
     fig, (ax0, ax1, ax2) = C.sheet(3, cbars=1)
     ax0.fill_between(lv, 0, by_koff1, color=S.C["dlc"], alpha=0.85, lw=0)
-    ax0.fill_between(lv, by_koff1, tot, color=S.C["abc"], alpha=0.85, lw=0)
+    ax0.fill_between(lv, by_koff1, tot, color=S.C["amber"], alpha=0.85, lw=0)
     ax0.plot(lv, tot, "-", lw=1.1, color="0.15", zorder=4)
     ax0.text(0.05, 0.94, "cleared on\nrelocation $k_\\mathrm{jump1,2}$", transform=ax0.transAxes,
-             fontsize=C.FS["text"], va="top", color=S.C["abc"], fontweight="bold")
+             fontsize=C.FS["text"], va="top", color=S.C["amber"], fontweight="bold")
     ax0.text(0.05, 0.74, f"cleared by {C.symbol(y)}", transform=ax0.transAxes,
              fontsize=C.FS["text"], va="top", color=S.C["dlc"], fontweight="bold")
     ax0.set_ylim(0, None)
@@ -274,9 +239,7 @@ def fig_turnover(df, x, y, outdir, fmt, *, best=None, fit_label="fits DLC + DLE"
     return C.save(fig, Path(outdir) / f"turnover.{fmt}")
 
 
-# =======================================================================================
 # jointfit -- where on the grid the best fits to the experiments sit
-# =======================================================================================
 def _mark_best(ax, best, x, y, *, legend=False):
     # the k best-fitting theta, all drawn alike: the spread of chi^2 across them is inside the
     # noise floor, so nothing here should suggest an order
@@ -295,7 +258,7 @@ def fig_jointfit(df, x, y, pareto, best, observables, outdir, fmt):
     # low is good, so the map is reversed and log: a chi^2 10x and one 30x too large are both
     # simply rejected
     pc = C.heat(ax0, pareto, x, y, "d_joint", cmap="viridis_r", log_c=True, title=f"Fit to {name}")
-    C.cbar(fig, pc, ax0, f"Summed $\\chi^2$ ({name})", log_ticks=True)
+    C.cbar(fig, pc, ax0, f"Summed $\\chi^2$ ({name})")
     _mark_best(ax0, best, x, y, legend=True)
 
     pc = C.heat(ax1, df, x, y, "P__t_1st_dext", vmin=0.0, vmax=1.0, title=C.YIELD)

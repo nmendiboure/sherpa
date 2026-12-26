@@ -21,22 +21,21 @@ from sherpa.cli.base import AbstractCommand, exit_if_failed, require, workers
 from sherpa.run.executor import default_workers
 from sherpa.run.orchestrator import SimulationsOrchestrator
 from sherpa.run.plan import Plan, write_plan
-from sherpa.run.prepare import Inputs, create_batch, prepare_inputs
+from sherpa.run.prepare import RunSetup, prepare_run
 
 
 # ----------------------------------------------------------------------
 # Options shared by several commands
 # ----------------------------------------------------------------------
-def _job(text: str) -> tuple[int, int]:
-    """The value of --job: "3/8" -> (3, 8), job 3 of 8, counted from 1."""
+def _shard(text: str) -> tuple[int, int]:
+    """The value of --shard: "3/8" -> (3, 8), the third of 8, counted from 1."""
     try:
-        job, n_jobs = (int(x) for x in text.split("/"))
+        shard, n_shards = (int(x) for x in text.split("/"))
     except ValueError:
         raise argparse.ArgumentTypeError(f"expected K/N, e.g. 3/8 (got {text!r})") from None
-    if not 1 <= job <= n_jobs:
-        raise argparse.ArgumentTypeError(f"jobs go from 1/{n_jobs} to {n_jobs}/{n_jobs} "
-                                         f"(got {text})" if n_jobs > 0 else f"no job in {text}")
-    return job, n_jobs
+    if not 1 <= shard <= n_shards:
+        raise argparse.ArgumentTypeError(f"expected K/N with K from 1 to N (got {text})")
+    return shard, n_shards
 
 
 def _add_inputs(p) -> None:
@@ -52,12 +51,12 @@ def _add_inputs(p) -> None:
                    help="aggregate the cells of each simulation once they are done")
 
 
-def _add_job(p) -> None:
-    """--job, shared by grid and scan."""
-    p.add_argument("-j", "--job", type=_job, metavar="K/N",
-                   help="cut the study into N parts (shards) and run only the K-th, e.g. 3/8, one "
-                        "cluster node each (bash/submit.sh does it). Written in "
-                        "OUTPUT/NAME/job_K (needs -N); join them with `sherpa merge`")
+def _add_shard(p) -> None:
+    """--shard, shared by grid and scan."""
+    p.add_argument("--shard", type=_shard, metavar="K/N",
+                   help="cut the study into N shards and run only the K-th, e.g. 3/8, one cluster "
+                        "node each (bash/submit.sh does it). Written in OUTPUT/NAME/shard_K "
+                        "(needs -N); put them together with `sherpa merge`")
 
 
 def _add_execution(p) -> None:
@@ -90,17 +89,14 @@ def _read_yaml(path: str) -> dict:
         return yaml.safe_load(fh) or {}
 
 
-def _scan_block(args) -> tuple[int, int, int]:
-    """(points, block, first point) of a scan, from the `scan:` block of the yaml (points: or -p).
-    Checked before anything is written: a wrong number of points or of jobs stops here."""
+def _points_and_block(args) -> tuple[int, int]:
+    """`scan: points:` (or -p) and `scan: block:` of the yaml."""
     conf = _read_yaml(args.yaml).get("scan") or {}
     points = args.points if args.points is not None else conf.get("points")
-    block = conf.get("block", 0)
     if points is None:
         raise ValueError(f"{args.yaml} has no `scan: points:` (and no -p). Add, at its top:\n"
                          f"scan:\n  points: 4096   # a power of 2\n  block: 0\n  values: 16")
-    first, _ = design.sobol_job(points, block, *(args.job or (1, 1)))
-    return points, block, first
+    return points, conf.get("block", 0)
 
 
 def _check_one_node(command: str) -> None:
@@ -108,7 +104,7 @@ def _check_one_node(command: str) -> None:
     nodes = int(os.environ.get("SLURM_JOB_NUM_NODES") or os.environ.get("SLURM_NNODES") or 1)
     if nodes > 1:
         raise ValueError(f"this Slurm job holds {nodes} nodes, but `sherpa {command}` uses one: ask "
-                         f"for --nodes=1. bash/submit.sh cuts a scan or a grid in one job per node")
+                         f"for --nodes=1. bash/submit.sh cuts a scan or a grid in shards, one per node")
 
 
 def _log(message: str) -> None:
@@ -179,65 +175,58 @@ class Run(AbstractCommand):
     def add_arguments(p):
         _add_inputs(p)
         _add_execution(p)
+        p.set_defaults(shard=None)
 
     def execute(self):
         self.check()
-        inputs = self.prepare()
-        plan = self.plan(inputs, self.parameter_sets(inputs))
+        setup = self.prepare()
+        plan = self.plan(setup, self.parameter_sets(setup))
         if not plan.uids:
             _log("nothing left to run")
             return
         args = self.args
         orchestrator = SimulationsOrchestrator(
-            inputs, plan, cells_to_draw=_cells_to_draw(inputs.yaml_data),
+            setup, plan, cells_to_draw=_cells_to_draw(setup.yaml_data),
             n_workers=args.workers or default_workers(), aggregate=args.aggregate,
             compress=args.compress, keep_traj=args.keep_traj, tmp_dir=args.tmpdir,
             show_bar=args.command == "run")
         exit_if_failed(orchestrator.run())
-
-    @property
-    def job(self) -> tuple[int, int]:
-        """(K, N) of --job K/N, (1, 1) without it."""
-        return getattr(self.args, "job", None) or (1, 1)
 
     def check(self) -> None:
         """Refuse a wrong command line before anything is written."""
         args = self.args
         for path in (args.yaml, args.fasta, args.kmerus):
             require(path)
-        if getattr(args, "job", None) and not args.name:
-            raise ValueError("--job needs -N: the jobs of a study share its folder")
+        if args.shard and not args.name:
+            raise ValueError("--shard needs -N: the shards of a study share its folder")
         if args.command != "scan" and "scan" in _read_yaml(args.yaml):
             raise ValueError(f"{args.yaml} is the yaml of a scan: use `sherpa scan`")
         _check_one_node(args.command)
 
-    def prepare(self) -> Inputs:
-        """Load the inputs of the batch OUTPUT/NAME, or OUTPUT/NAME/job_K."""
+    def prepare(self) -> RunSetup:
+        """Load the inputs of the batch OUTPUT/NAME, or OUTPUT/NAME/shard_K."""
         args = self.args
-        name = getattr(args, "name", None) or \
-            f"{Path(args.yaml).stem}_{datetime.now():%Y-%m-%d-%H-%M-%S}"
-        if getattr(args, "job", None):
-            name = join(name, f"job_{self.job[0]}")
-        return prepare_inputs(args.yaml, args.fasta, args.kmerus, join(args.output, name),
-                              args.cells)
+        name = args.name or f"{Path(args.yaml).stem}_{datetime.now():%Y-%m-%d-%H-%M-%S}"
+        if args.shard:
+            name = join(name, f"shard_{args.shard[0]}")
+        return prepare_run(args.yaml, args.fasta, args.kmerus, join(args.output, name), args.cells)
 
-    def parameter_sets(self, inputs: Inputs) -> list[dict]:
+    def parameter_sets(self, setup: RunSetup) -> list[dict]:
         """The sets this command makes from the yaml."""
-        return design.run_sets(inputs.yaml_data)
+        return design.run_sets(setup.yaml_data)
 
-    def plan(self, inputs: Inputs, datasets: list[dict]) -> Plan:
+    def plan(self, setup: RunSetup, datasets: list[dict]) -> Plan:
         """Create the batch folder: nothing is written before."""
-        create_batch(inputs)
-        n_cells = inputs.yaml_data["parameters"]["n_cells"]
+        n_cells = setup.yaml_data["parameters"]["n_cells"]
         _log(f"{len(datasets)} parameter sets x {n_cells} cells = {len(datasets) * n_cells:,} cells")
-        return write_plan(inputs.batch_dir, datasets, inputs.filament.ksize, inputs.genome.binsize)
+        return write_plan(setup, datasets)
 
 
 class Grid(Run):
     """
     Run every combination of the lists of one YAML, n_cells cells each. The number of
     combinations is printed first; nothing caps it.
-    On a cluster, --job 3/8 runs the third of 8 jobs.
+    On a cluster, --shard 3/8 runs the third of 8 shards.
     For many parameters at once: `sherpa scan`.
     """
 
@@ -246,11 +235,11 @@ class Grid(Run):
     @staticmethod
     def add_arguments(p):
         _add_inputs(p)
-        _add_job(p)
+        _add_shard(p)
         _add_execution(p)
 
-    def parameter_sets(self, inputs):
-        return design.grid_sets(inputs.yaml_data, *self.job)
+    def parameter_sets(self, setup):
+        return design.grid_sets(setup.yaml_data, *(self.args.shard or (1, 1)))
 
 
 class Scan(Run):
@@ -258,7 +247,7 @@ class Scan(Run):
     Explore many parameters at once: spread N parameter sets evenly over the ranges of one YAML,
     [min, max, log] (Sobol points), n_cells cells each. N is `scan: points:` in the yaml, a power of 2;
     `scan: block: 1` runs the next N sets, to extend a finished scan.
-    On a cluster, --job 3/8 runs the third of 8 equal jobs (a power of 2).
+    On a cluster, --shard 3/8 runs the third of 8 equal shards (a power of 2).
     For every combination of chosen values: `sherpa grid`.
     """
 
@@ -270,39 +259,23 @@ class Scan(Run):
         p.add_argument("-p", "--points", type=int, metavar="N",
                        help="N parameter sets instead of the yaml's `scan: points:`, a power "
                             "of 2 (a quick try: -p 16)")
-        _add_job(p)
+        _add_shard(p)
         _add_execution(p)
 
     def check(self):
         super().check()
-        self.points, self.block, self.first = _scan_block(self.args)
+        self.points = (*_points_and_block(self.args), *(self.args.shard or (1, 1)))
+        design.sobol_points(*self.points)          # refuses a wrong number of points or shards
 
-    def parameter_sets(self, inputs):
-        """The Sobol points of this job."""
-        job, n_jobs = self.job
-        datasets, self.drawn = design.scan_sets(inputs.yaml_data, self.points // n_jobs, self.first)
-        if self.drawn is None:
-            return datasets
-        params = inputs.yaml_data["parameters"]
-        lists = [k for k, v in params.items() if isinstance(v, list)]
-        self.drawn.update({
-            "seed_zero": int(params["seed_zero"]),
-            "dim": len(lists),
-            "param_keys": lists,
-            "scramble": True,
-            "points": self.points,
-            "block": self.block,
-            "job": job,
-            "n_jobs": n_jobs,
-            "next_block": self.block + 1,      # to extend the study: the same points, this block
-        })
+    def parameter_sets(self, setup):
+        datasets, self.drawn = design.scan_sets(setup.yaml_data, *self.points)
         return datasets
 
-    def plan(self, inputs, datasets):
+    def plan(self, setup, datasets):
         """sobol_design.json tells which points were drawn."""
-        plan = super().plan(inputs, datasets)
+        plan = super().plan(setup, datasets)
         if self.drawn is not None:
-            with open(join(inputs.batch_dir, "sobol_design.json"), "w", encoding="utf-8") as fh:
+            with open(join(setup.batch_dir, "sobol_design.json"), "w", encoding="utf-8") as fh:
                 json.dump(self.drawn, fh, indent=2)
         return plan
 
@@ -319,16 +292,17 @@ class Profile(Run):
     @staticmethod
     def add_arguments(p):
         _add_inputs(p)
+        p.set_defaults(name=None, shard=None)
 
     def execute(self):
         self.check()
-        inputs = self.prepare()
-        plan = self.plan(inputs, self.parameter_sets(inputs)[:1])
-        orchestrator = SimulationsOrchestrator(inputs, plan, aggregate=self.args.aggregate)
+        setup = self.prepare()
+        plan = self.plan(setup, self.parameter_sets(setup)[:1])
+        orchestrator = SimulationsOrchestrator(setup, plan, aggregate=self.args.aggregate)
 
         profiler = cProfile.Profile()
         failed = profiler.runcall(orchestrator.run)
-        stats = join(inputs.batch_dir, "profiler.stats")
+        stats = join(setup.batch_dir, "profiler.stats")
         profiler.dump_stats(stats)
         _log(f"open the profile with: snakeviz {stats}")
         exit_if_failed(failed)

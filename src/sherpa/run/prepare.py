@@ -1,16 +1,12 @@
 """Everything a run needs before its first cell: parameters, genome, kmerus, filament, donors.
 
-prepare_inputs, at the end, does it all and writes nothing: create_batch does, once the parameter
-sets are known. The checks refuse a wrong yaml here, once,
-instead of in every cell.
+prepare_run, at the end, does it all and writes nothing. A wrong yaml is refused here.
 """
 
-import os
 import re
 from os.path import basename, exists, join
 from typing import NamedTuple
 
-import numpy as np
 import yaml
 
 import sherpa
@@ -21,10 +17,11 @@ import sherpa.model.filament as fl
 import sherpa.model.genome as gn
 import sherpa.model.kinetics as kn
 import sherpa.parameters as prm
-from sherpa.model.engine.bridge import to_inputs
+from sherpa.model.engine.cell import Inputs
 from sherpa.model.engine.compiler import signature
+from sherpa.model.inputs import make_inputs
 from sherpa.records.aggregate import plot_windows
-from sherpa.records.config import check_resumable, write_config
+from sherpa.records.config import check_resumable
 
 PLOT_FORMATS = ("pdf", "png", "svg", "jpeg", "tiff", "eps")
 # The keys of `plots: traj:` and `plots: aggr:`, then those that may be left out
@@ -35,17 +32,18 @@ PLOT_KEYS = {
 }
 
 
-class Inputs(NamedTuple):
-    """What every cell of a batch shares."""
+class RunSetup(NamedTuple):
+    """What every simulation of a batch shares."""
 
-    yaml_data: dict
+    batch_dir: str
+    yaml_text: str                  # as it was given, for config.yaml
+    yaml_data: dict                 # its parameters in their types
+    made_with: dict                 # the rest of config.yaml
     kmerus_path: str
     genome: gn.Genome
     filament: fl.Filament
     donors: list[dn.Donor]
-    batch_dir: str
-    text: str                       # the yaml as it was given, for config.yaml
-    made_with: dict
+    inputs: Inputs                  # the last three and the Hi-C map, as the engine reads them
 
 
 def _log(tag: str, message: str) -> None:
@@ -183,24 +181,18 @@ def _made_with(fasta: str, kmerus: km.Kmerus) -> dict:
 
 
 def _load_genome(fasta: str, sha1: str, kmerus: km.Kmerus) -> gn.Genome:
-    """The genome, on the bins of the kmerus. The bins without any contact are blacklisted."""
+    """The genome, on the bins of the kmerus."""
     if sha1 != kmerus.meta["fasta"]["sha1"]:
         _log("WARN", f"{fasta} differs from the fasta the kmerus was built on "
                      f"({kmerus.meta['fasta']['file']})")
-    no_contact = list(np.where(np.all(kmerus.hic == 0., axis=0))[0])
-    return gn.Genome(fasta_path=fasta, binsize=kmerus.bin_size, blacklist_idx=no_contact,
-                     chr_bins=kmerus.chr_bins)
+    return gn.Genome(fasta_path=fasta, binsize=kmerus.bin_size, chr_bins=kmerus.chr_bins)
 
 
-def _make_filament(yaml_data: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.Filament:
-    conf, params = yaml_data["filament"], yaml_data["parameters"]
+def _make_filament(conf: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.Filament:
     chrom, pos = conf["dsb_pos"].split(":")
     dsb_bin = f"{chrom}:{int(pos) // kmerus.bin_size * kmerus.bin_size}"
-    filament = fl.Filament(name=conf["name"], sequence=conf["sequence"], ksize=kmerus.ksize,
-                           kmer_spacing=params["kmer_spacing"])
-    filament.setup_shared_data(kmerus=kmerus, hicmap=kmerus.hic,
-                               dsb_bin_id=genome.bins_to_idx[dsb_bin],
-                               hic_epsilon=params["hic_epsilon"])
+    filament = fl.Filament(name=conf["name"], sequence=conf["sequence"].lower(),
+                           ksize=kmerus.ksize, dsb_bin_id=genome.bins_to_idx[dsb_bin])
     _log("INFO", f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
     return filament
 
@@ -208,9 +200,9 @@ def _make_filament(yaml_data: dict, kmerus: km.Kmerus, genome: gn.Genome) -> fl.
 # ----------------------------------------------------------------------
 # All of it
 # ----------------------------------------------------------------------
-def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
-                   cells: int | None = None) -> Inputs:
-    """Check the yaml and build what the cells share. `cells` replaces the yaml's n_cells."""
+def prepare_run(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
+                cells: int | None = None) -> RunSetup:
+    """Check the yaml and build what the simulations share. `cells` replaces the yaml's n_cells."""
     with open(yaml_path, encoding="utf-8") as fh:
         text = fh.read()
     if cells is not None:
@@ -239,18 +231,10 @@ def prepare_inputs(yaml_path: str, fasta: str, kmerus_path: str, batch_dir: str,
         check_resumable(batch_dir, {**as_written, "made_with": made_with})
 
     genome = _load_genome(fasta, made_with["genome_sha1"], kmerus)
-    filament = _make_filament(yaml_data, kmerus, genome)
+    filament = _make_filament(yaml_data["filament"], kmerus, genome)
     genome.set_intra_bins(filament.dsb_bin_id)
     donors = [dn.make_donor(i, conf, genome, kmerus.ksize)
               for i, conf in enumerate(yaml_data["donors"])]
-    # which donor each (site, locus) pair lands in, read once for the whole run
-    filament.bind_donors(donors, genome.bins_names)
-    filament.engine_inputs = to_inputs(filament, genome)
-
-    return Inputs(yaml_data, kmerus_path, genome, filament, donors, batch_dir, text, made_with)
-
-
-def create_batch(inputs: Inputs) -> None:
-    """The batch folder and its config.yaml."""
-    os.makedirs(inputs.batch_dir, exist_ok=True)
-    write_config(inputs.batch_dir, inputs.text, inputs.made_with)
+    inputs = make_inputs(filament, kmerus, genome, donors, params["hic_epsilon"])
+    return RunSetup(batch_dir, text, yaml_data, made_with, kmerus_path, genome, filament, donors,
+                    inputs)

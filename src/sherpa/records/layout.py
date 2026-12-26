@@ -1,10 +1,8 @@
 """How a batch lies on disk.
 
-    <batch>/                    or, for a study cut in jobs, <study>/job_1/, job_2/...
+    <batch>/                    or, for a study cut in shards, <study>/shard_1/, shard_2/...
         parameters_space.tsv    marks the folder of a batch
         <uid>/ or <uid>.tar     one per simulation
-
-Read by archive.py (extract) and merge.py (merge).
 """
 
 import os
@@ -16,6 +14,18 @@ _UID_RE = re.compile(r"^[0-9a-f]+$")
 
 def is_uid(name: str) -> bool:
     return bool(_UID_RE.match(name))
+
+
+def simulation_folders(simulation: str) -> dict[str, str]:
+    """The folders of one simulation, by a short name."""
+    records = join(simulation, "records")
+    return {
+        "batches": join(records, "batches"),            # one file per batch of cells
+        "trajs": join(records, "trajectories"),         # one file per cell, with -K
+        "stats": join(records, "statistics"),           # the same
+        "occup": join(records, "occupancy"),            # the cells drawn one by one
+        "plots": join(simulation, "plots"),
+    }
 
 
 def find_batches(root: str) -> list[str]:

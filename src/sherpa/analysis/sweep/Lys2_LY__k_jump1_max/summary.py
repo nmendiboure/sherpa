@@ -1,7 +1,5 @@
 """The numbers the text quotes from the mobility study."""
 
-from __future__ import annotations
-
 import figures as FG
 import numpy as np
 import pandas as pd
@@ -19,15 +17,6 @@ def _ends(df):
     return lo, hi
 
 
-def _speed_range(df, x, y, tcol, pcol, n_levels=9, min_p=0.05):
-    # the t1/2 range fig_speed draws: masked as it does, along the same ladder of y
-    d = df.copy()
-    d.loc[d[pcol] < min_p, tcol] = np.nan
-    lv = C.levels(np.sort(d[y].dropna().unique()), n_levels)
-    v = pd.concat([d[d[y] == l].groupby(x)[tcol].median() for l in lv]).dropna()
-    return (float(v.max()), float(v.min())) if len(v) else (np.nan, np.nan)
-
-
 def grid_rows(sm, spec, df, n_cells):
     x, y = spec["x"], spec["y"]
     tag = f"{y}__"
@@ -42,7 +31,8 @@ def grid_rows(sm, spec, df, n_cells):
     # --- exposure ------------------------------------------------------------------------
     add(f"{tag}f_away_min", df["f_away"].min(), "time away / lifetime, min over the grid")
     add(f"{tag}f_away_max", df["f_away"].max(), "same, max")
-    add(f"{tag}inter_floor", df["inter_contact_frac"].min(), "inter-chromosomal contact fraction of an immobile filament")
+    add(f"{tag}inter_floor", df["inter_contact_frac"].min(),
+        "inter-chromosomal contact fraction of an immobile filament")
     add(f"{tag}inter_max", df["inter_contact_frac"].max(), "inter-chromosomal contact fraction, max over the grid")
     add(f"{tag}moves_per_h_max", df["moves_per_h"].max(), "move rate, max over the grid")
 
@@ -61,7 +51,7 @@ def grid_rows(sm, spec, df, n_cells):
     add(f"{tag}best_yield_thalf_h", b["th__t_1st_dext"], "t1/2 to extend there, hours")
 
     # --- invasion quality ----------------------------------------------------------------
-    d = FG.with_conv(df)
+    d = df.assign(conv=C.conversion(df))
     add(f"{tag}conv_min", d["conv"].min(), "cells with a D-loop / cells reaching LYS2, min")
     add(f"{tag}conv_max", d["conv"].max(), "same, max")
     fid = d.dropna(subset=["fidelity"])
@@ -72,11 +62,9 @@ def grid_rows(sm, spec, df, n_cells):
     add(f"{tag}fidelity_max", fid["fidelity"].max(), "fidelity.max()")
 
     # --- speed ---------------------------------------------------------------------------
-    for tcol, pcol, name in (("th__t_1st_association", "P__t_1st_association", "reaching"),
-                             ("th__t_1st_dext", "P__t_1st_dext", "dext")):
-        slow, fast = _speed_range(df, x, y, tcol, pcol)
-        add(f"{tag}thalf_{name}_slowest_h", slow, f"max of the {tcol} ladder fig_speed draws")
-        add(f"{tag}thalf_{name}_fastest_h", fast, "min of the same ladder")
+    for event, name in (("t_1st_association", "reaching"), ("t_1st_dext", "dext")):
+        curves = C.speed_curves(df, x, y, event, n_levels=9, min_p=0.05)
+        C.add_speed_range(sm, f"{tag}thalf_{name}", curves, event)
 
     # --- the collapse --------------------------------------------------------------------
     add(f"{tag}yield_spread_by_exposure", C.spread(df, "f_away", "P__t_1st_dext"),

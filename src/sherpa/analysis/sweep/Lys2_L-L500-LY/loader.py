@@ -3,16 +3,13 @@ LYS2. No repeats here: every D-loop extension is on LYS2. The data is three runs
 filament is read straight from the records/aggregated/ of its run.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import yaml
 
-# (short label, folder, colour). Order = longest -> shortest homology, so the legend
-# reads LY, L, L500 and the green LY is drawn last (on top). Colours are the manuscript's length code.
+# (label, folder, colour), the longest first
 FILAMENTS = [
     ("LY",   "Lys2_LY",   "#1a7d3f"),   # full homology   -- green
     ("L",    "Lys2_L",    "#d81e5b"),   # medium          -- crimson
@@ -41,7 +38,7 @@ def _density(keys, crosslinker):
     return f"arr{crosslinker}"
 
 
-def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
+def load_filament(dataset_dir, *, donor, crosslinker):
     """The readouts for one filament length."""
     agg = _agg_dir(dataset_dir)
     fil = _one(agg, "*_dloops.tsv*").name.split("_dloops")[0]
@@ -77,11 +74,12 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     # ---- homology length from the filament sequence (the variable of the comparison) ----
     sim = agg.parents[1]
     config = yaml.safe_load((sim / f"{sim.name}.yaml").read_text(encoding="utf-8"))
-    seq_len = len(config["filament"]["sequence"])
+    seq_len, n_hours = len(config["filament"]["sequence"]), float(config["parameters"]["n_hours"])
 
     return {
         "fil": fil,
         "n_cells": n_cells,
+        "n_hours": n_hours,
         "seq_len": seq_len,
         "dlc": dlc,
         "n_per_cell": n_per_cell,
@@ -97,13 +95,12 @@ def load_filament(dataset_dir, *, donor="LYS2", crosslinker=500, n_hours=8.0):
     }
 
 
-def build_all(batch, *, donor="LYS2", crosslinker=500, n_hours=8.0):
+def build_all(batch, *, donor, crosslinker):
     """[(label, colour, data)] for every filament folder present under `batch`, LY -> L -> L500."""
     out = []
     for label, folder, colour in FILAMENTS:
         if (Path(batch) / folder).is_dir():
-            out.append((label, colour, load_filament(Path(batch) / folder, donor=donor,
-                                                     crosslinker=crosslinker, n_hours=n_hours)))
+            out.append((label, colour, load_filament(Path(batch) / folder, donor=donor, crosslinker=crosslinker)))
         else:
             print(f"[len] {label}: no {folder}/ in {batch}, skipped")
     if not out:

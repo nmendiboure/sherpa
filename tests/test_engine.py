@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pytest
 from conftest import PARAMETERS
-from helpers import fingerprint, make_rates, simulations
+from helpers import engine_params, fingerprint, simulations
 from numba import njit, typeof
 from numba.core import config as numba_config
 
@@ -21,14 +21,12 @@ import sherpa.model.engine.dloop as dl
 import sherpa.model.engine.fragment as fr
 import sherpa.model.engine.pool as pl
 import sherpa.model.engine.sites as st
+import sherpa.model.kinetics as kn
 from sherpa.model.engine import bridge, compiler, loop
 from sherpa.model.engine.genome import Sequences
 from sherpa.model.engine.pairs import Pairs
-from sherpa.model.engine.params import Params
 
 KSIZE, SPACING, MM_GAP, SIZE = 8, 1, 4, 400
-FROM_RATES = ("frag_fates", "p_frag_max", "koff2", "s_mm", "k_clip", "k_dext", "dt", "l_commit",
-              "l_flap", "rdh54_blocks")
 
 
 # --- The events, compiled -------------------------------------------------------------------
@@ -94,11 +92,12 @@ def world(seed, divergence, rdh54_blocks):
              for pos in range(len(chroms[c][strand]) - KSIZE + 1)
              if chroms[c][strand][pos:pos + KSIZE] == filament[s:s + KSIZE].encode()]
 
-    rates = make_rates({**PARAMETERS, "rdh54_blocks_elongation": rdh54_blocks}, ksize=KSIZE, size=SIZE)
+    params = engine_params({**PARAMETERS, "rdh54_blocks_elongation": rdh54_blocks,
+                            "kmer_spacing": SPACING, "mm_gap_rad51": MM_GAP}, ksize=KSIZE, size=SIZE)
     columns = [np.array(x) for x in list(zip(*pairs))[:4]]
     table = Pairs(columns[0].astype(np.uint16), columns[1].astype(np.int32),
                   columns[2].astype(np.int16), columns[3].astype(np.int8), np.zeros(1, np.int64))
-    return rng, rates, seqs, table, pairs
+    return rng, params, seqs, table, pairs
 
 
 def mismatches(seqs, seq, shift, first, last):
@@ -121,7 +120,7 @@ def reach(seqs, seq, shift, q, step, limit):
     return q - step
 
 
-def check(fragments, dloops, sites, seqs, rates, rdh54, front, blocks):
+def check(fragments, dloops, sites, seqs, params, rdh54, front, blocks):
     """The whole state after the growth, computed again from the place and the donor of each
     joint."""
     # a table made by compiled code comes back without `row.field`: the view restores it
@@ -149,14 +148,14 @@ def check(fragments, dloops, sites, seqs, rates, rdh54, front, blocks):
         assert f.end == min([wall] + [a - 1 for a in starts if a > s])
         assert (s in growing) == (f.end < wall) == (f.blocker >= 0)
         assert f.n_mm == sum(mismatches(seqs, f.seq, shift, s, f.end))
-        assert (f.p_off, f.p_any) == tuple(rates.frag_fates[f.end - s + 1 - f.n_mm])
+        assert (f.p_off, f.p_any) == tuple(params.frag_fates[f.end - s + 1 - f.n_mm])
 
 
 def alive(dloops):
     return [dloops.rows[i] for i in dloops.live.keys[:dloops.live.n[0]].tolist()]
 
 
-def check_new_dloop(d, f, s, others, seqs, params, rates, rdh54, front):
+def check_new_dloop(d, f, s, others, seqs, params, rdh54, front):
     """D-loop d, just formed by fragment f that started at s."""
     shift = f["donor_start"] - s
     first = max([front] + [r + 1 for r in rdh54 if r <= f["end"]]
@@ -164,15 +163,15 @@ def check_new_dloop(d, f, s, others, seqs, params, rates, rdh54, front):
     assert (d.start, d.end) == (reach(seqs, d.seq, shift, f["end"], -1, first), f["end"])
     assert d.n_mm == sum(mismatches(seqs, d.seq, shift, d.start, d.end))
     assert d.tail_3p == SIZE - 1 - reach(seqs, d.seq, shift, d.end + 1, 1, SIZE - 1)
-    assert d.needs_clip == (d.tail_3p >= rates.l_flap)
-    assert d.end - d.start + 1 - d.n_mm >= rates.l_commit
+    assert d.needs_clip == (d.tail_3p >= params.l_flap)
+    assert d.end - d.start + 1 - d.n_mm >= params.l_commit
 
 
-def check_fates(d, rates):
+def check_fates(d, params, grid):
     """koff2 against the next step, kclip or kdext."""
-    koff2 = rates.koff2[d.end - d.start + 1 - d.n_mm] * rates.s_mm ** d.n_mm
-    p_off, p_next = rates.time_grid.competing_rates_to_probs(
-        koff2, rates.k_clip if d.needs_clip else rates.k_dext)
+    koff2 = params.koff2[d.end - d.start + 1 - d.n_mm] * params.s_mm ** d.n_mm
+    p_off, p_next = grid.competing_rates_to_probs(
+        koff2, params.k_clip if d.needs_clip else params.k_dext)
     assert (d.p_off, d.p_any) == pytest.approx((p_off, p_off + p_next), rel=1e-12)
 
 
@@ -180,12 +179,9 @@ def check_fates(d, rates):
 def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
     """Cells lived event by event. The test decides what happens: no random draw in the engine."""
     seen = dict.fromkeys(("blocked", "dloop", "refused", "clip", "reversal", "swept", "mismatch"), 0)
+    grid = kn.build_time_grid(PARAMETERS)
     for seed in range(12):
-        rng, rates, seqs, table, pairs = world(seed, divergence, rdh54_blocks)
-        cell_level = {name: kind() for name, kind in Params.__annotations__.items()
-                      if name not in FROM_RATES}
-        params = bridge.to_params(rates, **{
-            **cell_level, "ksize": KSIZE, "spacing": SPACING, "mm_gap": MM_GAP})
+        rng, params, seqs, table, pairs = world(seed, divergence, rdh54_blocks)
         rdh54 = np.array(sorted(rng.randrange(SIZE) for _ in range(rng.choice((0, 2, 5)))), np.int64)
         front = rng.choice((0, 150, SIZE))
         fragments, dloops, sites = new_cell(SIZE, front, np.zeros(200, dl.DLOOP), params)
@@ -206,7 +202,7 @@ def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
             grow_all(fragments, sites, seqs, params, rdh54)             # growth
             seen["blocked"] += any(rows[s].blocker >= 0 for s in live())
             seen["mismatch"] += any(rows[s].n_mm for s in live())
-            check(fragments, dloops, sites, seqs, rates, rdh54, front, rdh54_blocks)
+            check(fragments, dloops, sites, seqs, params, rdh54, front, rdh54_blocks)
 
             if live() and rng.random() < 0.4:                           # kdloop
                 s, before = rng.choice(live()), len(live())
@@ -215,7 +211,7 @@ def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
                 form(fragments, dloops, sites, seqs, params, rdh54, s, t)
                 if dloops.n[0] > n:
                     d = dloops.rows[n]
-                    check_new_dloop(d, f, s, others, seqs, params, rates, rdh54, front)
+                    check_new_dloop(d, f, s, others, seqs, params, rdh54, front)
                     assert not [x for x in live() if x <= d.end and rows[x].end >= d.start]
                     seen["dloop"] += 1
                     seen["swept"] += before - len(live()) > 1
@@ -231,7 +227,7 @@ def test_every_event_leaves_the_right_state(divergence, rdh54_blocks):
                     clip(dloops, params, i, t)
                     assert (dloops.rows[i].needs_clip, dloops.rows[i].t_clip) == (0, t)
                     seen["clip"] += 1
-                check_fates(dloops.rows[i], rates)
+                check_fates(dloops.rows[i], params, grid)
                 if rng.random() < 0.2:
                     dl.dissolve(dloops, sites, params, i)
                     seen["reversal"] += 1
